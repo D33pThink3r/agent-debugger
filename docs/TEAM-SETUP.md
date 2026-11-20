@@ -80,6 +80,16 @@ git clone git@gitlab.inf.ethz.ch:ou-ivia-courses/webdev/2026/Mosaic.git
 cd Mosaic
 ```
 
+## 6. Read the design principles before any UI work
+
+**You need to read this yourself.** Open `docs/design-principles.md` and read it before you design or build a screen, component or chart. It covers accessibility, UI and UX, visualization and browser performance, with the rules that apply to our run screen.
+
+Claude also shows you a summary at the start of each session in this repo, because `CLAUDE.md` tells it to. It asks you to confirm you've read the file before it starts design work. If it doesn't do that, paste this into a new session:
+
+```
+Print the section headings and the "Applied to the run screen" list from docs/design-principles.md for me to read, and ask me to confirm I've read the full file before we start design work.
+```
+
 ## How the repo is set up
 
 - `CLAUDE.md`: project summary and the links below. Claude Code reads it automatically.
@@ -100,10 +110,26 @@ cd Mosaic
 
 ## Working on a ticket
 
-1. Find an open issue assigned to nobody (`glab issue list`), or ask in the team chat.
-2. Assign it to yourself: `glab issue update <number> --assignee @me`.
-3. Work it in a branch, using `/tdd` for behaviour changes.
-4. Open a merge request with `glab mr create`, and link the issue in its description.
+All implementation tickets are GitLab issues #2 to #32, labelled `needs-a-human`. Each one has a **Blocked by** section listing the issues that must be finished first. Work through them in dependency order.
+
+1. **Pick a ticket whose blockers are all closed.** Right now only #2 (Mantine setup) and #3 (import one run) can start. Check each blocker before you start:
+   ```bash
+   glab issue view <blocker-number>
+   ```
+   If a blocker is still open, pick a different ticket.
+2. **Assign it to yourself:** `glab issue update <number> --assignee @me`.
+3. **Create a branch** for the ticket, for example `feature/2-mantine-setup`. Never commit to `main`.
+4. **Start a fresh Claude Code session** in the repo, then run:
+   ```
+   /implement <number>
+   ```
+   `/implement` fetches the ticket, builds it test-first with `/tdd`, and runs `/code-review` at the end. It commits to the branch you're on.
+5. **Finish the ticket.** Check the acceptance criteria in the issue.
+6. **Open a merge request** with `glab mr create`, and link the issue in the description.
+7. **Update the blocked tickets.** When the ticket is done and merged, edit the **Blocked by** section of every open ticket that lists it, as described in CLAUDE.md.
+8. **Run `/clear`** before you start your next ticket, so each ticket begins in a fresh context.
+
+Use `/tdd` on its own only when you want to build a single behaviour without a ticket.
 
 ## Troubleshooting
 
