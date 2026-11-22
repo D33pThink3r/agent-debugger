@@ -6,6 +6,14 @@ Goal: a visual debugger that imports AI agent trajectories, shows a run as a pro
 
 The current code in `frontend/` and `backend/` is the "Here Be Dragons" seed demo. It shows the build and deploy pattern, and we replace it with the Agent Run Debugger.
 
+## Always first: before developing an issue or feature
+
+**Every issue and every new feature is developed on its own branch, never on `main`.** Whenever someone wants to start or continue one, including through `/develop-with-guidance` or `/implement`, do this before you plan, teach or write any code:
+
+1. **Remind them of the commands, every time.** Print both steps from "Starting an issue" below (claim and branch, then start developing) with the number and branch name filled in, and say which are already done. For a feature without an issue, leave out the claim command, use `feature/<short-name>`, and describe the feature in place of the issue number.
+2. **Check the branch** with `git status -sb` and tell them which branch they're on.
+3. **Don't start until they're on that work's branch.** If they're on `main` or another ticket's branch, help them switch first, following "Branches" below. This also applies when they write the code themselves.
+
 ## Deployment
 
 The course requires four deployments: frontend, backend, PostgreSQL (we use it), and an optional microservice (we skip it for now). Frontend and backend deploy to the ETH student cluster through GitLab CI and the course Helm chart.
@@ -43,6 +51,28 @@ The implementation tickets are GitLab issues #2 to #32 (labelled `needs-a-human`
 - For each blocker, run `glab issue view <number>` and confirm the issue is closed.
 - If any blocker is still open, stop and tell the person which blockers are open. Don't start the ticket.
 
+**Starting an issue (show these two steps to anyone who wants to start one, with the placeholders filled in):**
+
+1. Claim it and branch, in a terminal at the repo root:
+
+   ```bash
+   glab issue update <number> --assignee @me
+   git switch main
+   git pull --ff-only
+   git switch -c feature/<number>-<short-name>
+   [ -f .gitignore ] || printf 'node_modules/\ndist/\n.env\n.venv/\n__pycache__/\n' > .gitignore
+   ```
+
+   The last line creates `.gitignore` only if it's missing. Without one, installed packages such as `node_modules` end up in commits.
+
+2. Start developing, in Claude Code. Run `/clear` first, then send:
+
+   ```
+   /develop-with-guidance GitLab issue #<number>. I write the code, you guide me one stage at a time.
+   ```
+
+   The person says "check my code" after each stage. If they're stuck, "show me the code" gives a snippet without editing their files.
+
 **Branches:**
 - Issues and new features are developed on their own branch, never on `main`. Docs and setup edits that aren't part of an issue or feature can be made on `main`.
 - Before changing a file for an issue or feature, run `git status -sb`. If you aren't on that work's branch, create it from an up-to-date `main`: `feature/<number>-<short-name>`, or `feature/<short-name>` when there is no issue.
@@ -50,7 +80,7 @@ The implementation tickets are GitLab issues #2 to #32 (labelled `needs-a-human`
 - Don't merge into `main` or push to it unless the person asks. A push or merge to `main` deploys.
 
 **Developing:** one ticket per session, with `/clear` between tickets. The team is learning, so guided development is the default.
-- **Guided (default):** the person types `/develop-with-guidance GitLab issue #<number>. I write the code, you guide me one stage at a time.` You can't start this skill yourself, so give them that line. They write the code. You teach one stage at a time and review when they say "check my code".
+- **Guided (default):** step 2 of "Starting an issue". You can't start this skill yourself, so give the person that line. They write the code, and you teach and review.
 - **Agent-written (only when the person asks):** they type `/mattpocock-skills:implement <number>`. Don't combine it with guided development.
 - **Review:** commit first, because the review only sees committed changes. Then use `/mattpocock-skills:code-review main`. Plain `/code-review` is a different built-in skill.
 - **Finish:** push the branch and open the merge request on the GitLab website with `Closes #<number>` in the description.
