@@ -36,7 +36,7 @@ mkdir -p .claude/skills
 cp -R ~/develop-with-guidance/.claude/skills/develop-with-guidance .claude/skills/
 ```
 
-Run this from the root of your Mosaic clone. Then, in Claude Code, run:
+Run this from the root of your Mosaic clone (if you don't have one yet, do step 5 first). Then, in Claude Code, run:
 
 ```
 /develop-with-guidance
@@ -112,24 +112,123 @@ Print the section headings and the "Applied to the run screen" list from docs/de
 
 All implementation tickets are GitLab issues #2 to #32, labelled `needs-a-human`. Each one has a **Blocked by** section listing the issues that must be finished first. Work through them in dependency order.
 
-1. **Pick a ticket whose blockers are all closed.** Right now only #2 (Mantine setup) and #3 (import one run) can start. Check each blocker before you start:
-   ```bash
-   glab issue view <blocker-number>
-   ```
-   If a blocker is still open, pick a different ticket.
-2. **Assign it to yourself:** `glab issue update <number> --assignee @me`.
-3. **Create a branch** for the ticket, for example `feature/2-mantine-setup`. Never commit to `main`.
-4. **Start a fresh Claude Code session** in the repo, then run:
-   ```
-   /implement <number>
-   ```
-   `/implement` fetches the ticket, builds it test-first with `/tdd`, and runs `/code-review` at the end. It commits to the branch you're on.
-5. **Finish the ticket.** Check the acceptance criteria in the issue.
-6. **Open a merge request** with `glab mr create`, and link the issue in the description.
-7. **Update the blocked tickets.** When the ticket is done and merged, edit the **Blocked by** section of every open ticket that lists it, as described in CLAUDE.md.
-8. **Run `/clear`** before you start your next ticket, so each ticket begins in a fresh context.
+**The rule:** every issue and every new feature gets its own branch. Docs and setup edits that aren't part of an issue or feature can be made on `main`.
 
-Use `/tdd` on its own only when you want to build a single behaviour without a ticket.
+If Git is new to you, these are the words used below:
+
+| Word | What it means |
+| --- | --- |
+| `main` | The shared version of the project. It is what gets deployed |
+| Branch | Your own line of work. It doesn't affect `main` until it is merged |
+| Commit | A saved snapshot of your changes, on your laptop |
+| Push | Upload your commits to GitLab |
+| Merge request | A request to put your branch into `main`, where teammates can review it |
+
+The examples use ticket #2. For another ticket, replace the number, branch name, folder and commit message. Blocks marked `bash` go in a terminal. The other blocks go in Claude Code.
+
+### 1. Pick a ticket
+
+```bash
+glab issue list --per-page 100
+glab issue view 2
+```
+
+Read its **Blocked by** section and view each issue listed there. If one is still open, pick another ticket, because yours needs that work first. At the start, only #2 (Mantine setup) and #3 (import one run) can start.
+
+### 2. Claim it and create a branch
+
+```bash
+glab issue update 2 --assignee @me
+git switch main
+git pull --ff-only
+git switch -c feature/2-mantine-setup
+```
+
+- Assigning the issue tells the others it's taken.
+- Pulling first means you start from the team's latest code.
+- `git switch -c` creates the branch and moves you onto it. `git status -sb` shows which branch you're on.
+
+The repo needs a `.gitignore`, otherwise installed packages end up in your commits. This creates one only if it's missing:
+
+```bash
+[ -f .gitignore ] || printf 'node_modules/\ndist/\n.env\n.venv/\n__pycache__/\n' > .gitignore
+```
+
+### 3. Build it yourself, with guidance
+
+Open Claude Code in the repo and clear the previous context:
+
+```
+/clear
+```
+
+Then start the guide:
+
+```
+/develop-with-guidance GitLab issue #2. I write the code, you guide me one stage at a time.
+```
+
+Claude gives you one stage, explains it, and waits while you write the code. These are useful replies:
+
+| You type | Claude does |
+| --- | --- |
+| `check my code` | Reviews your saved files without changing them |
+| `I don't understand <thing>` | Explains it more concretely |
+| `show me the code` | Shows a snippet in the chat without editing files |
+| `implement this step` | Writes that one step and explains it |
+| `next` | Moves to the next stage |
+| `exit mentor mode` | Stops guiding |
+
+If you want Claude to write the whole ticket, use this in place of the guide. It writes the code, reviews it and commits to your current branch, so check the branch first. Don't use both in one session.
+
+```
+/mattpocock-skills:implement 2
+```
+
+### 4. Commit, then review
+
+Try the app and go through the acceptance criteria in the issue. Then save your work:
+
+```bash
+git status
+git add .gitignore frontend
+git commit -m "Set up Mantine AppShell and theme (#2)"
+```
+
+Read the `git status` list before adding, and add only what belongs to the ticket (`backend` for backend work). The review only sees committed changes, so commit before you run:
+
+```
+/mattpocock-skills:code-review main
+```
+
+Use the full name, because plain `/code-review` is a different built-in skill. It reports on **Standards** (is the code written well?) and **Spec** (does it do what the issue asks?). Fix what matters and commit again.
+
+### 5. Push and open a merge request
+
+```bash
+git push -u origin feature/2-mantine-setup
+```
+
+On the GitLab website, create a merge request from your branch into `main`. Put `Closes #2` in the description so that merging closes the issue. We use the website because the token from step 4 of the setup has no merge request permission.
+
+**Merging to `main` triggers a deploy**, so merge only working code, and check the pipeline afterwards.
+
+### 6. After it is merged
+
+```bash
+git switch main
+git pull --ff-only
+```
+
+Then ask Claude:
+
+```
+#2 is merged. Check that it is closed, then remove it from the Blocked by list of every open ticket, as CLAUDE.md describes.
+```
+
+This shows the team which tickets can start now. Run `/clear` before your next ticket.
+
+Use `/tdd` on its own only when you want to build a single behaviour test-first without a ticket. A new feature still gets its own branch, for example `feature/export-run`.
 
 ## Troubleshooting
 

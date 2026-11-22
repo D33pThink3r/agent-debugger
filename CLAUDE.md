@@ -43,7 +43,18 @@ The implementation tickets are GitLab issues #2 to #32 (labelled `needs-a-human`
 - For each blocker, run `glab issue view <number>` and confirm the issue is closed.
 - If any blocker is still open, stop and tell the person which blockers are open. Don't start the ticket.
 
-**Implementing:** use `/implement <number>` in a fresh session, on a branch for the ticket (never `main`). Use `/clear` between tickets.
+**Branches:**
+- Issues and new features are developed on their own branch, never on `main`. Docs and setup edits that aren't part of an issue or feature can be made on `main`.
+- Before changing a file for an issue or feature, run `git status -sb`. If you aren't on that work's branch, create it from an up-to-date `main`: `feature/<number>-<short-name>`, or `feature/<short-name>` when there is no issue.
+- If there are uncommitted changes to tracked files before you switch, stop and ask the person what to do with them.
+- Don't merge into `main` or push to it unless the person asks. A push or merge to `main` deploys.
+
+**Developing:** one ticket per session, with `/clear` between tickets. The team is learning, so guided development is the default.
+- **Guided (default):** the person types `/develop-with-guidance GitLab issue #<number>. I write the code, you guide me one stage at a time.` You can't start this skill yourself, so give them that line. They write the code. You teach one stage at a time and review when they say "check my code".
+- **Agent-written (only when the person asks):** they type `/mattpocock-skills:implement <number>`. Don't combine it with guided development.
+- **Review:** commit first, because the review only sees committed changes. Then use `/mattpocock-skills:code-review main`. Plain `/code-review` is a different built-in skill.
+- **Finish:** push the branch and open the merge request on the GitLab website with `Closes #<number>` in the description.
+- **Teach the workflow:** teammates may be new to it. If someone doesn't know the next step, explain what it does and why, and point them to "Working on a ticket" in `docs/TEAM-SETUP.md`.
 
 **After implementing a ticket:**
 - When the ticket is merged and closed, find every open ticket whose **Blocked by** section lists it (`glab issue list` and check each body).
