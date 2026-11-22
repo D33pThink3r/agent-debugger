@@ -14,6 +14,35 @@ The current code in `frontend/` and `backend/` is the "Here Be Dragons" seed dem
 2. **Check the branch** with `git status -sb` and tell them which branch they're on.
 3. **Don't start until they're on that work's branch.** If they're on `main` or another ticket's branch, help them switch first, following "Branches" below. This also applies when they write the code themselves.
 
+## Local development
+
+Run each part in its own terminal, starting from the repo root. Ctrl+C stops it.
+
+**Frontend** (needs Node.js and npm; CI builds with Node 24):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. It updates when you save. If port 3000 is taken, use the address Vite prints.
+
+**Backend** (needs Docker; no local Python needed):
+
+```bash
+docker build -t mosaic-backend backend
+docker run --rm -it \
+  -p 127.0.0.1:8000:8000 \
+  -v "$PWD/backend:/app:ro" \
+  mosaic-backend \
+  uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Open http://localhost:8000/docs for the API, or http://localhost:8000/healthz for a health check. It reloads when you save Python files. Rebuild after changing `backend/requirements.txt` or `backend/Dockerfile`.
+
+The seed demo's frontend calls `https://be.<hostname>`, so locally it can't reach this backend and shows "Could not summon dragons". Both parts still work on their own.
+
 ## Deployment
 
 The course requires four deployments: frontend, backend, PostgreSQL (we use it), and an optional microservice (we skip it for now). Frontend and backend deploy to the ETH student cluster through GitLab CI and the course Helm chart.
@@ -36,9 +65,9 @@ To add PostgreSQL, add it as a component in `helm/values.yaml` and pass its conn
 
 Open points: `README.md` says the Helm chart is version 4.1.4, but `.gitlab-ci.yml` uses 4.10.0. CI is the source of truth until someone checks. The course page (courses.ivia.ch, assignment 4) returned HTTP 503 when we tried to read it, so check its deployment rules by hand.
 
-## Design rules (show to the person at the start of every session)
+## Design rules
 
-At the start of every session in this repo, read `docs/design-principles.md`, then print its five section headings and the "Applied to the run screen" list to the person you are working with. Tell them the full file is at `docs/design-principles.md` and that they should read it themselves before designing anything. Ask them to confirm they've read it before you start design work.
+Before design work, read `docs/design-principles.md`. Tell the person you are working with that the full file is there and that they should read it themselves before designing anything. Ask them to confirm they've read it before you start design work.
 
 For every screen, component or chart, follow the rules in that file, and say which rule you applied when you make a design choice. The file summarises the course lectures in `lecture-slides/` on accessibility (WCAG 2.1 AA), UI and UX design, visualization and browser performance.
 
@@ -60,10 +89,7 @@ The implementation tickets are GitLab issues #2 to #32 (labelled `needs-a-human`
    git switch main
    git pull --ff-only
    git switch -c feature/<number>-<short-name>
-   [ -f .gitignore ] || printf 'node_modules/\ndist/\n.env\n.venv/\n__pycache__/\n' > .gitignore
    ```
-
-   The last line creates `.gitignore` only if it's missing. Without one, installed packages such as `node_modules` end up in commits.
 
 2. Start developing, in Claude Code. Run `/clear` first, then send:
 

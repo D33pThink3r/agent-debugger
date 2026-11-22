@@ -84,11 +84,7 @@ cd Mosaic
 
 **You need to read this yourself.** Open `docs/design-principles.md` and read it before you design or build a screen, component or chart. It covers accessibility, UI and UX, visualization and browser performance, with the rules that apply to our run screen.
 
-Claude also shows you a summary at the start of each session in this repo, because `CLAUDE.md` tells it to. It asks you to confirm you've read the file before it starts design work. If it doesn't do that, paste this into a new session:
-
-```
-Print the section headings and the "Applied to the run screen" list from docs/design-principles.md for me to read, and ask me to confirm I've read the full file before we start design work.
-```
+Claude asks you to confirm you've read the file before it starts design work, because `CLAUDE.md` tells it to.
 
 ## How the repo is set up
 
@@ -148,12 +144,6 @@ git switch -c feature/2-mantine-setup
 - Pulling first means you start from the team's latest code.
 - `git switch -c` creates the branch and moves you onto it. `git status -sb` shows which branch you're on.
 
-The repo needs a `.gitignore`, otherwise installed packages end up in your commits. This creates one only if it's missing:
-
-```bash
-[ -f .gitignore ] || printf 'node_modules/\ndist/\n.env\n.venv/\n__pycache__/\n' > .gitignore
-```
-
 ### 3. Build it yourself, with guidance
 
 Open Claude Code in the repo and clear the previous context:
@@ -191,7 +181,7 @@ Try the app and go through the acceptance criteria in the issue. Then save your 
 
 ```bash
 git status
-git add .gitignore frontend
+git add frontend
 git commit -m "Set up Mantine AppShell and theme (#2)"
 ```
 
