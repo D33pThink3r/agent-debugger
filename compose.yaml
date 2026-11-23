@@ -1,0 +1,31 @@
+# Local development only. The cluster is deployed with Helm, see .gitlab-ci.yml.
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: mosaic
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: mosaic
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mosaic -d mosaic"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build: backend
+    command: uvicorn main:app --reload --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql://mosaic:local-only@db:5432/mosaic
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./backend:/app:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:
