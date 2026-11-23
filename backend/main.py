@@ -3,11 +3,13 @@ import random
 from contextlib import asynccontextmanager
 
 import httpx
+import psycopg
 from fastapi import FastAPI, HTTPException, Path
 from fastapi.middleware.cors import CORSMiddleware
 
 import db
 from nebius import fetch_run
+from parse import parse_aens
 
 
 @asynccontextmanager
@@ -39,17 +41,29 @@ def healthz():
     return {"status": "ok"}
 
 
-@app.get("/api/nebius/{row}")
-def get_nebius_run(row: int = Path(ge=0)):
+@app.post("/api/runs/import/nebius/{row}", status_code=201)
+def import_nebius_run(row: int = Path(ge=0)):
     try:
         run = fetch_run(row)
     except httpx.HTTPError:
         raise HTTPException(status_code=502, detail="Could not load the run from Hugging Face")
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
-    return {
-        "instance_id": run["instance_id"],
-        "model_name": run["model_name"],
-        "target": run["target"],
-        "entry_count": len(run["trajectory"]),
-    }
+
+    aens = parse_aens(run["trajectory"])
+    try:
+        run_id = db.save_run(run, aens)
+    except (psycopg.OperationalError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Database is not available")
+    return {"id": run_id, "aen_count": len(aens)}
+
+
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: int = Path(ge=1, le=2147483647)):
+    try:
+        run = db.get_run(run_id)
+    except (psycopg.OperationalError, RuntimeError):
+        raise HTTPException(status_code=503, detail="Database is not available")
+    if run is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return run
