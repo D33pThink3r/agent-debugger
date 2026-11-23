@@ -50,7 +50,7 @@ def parse_aens(trajectory: list[dict]) -> list[dict]:
         # The user entry after an ai entry is the command's output, not a person.
         output = None
         if i + 1 < len(entries) and entries[i + 1]["role"] == "user":
-            output = FOOTER.sub("", entries[i + 1]["text"])
+            output = FOOTER.sub("", entries[i + 1]["text"]).rstrip()
 
         command = get_command(entry["text"])
         aens.append(

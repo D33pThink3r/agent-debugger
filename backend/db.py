@@ -71,7 +71,7 @@ def get_run(run_id: int) -> dict | None:
     with connect() as conn:
         run = conn.execute(
             """
-            SELECT id, instance_id, model_name, target, exit_status
+            SELECT id, instance_id, model_name, target, exit_status, imported_at
             FROM runs
             WHERE id = %s
             """,

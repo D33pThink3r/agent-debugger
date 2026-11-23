@@ -26,23 +26,21 @@ The UI shows **“Here Be N Dragons”** where **N** is a random integer from 2�
 
 ## Local development
 
-### Backend
+Start the backend and PostgreSQL from the repo root (bash or PowerShell):
 
-```bash
-cd backend
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+```
+docker compose up --build
 ```
 
-### Frontend
+Start the frontend in a second terminal:
 
-```bash
+```
 cd frontend
 npm install
 npm run dev
 ```
 
-The built-in API base URL is `https://be.${window.location.hostname}`. On plain `localhost` that becomes `https://be.localhost`, which usually does not match a local backend. For local API testing you can temporarily change the `API_URL` constant in `frontend/src/App.jsx` to `http://localhost:8000`, or use hostnames that mirror production (e.g. entries in `/etc/hosts` plus TLS if you need `https`).
+Open http://localhost:3000. Stopping, rebuilding and resetting the database are explained under "Local development" in `CLAUDE.md`.
 
 ## GitLab CI/CD pipeline
 

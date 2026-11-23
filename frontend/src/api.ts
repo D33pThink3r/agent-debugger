@@ -14,6 +14,7 @@ export interface Run {
   model_name: string;
   target: boolean;
   exit_status: string | null;
+  imported_at: string;
   aens: Aen[];
 }
 
