@@ -60,6 +60,23 @@ Sessions, passwords and passkeys matter only if we add user accounts. We don't n
 - Hiding or removing a step uses an undo toast, not a confirmation dialog.
 - Colours come from design tokens, and every colour pair meets 4.5:1 contrast.
 
+## Run screen decisions (issue #1)
+
+Sketch: `Views_Components.pdf` (run screen and comparison).
+
+- **Icons:** Tabler Icons (`@tabler/icons-react`). Each AEN kind has its own icon with a text label next to it: message, function call, command, edit, user input. Agent output uses the message icon.
+- **Colour shows the result, never the kind.** Tokens from `frontend/src/theme.ts`:
+  - Success: `positive.7` border and a check icon.
+  - Error: `negative.7` border, an alert icon and the word "Error".
+  - Running (live runs only): `coral.8` border and a small loader.
+- **Layout:** three AENs side by side (previous and next faded). Below Mantine's `sm` breakpoint, only the centre AEN is shown, with previous and next buttons.
+- **Click:** clicking an AEN moves it to the centre. The centre AEN shows its full content in place, with show-more for long output. A separate full-screen detail view is a follow-up ticket.
+- **Live runs:**
+  - While the user is on the newest AEN, each new step slides into the centre (about 200 ms). Under `prefers-reduced-motion` it switches without animation.
+  - If the user has moved to an older AEN, the view stays put and a "N new steps →" button appears. It jumps to the first step not yet seen in the centre, and the count goes down as the user steps forward. A smaller "Latest" link jumps to the newest step. Auto-follow turns back on once the user reaches the newest step.
+  - Each new step is announced in an `aria-live="polite"` region.
+- **Timeline bar:** placement (footer, under the AENs or above them) is still open and is decided in its own ticket (#13).
+
 ## Sources
 
 Lecture slides in `lecture-slides/`: accessibility (9), UI and UX design (10), visualization concepts (11), browser and user management (7). The UI and UX lecture cites Nielsen Norman Group, Fitts (1954), and Bringhurst; the accessibility lecture cites WCAG 2.1 and 2.2.

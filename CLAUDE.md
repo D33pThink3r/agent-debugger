@@ -49,7 +49,7 @@ The course requires four deployments: frontend, backend, PostgreSQL (we use it),
 
 How it works, from `.gitlab-ci.yml` and `helm/values.yaml`:
 
-1. Push to `main`. Only `main` deploys.
+1. Push to `main`. Only `main` deploys, and every push to `main` rebuilds and redeploys, even if it only changes docs.
 2. CI builds one image each for `frontend/` and `backend/` with Buildah and pushes them to the GitLab registry.
 3. CI runs one `helm upgrade --install` for the whole app. The release name comes from the project name.
 4. The frontend is served at `<project>.<BASE_URL>`, the backend at `be.<project>.<BASE_URL>`.
@@ -104,6 +104,7 @@ The implementation tickets are GitLab issues #2 to #32 (labelled `needs-a-human`
 - Before changing a file for an issue or feature, run `git status -sb`. If you aren't on that work's branch, create it from an up-to-date `main`: `feature/<number>-<short-name>`, or `feature/<short-name>` when there is no issue.
 - If there are uncommitted changes to tracked files before you switch, stop and ask the person what to do with them.
 - Don't merge into `main` or push to it unless the person asks. A push or merge to `main` deploys.
+- Docs changed as part of an issue go on that issue's branch. Standalone doc edits go straight to `main`, and a push that only changes docs skips CI: `git push -o ci.skip` (or `[skip ci]` in the commit message). Never skip CI for a push that changes `frontend/`, `backend/`, `helm/` or `.gitlab-ci.yml`.
 
 **Developing:** one ticket per session, with `/clear` between tickets. The team is learning, so guided development is the default.
 - **Guided (default):** step 2 of "Starting an issue". You can't start this skill yourself, so give the person that line. They write the code, and you teach and review.
