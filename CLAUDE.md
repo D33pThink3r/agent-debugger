@@ -20,13 +20,16 @@ Run the backend and the frontend in separate terminals, each starting from the r
 
 **Backend and PostgreSQL** (needs Docker; no local Python or PostgreSQL needed):
 
+The first time, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to any letters and digits. `.env` is git-ignored. Never write a password into `compose.yaml` or any other tracked file.
+
 ```
+cp .env.example .env
 docker compose up --build
 ```
 
 Open http://localhost:8000/docs for the API, or http://localhost:8000/healthz for a health check. Port 8000 must be free: if an old `docker run` backend is still running, find it with `docker ps` and stop it with `docker stop <container>` first.
 
-- **When to use `--build`:** the first time, and after changing `backend/requirements.txt` or `backend/Dockerfile`. Otherwise `docker compose up` is enough. Saving a Python file reloads the backend. Restart it after changing `backend/schema.sql`.
+- **When to use `--build`:** the first time, and after changing `backend/requirements.txt` or `backend/Dockerfile`. Otherwise `docker compose up` is enough. Saving a Python file reloads the backend. Restart it after adding a table to `backend/schema.sql`. If you change an existing table, reset the local database (below), because `CREATE TABLE IF NOT EXISTS` won't change a table that already exists.
 - **Stop:** Ctrl+C, or `docker compose down`. Both keep the local data.
 - **Reset the local database:** `docker compose down -v`. This deletes all local data.
 

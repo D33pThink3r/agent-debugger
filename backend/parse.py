@@ -27,7 +27,7 @@ def get_command(text: str) -> str | None:
 
 
 def get_kind(command: str | None) -> str:
-    """Choose the AEN kind from the first word of the command."""
+    """Choose the step kind from the first word of the command."""
     if command is None:
         return "message"
     words = command.split()
@@ -38,28 +38,33 @@ def get_kind(command: str | None) -> str:
     return "command"
 
 
-def parse_aens(trajectory: list[dict]) -> list[dict]:
-    """Turn the entries of one nebius run into an ordered list of AENs."""
-    # The first two entries are the system prompt and the issue text.
-    entries = trajectory[2:]
-    aens = []
-    for i, entry in enumerate(entries):
+def get_task(entries: list[dict]) -> str:
+    """Return the issue text the agent was given: the second entry of a nebius run."""
+    return entries[1]["text"]
+
+
+def parse_steps(entries: list[dict]) -> list[dict]:
+    """Turn the entries of one nebius run into an ordered list of steps."""
+    # The first two entries are the system prompt and the task (see get_task).
+    agent_entries = entries[2:]
+    steps = []
+    for i, entry in enumerate(agent_entries):
         if entry["role"] != "ai":
             continue
 
         # The user entry after an ai entry is the command's output, not a person.
         output = None
-        if i + 1 < len(entries) and entries[i + 1]["role"] == "user":
-            output = FOOTER.sub("", entries[i + 1]["text"]).rstrip()
+        if i + 1 < len(agent_entries) and agent_entries[i + 1]["role"] == "user":
+            output = FOOTER.sub("", agent_entries[i + 1]["text"]).rstrip()
 
         command = get_command(entry["text"])
-        aens.append(
+        steps.append(
             {
-                "position": len(aens),
+                "position": len(steps),
                 "kind": get_kind(command),
                 "text": entry["text"],
                 "command": command,
                 "output": output,
             }
         )
-    return aens
+    return steps

@@ -1,15 +1,15 @@
 import os
-import random
-from contextlib import asynccontextmanager
+from collections.abc import Iterator
+from contextlib import asynccontextmanager, contextmanager
 
 import httpx
 import psycopg
-from fastapi import FastAPI, HTTPException, Path
+from fastapi import FastAPI, HTTPException, Path, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 import db
-from nebius import fetch_run
-from parse import parse_aens
+from nebius import NebiusError, fetch_run
+from parse import get_task, parse_steps
 
 
 @asynccontextmanager
@@ -20,7 +20,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Dragon API", lifespan=lifespan)
+app = FastAPI(title="Mosaic API", lifespan=lifespan)
 
 cors_origins = os.getenv("CORS_ORIGINS", "*")
 app.add_middleware(
@@ -31,39 +31,48 @@ app.add_middleware(
 )
 
 
-@app.get("/api/dragons")
-def get_dragons():
-    return {"n": random.randint(2, 20)}
-
-
 @app.get("/healthz")
 def healthz():
     return {"status": "ok"}
 
 
+@contextmanager
+def database_errors() -> Iterator[None]:
+    """Turn 'the database can't be reached' into a 503 for the caller."""
+    try:
+        yield
+    except (psycopg.OperationalError, RuntimeError) as e:
+        raise HTTPException(status_code=503, detail="Database is not available") from e
+
+
 @app.post("/api/runs/import/nebius/{row}", status_code=201)
-def import_nebius_run(row: int = Path(ge=0)):
+def import_nebius_run(response: Response, row: int = Path(ge=0)):
+    # Each nebius row is one run, so importing it again returns the stored run.
+    with database_errors():
+        existing_id = db.find_nebius_run(row)
+    if existing_id is not None:
+        response.status_code = 200
+        return {"id": existing_id}
+
     try:
         run = fetch_run(row)
-    except httpx.HTTPError:
-        raise HTTPException(status_code=502, detail="Could not load the run from Hugging Face")
+    except httpx.HTTPError as e:
+        raise HTTPException(status_code=502, detail="Could not load the run from Hugging Face") from e
+    except NebiusError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
 
-    aens = parse_aens(run["trajectory"])
-    try:
-        run_id = db.save_run(run, aens)
-    except (psycopg.OperationalError, RuntimeError):
-        raise HTTPException(status_code=503, detail="Database is not available")
-    return {"id": run_id, "aen_count": len(aens)}
+    steps = parse_steps(run["trajectory"])
+    with database_errors():
+        run_id = db.save_run(row, run, get_task(run["trajectory"]), steps)
+    return {"id": run_id}
 
 
 @app.get("/api/runs/{run_id}")
 def get_run(run_id: int = Path(ge=1, le=2147483647)):
-    try:
+    with database_errors():
         run = db.get_run(run_id)
-    except (psycopg.OperationalError, RuntimeError):
-        raise HTTPException(status_code=503, detail="Database is not available")
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
     return run

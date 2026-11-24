@@ -21,57 +21,69 @@ def create_tables() -> None:
         conn.execute(SCHEMA_FILE.read_text(encoding="utf-8"))
 
 
-def clean(value: str | None) -> str | None:
+def strip_nul(value: str | None) -> str | None:
     """Remove NUL characters, which PostgreSQL text can't store."""
     if value is None:
         return None
     return value.replace("\x00", "")
 
 
-def save_run(run: dict, aens: list[dict]) -> int:
-    """Store a run and its AENs in one transaction and return the run's id."""
+def find_nebius_run(nebius_row: int) -> int | None:
+    """Return the id of the run already imported from this nebius row, or None."""
+    with connect() as conn:
+        run = conn.execute(
+            "SELECT id FROM runs WHERE nebius_row = %s",
+            (nebius_row,),
+        ).fetchone()
+    return None if run is None else run["id"]
+
+
+def save_run(nebius_row: int, run: dict, task: str, steps: list[dict]) -> int:
+    """Store a nebius run and its steps in one transaction and return the run's id."""
     with connect() as conn:
         row = conn.execute(
             """
-            INSERT INTO runs (instance_id, model_name, target, exit_status)
-            VALUES (%s, %s, %s, %s)
+            INSERT INTO runs (nebius_row, instance_id, task, model_name, solved, exit_status)
+            VALUES (%s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
-                clean(run["instance_id"]),
-                clean(run["model_name"]),
-                run["target"],
-                clean(run["exit_status"]),
+                nebius_row,
+                strip_nul(run["instance_id"]),
+                strip_nul(task),
+                strip_nul(run["model_name"]),
+                run["target"],  # nebius calls a solved run's flag "target"
+                strip_nul(run["exit_status"]),
             ),
         ).fetchone()
 
         with conn.cursor() as cur:
             cur.executemany(
                 """
-                INSERT INTO aens (run_id, position, kind, text, command, output)
+                INSERT INTO steps (run_id, position, kind, text, command, output)
                 VALUES (%s, %s, %s, %s, %s, %s)
                 """,
                 [
                     (
                         row["id"],
-                        aen["position"],
-                        aen["kind"],
-                        clean(aen["text"]),
-                        clean(aen["command"]),
-                        clean(aen["output"]),
+                        step["position"],
+                        step["kind"],
+                        strip_nul(step["text"]),
+                        strip_nul(step["command"]),
+                        strip_nul(step["output"]),
                     )
-                    for aen in aens
+                    for step in steps
                 ],
             )
     return row["id"]
 
 
 def get_run(run_id: int) -> dict | None:
-    """Return a stored run with its AENs in order, or None if it doesn't exist."""
+    """Return a stored run with its steps in order, or None if it doesn't exist."""
     with connect() as conn:
         run = conn.execute(
             """
-            SELECT id, instance_id, model_name, target, exit_status, imported_at
+            SELECT id, instance_id, task, model_name, solved, exit_status, imported_at
             FROM runs
             WHERE id = %s
             """,
@@ -80,13 +92,13 @@ def get_run(run_id: int) -> dict | None:
         if run is None:
             return None
 
-        aens = conn.execute(
+        steps = conn.execute(
             """
             SELECT position, kind, text, command, output
-            FROM aens
+            FROM steps
             WHERE run_id = %s
             ORDER BY position
             """,
             (run_id,),
         ).fetchall()
-    return {**run, "aens": aens}
+    return {**run, "steps": steps}

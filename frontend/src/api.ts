@@ -1,8 +1,8 @@
-export type AenKind = "edit" | "function_call" | "command" | "message";
+export type StepKind = "edit" | "function_call" | "command" | "message";
 
-export interface Aen {
+export interface Step {
   position: number;
-  kind: AenKind;
+  kind: StepKind;
   text: string;
   command: string | null;
   output: string | null;
@@ -11,11 +11,12 @@ export interface Aen {
 export interface Run {
   id: number;
   instance_id: string;
+  task: string; // the user input: the issue text the agent was given
   model_name: string;
-  target: boolean;
+  solved: boolean;
   exit_status: string | null;
   imported_at: string;
-  aens: Aen[];
+  steps: Step[];
 }
 
 const API_URL = import.meta.env.DEV

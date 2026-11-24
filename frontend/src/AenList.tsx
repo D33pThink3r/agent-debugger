@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Button, List, Stack, Text, Title } from "@mantine/core";
-import { getRun, importNebiusRun, type AenKind, type Run } from "./api";
+import { getRun, importNebiusRun, type Run, type StepKind } from "./api";
 
-const KIND_LABELS: Record<AenKind, string> = {
+const KIND_LABELS: Record<StepKind, string> = {
   edit: "Edit",
   function_call: "Function call",
   command: "Command",
@@ -39,7 +39,7 @@ export default function AenList() {
       <Text role="status">
         {loading && "Importing run …"}
         {!loading && !failed && !run && "No runs yet"}
-        {!loading && !failed && run && `${run.aens.length} AENs imported`}
+        {!loading && !failed && run && `${run.steps.length} steps imported`}
       </Text>
 
       {failed && (
@@ -52,14 +52,21 @@ export default function AenList() {
       {run && (
         <>
           <Title order={2}>{run.instance_id}</Title>
+
+          <Title order={3}>Task</Title>
+          <Text style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {run.task}
+          </Text>
+
+          <Title order={3}>Steps</Title>
           <List type="ordered">
-            {run.aens.map((aen) => (
-              <List.Item key={aen.position}>
+            {run.steps.map((step) => (
+              <List.Item key={step.position}>
                 <Text
                   span
                   style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
                 >
-                  {KIND_LABELS[aen.kind]}: {aen.command ?? aen.text}
+                  {KIND_LABELS[step.kind]}: {step.command ?? step.text}
                 </Text>
               </List.Item>
             ))}
