@@ -1,19 +1,19 @@
-# Here Be Dragons
+# Mosaic: Agent Run Debugger
 
-A small example with a **React** (Vite) frontend and **FastAPI** backend, built in GitLab CI and deployed with the [generic helm chart](https://gitlab.inf.ethz.ch/ou-ivia/generic-helm-chart) published as OCI at `harbor.ivia.ch`.
+A visual debugger for AI agent runs, with a **React** (Vite, Mantine) frontend, a **FastAPI** backend and **PostgreSQL**, built in GitLab CI and deployed with the [generic helm chart](https://gitlab.inf.ethz.ch/ou-ivia/generic-helm-chart) published as OCI at `harbor.ivia.ch`.
 
 ## Architecture
 
-In production the browser loads the SPA from the frontend ingress host. The app calls the API on the **backend host**: same hostname as the frontend, with a `be.` prefix (see `frontend/src/App.jsx`).
+In production the browser loads the SPA from the frontend ingress host. The app calls the API on the **backend host**: same hostname as the frontend, with a `be.` prefix (see `frontend/src/api.ts`).
 
 ```
 Browser ──HTTPS──▶ Frontend ingress (nginx, static React)
-       └──HTTPS──▶ Backend ingress (FastAPI)  at https://be.<frontend-host>/api/dragons
+       └──HTTPS──▶ Backend ingress (FastAPI)  at https://be.<frontend-host>/api/...
 ```
 
 There is **no** nginx reverse proxy in the frontend image; the backend is reached at its public URL.
 
-The UI shows **“Here Be N Dragons”** where **N** is a random integer from 2–20 returned by `GET /api/dragons`.
+The page imports one run from the [nebius/SWE-agent-trajectories](https://huggingface.co/datasets/nebius/SWE-agent-trajectories) dataset (`POST /api/runs/import/nebius/{row}`) and lists its task and steps (`GET /api/runs/{id}`).
 
 ## Repository layout
 
@@ -26,23 +26,22 @@ The UI shows **“Here Be N Dragons”** where **N** is a random integer from 2�
 
 ## Local development
 
-### Backend
+Start the backend and PostgreSQL from the repo root (bash or PowerShell). The first time, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to any letters and digits. `.env` is git-ignored, so the password never reaches GitLab.
 
-```bash
-cd backend
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+```
+cp .env.example .env
+docker compose up --build
 ```
 
-### Frontend
+Start the frontend in a second terminal:
 
-```bash
+```
 cd frontend
 npm install
 npm run dev
 ```
 
-The built-in API base URL is `https://be.${window.location.hostname}`. On plain `localhost` that becomes `https://be.localhost`, which usually does not match a local backend. For local API testing you can temporarily change the `API_URL` constant in `frontend/src/App.jsx` to `http://localhost:8000`, or use hostnames that mirror production (e.g. entries in `/etc/hosts` plus TLS if you need `https`).
+Open http://localhost:3000. Stopping, rebuilding and resetting the database are explained under "Local development" in `CLAUDE.md`.
 
 ## GitLab CI/CD pipeline
 

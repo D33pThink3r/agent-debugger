@@ -6,6 +6,7 @@ import {
   Anchor,
   useMantineTheme,
 } from "@mantine/core";
+import AenList from "./AenList";
 
 export default function App() {
   const theme = useMantineTheme();
@@ -25,7 +26,7 @@ export default function App() {
 
       <AppShell.Main>
         <Title order={1}>Agent Run Debugger</Title>
-        <Text>No runs yet</Text>
+        <AenList />
       </AppShell.Main>
 
       <AppShell.Footer>

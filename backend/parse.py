@@ -1,0 +1,70 @@
+import re
+
+CODE_BLOCK = re.compile(r"```[^\n]*\n(.*?)\n?```", re.DOTALL)
+FOOTER = re.compile(
+    r"\n?\(Open file: [^\n]*\)\s*\(Current directory: [^\n]*\)\s*bash-\$\s*$"
+)
+
+FUNCTION_CALLS = {
+    "open",
+    "goto",
+    "scroll_up",
+    "scroll_down",
+    "search_dir",
+    "search_file",
+    "find_file",
+    "create",
+    "submit",
+}
+
+
+def get_command(text: str) -> str | None:
+    """Return the last code block in the text, or None if there is none."""
+    blocks = CODE_BLOCK.findall(text)
+    if not blocks:
+        return None
+    return blocks[-1]
+
+
+def get_kind(command: str | None) -> str:
+    """Choose the step kind from the first word of the command."""
+    if command is None:
+        return "message"
+    words = command.split()
+    if words and words[0] == "edit":
+        return "edit"
+    if words and words[0] in FUNCTION_CALLS:
+        return "function_call"
+    return "command"
+
+
+def get_task(entries: list[dict]) -> str:
+    """Return the issue text the agent was given: the second entry of a nebius run."""
+    return entries[1]["text"]
+
+
+def parse_steps(entries: list[dict]) -> list[dict]:
+    """Turn the entries of one nebius run into an ordered list of steps."""
+    # The first two entries are the system prompt and the task (see get_task).
+    agent_entries = entries[2:]
+    steps = []
+    for i, entry in enumerate(agent_entries):
+        if entry["role"] != "ai":
+            continue
+
+        # The user entry after an ai entry is the command's output, not a person.
+        output = None
+        if i + 1 < len(agent_entries) and agent_entries[i + 1]["role"] == "user":
+            output = FOOTER.sub("", agent_entries[i + 1]["text"]).rstrip()
+
+        command = get_command(entry["text"])
+        steps.append(
+            {
+                "position": len(steps),
+                "kind": get_kind(command),
+                "text": entry["text"],
+                "command": command,
+                "output": output,
+            }
+        )
+    return steps

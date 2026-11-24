@@ -16,32 +16,32 @@ The current code in `frontend/` and `backend/` is the "Here Be Dragons" seed dem
 
 ## Local development
 
-Run each part in its own terminal, starting from the repo root. Ctrl+C stops it.
+Run the backend and the frontend in separate terminals, each starting from the repo root. All commands are the same in bash and PowerShell.
+
+**Backend and PostgreSQL** (needs Docker; no local Python or PostgreSQL needed):
+
+The first time, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to any letters and digits. `.env` is git-ignored. Never write a password into `compose.yaml` or any other tracked file.
+
+```
+cp .env.example .env
+docker compose up --build
+```
+
+Open http://localhost:8000/docs for the API, or http://localhost:8000/healthz for a health check. Port 8000 must be free: if an old `docker run` backend is still running, find it with `docker ps` and stop it with `docker stop <container>` first.
+
+- **When to use `--build`:** the first time, and after changing `backend/requirements.txt` or `backend/Dockerfile`. Otherwise `docker compose up` is enough. Saving a Python file reloads the backend. Restart it after adding a table to `backend/schema.sql`. If you change an existing table, reset the local database (below), because `CREATE TABLE IF NOT EXISTS` won't change a table that already exists.
+- **Stop:** Ctrl+C, or `docker compose down`. Both keep the local data.
+- **Reset the local database:** `docker compose down -v`. This deletes all local data.
 
 **Frontend** (needs Node.js and npm; CI builds with Node 24):
 
-```bash
+```
 cd frontend
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000. It updates when you save. If port 3000 is taken, use the address Vite prints.
-
-**Backend** (needs Docker; no local Python needed):
-
-```bash
-docker build -t mosaic-backend backend
-docker run --rm -it \
-  -p 127.0.0.1:8000:8000 \
-  -v "$PWD/backend:/app:ro" \
-  mosaic-backend \
-  uvicorn main:app --reload --host 0.0.0.0 --port 8000
-```
-
-Open http://localhost:8000/docs for the API, or http://localhost:8000/healthz for a health check. It reloads when you save Python files. Rebuild after changing `backend/requirements.txt` or `backend/Dockerfile`.
-
-The seed demo's frontend calls `https://be.<hostname>`, so locally it can't reach this backend and shows "Could not summon dragons". Both parts still work on their own.
+Open http://localhost:3000. It updates when you save, and Ctrl+C stops it. If port 3000 is taken, use the address Vite prints. In dev mode the frontend calls the backend at http://localhost:8000.
 
 ## Deployment
 
