@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import db
 from nebius import NebiusError, fetch_run
 from parse import get_task, parse_steps
+from result import get_result
 
 
 @asynccontextmanager
@@ -75,4 +76,7 @@ def get_run(run_id: int = Path(ge=1, le=2147483647)):
         run = db.get_run(run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
+    # The result isn't stored, so its rules can change without importing runs again.
+    for step in run["steps"]:
+        step["result"] = get_result(step["kind"], step["output"])
     return run
