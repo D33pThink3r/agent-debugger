@@ -8,7 +8,9 @@ export interface Step {
   text: string;
   command: string | null;
   output: string | null;
-  result: StepResult;
+  duration_ms?: number | null;
+  exit_code?: number | null;
+  result?: StepResult | null;
 }
 
 export interface Run {

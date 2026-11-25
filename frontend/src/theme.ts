@@ -56,6 +56,9 @@ export const theme = createTheme({
   },
   other: {
     canvas: "#faf9f5",
+    surface: "#ffffff",
+    hairline: "rgba(20, 20, 19, 0.12)",
+    hoverTint: "rgba(20, 20, 19, 0.04)",
     muted: "#5f5d58",
     headerHeight: 64,
     footerHeight: 64,
@@ -68,6 +71,7 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mantine-color-body": theme.other.canvas,
     "--mantine-color-dimmed": theme.other.muted,
     "--mantine-color-error": "var(--mantine-color-negative-8)",
+    "--mosaic-color-hover": theme.other.hoverTint,
   },
   dark: {},
 });
