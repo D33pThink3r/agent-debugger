@@ -1,11 +1,4 @@
-import {
-  AppShell,
-  Group,
-  Text,
-  Title,
-  Anchor,
-  useMantineTheme,
-} from "@mantine/core";
+import { AppShell, Anchor, Group, Title, useMantineTheme } from "@mantine/core";
 import AenList from "./AenList";
 
 export default function App() {
@@ -14,10 +7,10 @@ export default function App() {
     <AppShell
       header={{ height: theme.other.headerHeight }}
       footer={{ height: theme.other.footerHeight }}
-      padding="md"
+      padding={{ base: "md", sm: "lg" }}
     >
-      <AppShell.Header>
-        <Group component="nav" aria-label="Main" h="100%" px="md">
+      <AppShell.Header px={{ base: "md", sm: "lg" }}>
+        <Group component="nav" aria-label="Main" h="100%">
           <Anchor href="/runs" c="inherit" underline="always" py="xs">
             Runs
           </Anchor>
@@ -30,9 +23,7 @@ export default function App() {
       </AppShell.Main>
 
       <AppShell.Footer>
-        <Group h="100%" px="md">
-          <Text>Information about the Agent Run Debugger app</Text>
-        </Group>
+        {/* Empty until #13 decides where the timeline bar goes. */}
       </AppShell.Footer>
     </AppShell>
   );
