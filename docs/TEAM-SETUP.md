@@ -16,7 +16,7 @@ Frontend work is shared between Demir and Can. Work is claimed by assigning the 
 
 Install Claude Code from https://claude.com/claude-code and sign in.
 
-## 2. Install the matt-pocock skills (user level, once per laptop)
+## 2. Install the matt-pocock skills and unslop (user level, once per laptop)
 
 Run this in a terminal:
 
@@ -25,6 +25,15 @@ claude plugin install mattpocock-skills@claude-plugins-official
 ```
 
 Open Claude Code and check that `/grill-with-docs`, `/to-tickets`, `/tdd` and `/triage` appear in the slash command list. The plugin updates itself. Source: https://github.com/mattpocock/skills
+
+Then install unslop, the design audit for frontend tickets (see step 4 of "Working on a ticket"):
+
+```bash
+claude plugin marketplace add heydamir/unslop
+claude plugin install unslop@heydamir
+```
+
+Restart Claude Code (or run `/reload-plugins`) and check that `/unslop` appears. Update it later with `claude plugin update unslop@heydamir`. If you once copied unslop into `~/.claude/skills/` by hand, delete that copy, or `/unslop` keeps running the old one. unslop is by Damir Sokolovsky, licensed CC BY 4.0. Source: https://github.com/heydamir/unslop
 
 ## 3. Install develop-with-guidance (once per project, from GitHub)
 
@@ -185,7 +194,17 @@ git add frontend
 git commit -m "Set up Mantine AppShell and theme (#2)"
 ```
 
-Read the `git status` list before adding, and add only what belongs to the ticket (`backend` for backend work). The review only sees committed changes, so commit before you run:
+Read the `git status` list before adding, and add only what belongs to the ticket (`backend` for backend work).
+
+If the ticket changed `frontend/`, run the design audit next. It checks the screens for generic, AI-looking design and lists fixes with exact values, without editing files:
+
+```
+/unslop Review the screens changed for GitLab issue #2 (frontend/src). Use polish mode: keep the Mantine theme tokens in frontend/src/theme.ts and the rules in docs/design-principles.md as the brand, and where they conflict with unslop's rules, docs/design-principles.md wins. Audit only and list suggested changes with exact values; don't edit files. I'll apply them myself.
+```
+
+Apply the suggestions you agree with yourself, then commit again.
+
+The code review only sees committed changes, so commit before you run:
 
 ```
 /mattpocock-skills:code-review main

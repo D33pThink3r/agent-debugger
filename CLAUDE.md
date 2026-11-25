@@ -109,6 +109,7 @@ The implementation tickets are GitLab issues #2 to #32 (labelled `needs-a-human`
 **Developing:** one ticket per session, with `/clear` between tickets. The team is learning, so guided development is the default.
 - **Guided (default):** step 2 of "Starting an issue". You can't start this skill yourself, so give the person that line. They write the code, and you teach and review.
 - **Agent-written (only when the person asks):** they type `/mattpocock-skills:implement <number>`. Don't combine it with guided development.
+- **Design audit:** when a ticket changes `frontend/`, remind the person to run unslop after committing and before the review. The prompt is in step 4 of "Working on a ticket" in `docs/TEAM-SETUP.md`. It audits only, the person applies the fixes, and `docs/design-principles.md` wins where the two conflict.
 - **Review:** commit first, because the review only sees committed changes. Then use `/mattpocock-skills:code-review main`. Plain `/code-review` is a different built-in skill.
 - **Finish:** push the branch and open the merge request on the GitLab website with `Closes #<number>` in the description.
 - **Teach the workflow:** teammates may be new to it. If someone doesn't know the next step, explain what it does and why, and point them to "Working on a ticket" in `docs/TEAM-SETUP.md`.
