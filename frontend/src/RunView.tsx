@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Box, Center, Group, Stack, Text, UnstyledButton } from "@mantine/core";
-import type { Step } from "./api";
+import { getAens, getAenTitle, type Aen } from "./aens";
+import type { Run } from "./api";
 import { AenCard } from "./AenCard";
 import { FullContent } from "./FullContent";
 import { PhoneNav, StepArrow } from "./StepNav";
@@ -11,23 +12,20 @@ import classes from "./RunView.module.css";
 const BAND_HEIGHT = 208;
 
 interface RunViewProps {
-  steps: Step[];
+  run: Run;
 }
 
-export function RunView({ steps }: RunViewProps) {
+export function RunView({ run }: RunViewProps) {
   const [centre, setCentre] = useState(0);
   const [fullOpen, setFullOpen] = useState(false);
   // The centre card's "Full content" button. After Previous or Next in the popup, the
   // button that opened it is gone, so focus returns to the current one instead.
   const fullContentRef = useRef<HTMLButtonElement>(null);
 
-  if (steps.length === 0) {
-    return <Text>This run has no steps</Text>;
-  }
-
-  const previous: Step | undefined = steps[centre - 1];
-  const current: Step = steps[centre];
-  const next: Step | undefined = steps[centre + 1];
+  const aens = getAens(run);
+  const previous: Aen | undefined = aens[centre - 1];
+  const current: Aen = aens[centre];
+  const next: Aen | undefined = aens[centre + 1];
 
   function goToPrevious() {
     setCentre(centre - 1);
@@ -54,9 +52,9 @@ export function RunView({ steps }: RunViewProps) {
             <UnstyledButton
               className={classes.outerStep}
               onClick={goToPrevious}
-              aria-label={`Go to step ${previous.position + 1}`}
+              aria-label={`Go to ${getAenTitle(previous)}`}
             >
-              <AenCard step={previous} faded />
+              <AenCard aen={previous} faded />
             </UnstyledButton>
           )}
         </Box>
@@ -70,7 +68,7 @@ export function RunView({ steps }: RunViewProps) {
 
         <Box className={classes.band} style={{ flex: 3 }}>
           <AenCard
-            step={current}
+            aen={current}
             faded={false}
             onOpenFull={() => setFullOpen(true)}
             fullContentRef={fullContentRef}
@@ -86,9 +84,9 @@ export function RunView({ steps }: RunViewProps) {
             <UnstyledButton
               className={classes.outerStep}
               onClick={goToNext}
-              aria-label={`Go to step ${next.position + 1}`}
+              aria-label={`Go to ${getAenTitle(next)}`}
             >
-              <AenCard step={next} faded />
+              <AenCard aen={next} faded />
             </UnstyledButton>
           )}
         </Box>
@@ -103,10 +101,12 @@ export function RunView({ steps }: RunViewProps) {
         />
       </Box>
 
+      {run.steps.length === 0 && <Text>This run has no steps</Text>}
+
       {/* Previous and Next move the centre, so closing lands on the step being read. */}
       <FullContent
-        step={current}
-        total={steps.length}
+        aen={current}
+        total={run.steps.length}
         opened={fullOpen}
         onClose={() => setFullOpen(false)}
         returnFocusRef={fullContentRef}

@@ -1,12 +1,13 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { Group, Paper, Stack, Text, useMantineTheme } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconCircleCheck,
   type TablerIcon,
 } from "@tabler/icons-react";
-import type { Step, StepResult } from "./api";
-import { AenContent } from "./AenContent";
+import { getAenTitle, getTaskSummary, type Aen } from "./aens";
+import type { StepResult } from "./api";
+import { AenContent, FullContentButton } from "./AenContent";
 import { KIND_ICONS, KIND_LABELS } from "./stepKinds";
 
 interface ResultStyle {
@@ -37,21 +38,104 @@ function formatDuration(ms: number | null | undefined): string {
   return `${(ms / 1000).toFixed(1)} s`;
 }
 
+interface AenFrameProps {
+  aen: Aen;
+  faded: boolean;
+  resultColor: string | null; // null is a thin neutral border
+  background: string; // used when the card is not faded
+  children?: ReactNode;
+}
+
+// The border and header every AEN shares. Each kind fills in its own content.
+function AenFrame({
+  aen,
+  faded,
+  resultColor,
+  background,
+  children,
+}: AenFrameProps) {
+  const theme = useMantineTheme();
+  const Icon = KIND_ICONS[aen.kind];
+  const textColor = faded ? "dimmed" : undefined;
+
+  return (
+    <Paper
+      withBorder
+      radius="lg"
+      p="md"
+      bg={faded ? "transparent" : background}
+      shadow={faded ? undefined : "sm"}
+      style={{
+        borderColor: resultColor ?? theme.other.hairline,
+        borderWidth: resultColor == null ? 1 : 2,
+      }}
+    >
+      <Stack gap="sm">
+        <Group justify="space-between" wrap="wrap" gap="xs">
+          <Text fw={600} size="lg" c={textColor}>
+            {getAenTitle(aen)}
+          </Text>
+          <Group gap="xs" wrap="nowrap">
+            <Icon
+              size={18}
+              stroke={1.5}
+              color={faded ? "var(--mantine-color-dimmed)" : undefined}
+              aria-hidden
+            />
+            <Text fw={500} c={textColor}>
+              {KIND_LABELS[aen.kind]}
+            </Text>
+          </Group>
+        </Group>
+        {children}
+      </Stack>
+    </Paper>
+  );
+}
+
 interface AenCardProps {
-  step: Step;
+  aen: Aen;
   faded: boolean;
   onOpenFull?: () => void; // only the centre card can open the full content popup
   fullContentRef?: Ref<HTMLButtonElement>; // passed on to the "Full content" button
 }
 
 export function AenCard({
-  step,
+  aen,
   faded,
   onOpenFull,
   fullContentRef,
 }: AenCardProps) {
   const theme = useMantineTheme();
-  const Icon = KIND_ICONS[step.kind];
+
+  if (aen.kind === "user_input") {
+    // The task has no result, so its border stays neutral and it has no Result row. The
+    // canvas and the normal font set it apart from what the agent did.
+    return (
+      <AenFrame
+        aen={aen}
+        faded={faded}
+        resultColor={null}
+        background={theme.other.canvas}
+      >
+        {!faded && (
+          <Text maw="80ch" lineClamp={2} style={{ overflowWrap: "anywhere" }}>
+            {getTaskSummary(aen.text)}
+          </Text>
+        )}
+        {onOpenFull && (
+          <Group>
+            <FullContentButton
+              onOpenFull={onOpenFull}
+              fullContentRef={fullContentRef}
+            />
+          </Group>
+        )}
+      </AenFrame>
+    );
+  }
+
+  const step = aen;
   const textColor = faded ? "dimmed" : undefined;
   // A missing result reads as unknown, as decided in #35.
   const result = RESULT_STYLES[step.result ?? "unknown"];
@@ -78,92 +162,69 @@ export function AenCard({
   ];
 
   return (
-    <Paper
-      withBorder
-      radius="lg"
-      p="md"
-      bg={faded ? "transparent" : theme.other.surface}
-      shadow={faded ? undefined : "sm"}
-      style={{
-        borderColor: result.color ?? theme.other.hairline,
-        borderWidth: result.color == null ? 1 : 2,
-      }}
+    <AenFrame
+      aen={step}
+      faded={faded}
+      resultColor={result.color}
+      background={theme.other.surface}
     >
-      <Stack gap="sm">
-        <Group justify="space-between" wrap="wrap" gap="xs">
-          <Text fw={600} size="lg" c={textColor}>
-            Step {step.position + 1}
-          </Text>
-          <Group gap="xs" wrap="nowrap">
-            <Icon
-              size={18}
-              stroke={1.5}
-              color={faded ? "var(--mantine-color-dimmed)" : undefined}
-              aria-hidden
-            />
-            <Text fw={500} c={textColor}>
-              {KIND_LABELS[step.kind]}
-            </Text>
-          </Group>
-        </Group>
-        <Stack
-          component="dl"
-          gap={4}
-          m={0}
-          visibleFrom={faded ? "md" : undefined}
-        >
-          {/* A row the log has no value for is hidden: less to read, nothing lost. */}
-          {details
-            .filter((detail) => detail.value !== NOT_RECORDED)
-            .map((detail) => (
-              <Group key={detail.label} gap="xs" wrap="nowrap">
+      <Stack
+        component="dl"
+        gap={4}
+        m={0}
+        visibleFrom={faded ? "md" : undefined}
+      >
+        {/* A row the log has no value for is hidden: less to read, nothing lost. */}
+        {details
+          .filter((detail) => detail.value !== NOT_RECORDED)
+          .map((detail) => (
+            <Group key={detail.label} gap="xs" wrap="nowrap">
+              <Text
+                component="dt"
+                size="sm"
+                w={72}
+                c="dimmed"
+                style={{ flexShrink: 0 }}
+              >
+                {detail.label}
+              </Text>
+              <Group component="dd" gap="xs" m={0} wrap="nowrap">
+                {detail.icon && (
+                  <detail.icon
+                    size={18}
+                    stroke={1.5}
+                    color={result.color ?? undefined}
+                    aria-hidden
+                  />
+                )}
                 <Text
-                  component="dt"
+                  span
                   size="sm"
-                  w={72}
-                  c="dimmed"
-                  style={{ flexShrink: 0 }}
+                  fw={400}
+                  c={textColor}
+                  ff={detail.isNumber ? "monospace" : undefined}
+                  style={
+                    detail.isNumber
+                      ? { fontVariantNumeric: "tabular-nums" }
+                      : undefined
+                  }
                 >
-                  {detail.label}
+                  {detail.value}
                 </Text>
-                <Group component="dd" gap="xs" m={0} wrap="nowrap">
-                  {detail.icon && (
-                    <detail.icon
-                      size={18}
-                      stroke={1.5}
-                      color={result.color ?? undefined}
-                      aria-hidden
-                    />
-                  )}
-                  <Text
-                    span
-                    size="sm"
-                    fw={400}
-                    c={textColor}
-                    ff={detail.isNumber ? "monospace" : undefined}
-                    style={
-                      detail.isNumber
-                        ? { fontVariantNumeric: "tabular-nums" }
-                        : undefined
-                    }
-                  >
-                    {detail.value}
-                  </Text>
-                </Group>
               </Group>
-            ))}
-        </Stack>
-        {/* Only the centre AEN shows its summary and opens the full content popup (issue #7). */}
-        {/* The key resets an open badge when another step moves to the centre. */}
-        {onOpenFull && (
-          <AenContent
-            key={step.position}
-            step={step}
-            onOpenFull={onOpenFull}
-            fullContentRef={fullContentRef}
-          />
-        )}
+            </Group>
+          ))}
       </Stack>
-    </Paper>
+      {/* Only the centre AEN shows its summary and opens the full content popup (issue #7). */}
+      {/* The key resets an open badge when another step moves to the centre. */}
+      {onOpenFull && (
+        <AenContent
+          key={step.position}
+          step={step}
+          onOpenFull={onOpenFull}
+          fullContentRef={fullContentRef}
+        />
+      )}
+    </AenFrame>
   );
 }
