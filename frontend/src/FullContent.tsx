@@ -29,7 +29,7 @@ import {
 import { getAenTitle, type Aen, type AenKind } from "./aens";
 import { KIND_ICONS } from "./stepKinds";
 import { PhoneNav, StepArrow } from "./StepNav";
-import { CODE_TEXT, HAIRLINE, ICON, WRAP } from "./theme";
+import { CODE_TEXT, HAIRLINE, ICON, READING_WIDTH, WRAP } from "./theme";
 
 const { size: codeSize, lineHeight } = CODE_TEXT;
 
@@ -187,7 +187,7 @@ export function FullContent({
       else scrollRef.current?.scrollTo({ top: 0 });
     });
     return () => cancelAnimationFrame(frame);
-  }, [title, opened]);
+  }, [step?.position, opened]);
 
   // ← and → move between AENs while the popup is open.
   useWindowEvent("keydown", (event) => {
@@ -243,9 +243,8 @@ export function FullContent({
             {step?.command != null ? (
               <Code {...CODE_PROPS}>{step.command}</Code>
             ) : (
-              // The task is long prose, so its lines stop at a readable length (§2):
-              // about 80 characters, because 1ch is wider than an average letter.
-              <Text maw={step ? undefined : "64ch"} style={WRAP}>
+              // The task is long prose, so its lines stop at a readable length.
+              <Text maw={step ? undefined : READING_WIDTH} style={WRAP}>
                 {aen.text}
               </Text>
             )}

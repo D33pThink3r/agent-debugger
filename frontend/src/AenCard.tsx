@@ -9,6 +9,7 @@ import { getAenTitle, getTaskSummary, type Aen } from "./aens";
 import type { StepResult } from "./api";
 import { AenContent, FullContentButton } from "./AenContent";
 import { KIND_ICONS, KIND_LABELS } from "./stepKinds";
+import { READING_WIDTH } from "./theme";
 
 interface ResultStyle {
   label: string;
@@ -105,12 +106,7 @@ export function AenCard({
     return (
       <AenFrame aen={aen} faded={faded} resultColor={null}>
         {!faded && (
-          <Text
-            size="sm"
-            maw="64ch"
-            lineClamp={2}
-            style={{ overflowWrap: "anywhere" }}
-          >
+          <Text size="sm" maw={READING_WIDTH} truncate="end">
             {getTaskSummary(aen.text)}
           </Text>
         )}
