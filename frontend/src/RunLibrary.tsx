@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Anchor,
   Button,
@@ -12,7 +12,11 @@ import {
   useMantineTheme,
 } from "@mantine/core";
 import { useReducedMotion } from "@mantine/hooks";
-import { IconCircleCheck, IconCircleX } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconCircleCheck,
+  IconCircleX,
+} from "@tabler/icons-react";
 import { Link } from "react-router";
 import { listRuns, type RunSummary } from "./api";
 import { ICON } from "./theme";
@@ -69,32 +73,61 @@ function RunResult({ solved }: { solved: boolean }) {
   );
 }
 
-// Result, Steps and Imported stay on one line, so only the task title gets cut.
-const NOWRAP = { whiteSpace: "nowrap" } as const;
+function ImportDate({ run }: { run: RunSummary }) {
+  return (
+    <time dateTime={run.imported_at}>
+      {DATE_FORMAT.format(new Date(run.imported_at))}
+    </time>
+  );
+}
 
-function RunTable({ runs }: { runs: RunSummary[] }) {
+// The bordered region where the runs appear. The table and the empty states share it,
+// so the page keeps its shape when a filter matches nothing (§2 Gestalt grouping).
+function RunRegion({ padded, children }: { padded?: boolean; children: ReactNode }) {
   const theme = useMantineTheme();
   return (
     <Paper
       withBorder
       radius="lg"
+      p={padded ? "xl" : 0}
       bg={theme.other.surface}
       style={{ borderColor: theme.other.hairline, overflow: "hidden" }}
     >
+      {children}
+    </Paper>
+  );
+}
+
+// Result, Steps and Imported stay on one line, so only the task title gets cut.
+const NOWRAP = { whiteSpace: "nowrap" } as const;
+// Imported is meta: muted, with digits of equal width so the times line up.
+const META = { ...NOWRAP, fontVariantNumeric: "tabular-nums" } as const;
+
+function RunTable({ runs }: { runs: RunSummary[] }) {
+  const theme = useMantineTheme();
+  return (
+    <RunRegion>
       <Table
         aria-labelledby="run-library-title"
         verticalSpacing="sm"
         horizontalSpacing="md"
         borderColor={theme.other.hairline}
+        // Headers quieter than the values below them, so the two rows read apart.
+        styles={{
+          th: { fontWeight: 500, color: "var(--mantine-color-dimmed)" },
+        }}
       >
-        <Table.Thead>
+        <Table.Thead bg={theme.other.canvas}>
           <Table.Tr>
             <Table.Th>Task</Table.Th>
             <Table.Th style={NOWRAP}>Result</Table.Th>
             <Table.Th ta="right" style={NOWRAP}>
               Steps
             </Table.Th>
-            <Table.Th style={NOWRAP}>Imported</Table.Th>
+            {/* Below the sm breakpoint the date moves under the task, so no column is cut off. */}
+            <Table.Th visibleFrom="sm" style={NOWRAP}>
+              Imported
+            </Table.Th>
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -107,12 +140,20 @@ function RunTable({ runs }: { runs: RunSummary[] }) {
                   {run.instance_id}
                 </Text>
                 {/* Dimmed is #5f5d58 on white, about 6.6:1 (§1 contrast). The title attribute
-                    shows the whole title on hover; screen readers read it in full anyway. */}
-                {run.task_title && (
+                    shows the whole title on hover; screen readers read it in full anyway.
+                    "No title" keeps every row the same height. */}
+                {run.task_title ? (
                   <Text size="sm" c="dimmed" truncate="end" title={run.task_title}>
                     {run.task_title}
                   </Text>
+                ) : (
+                  <Text size="sm" c="dimmed">
+                    No title
+                  </Text>
                 )}
+                <Text size="xs" c="dimmed" hiddenFrom="sm" style={META}>
+                  <ImportDate run={run} />
+                </Text>
               </Table.Td>
               <Table.Td style={NOWRAP}>
                 <RunResult solved={run.solved} />
@@ -123,16 +164,14 @@ function RunTable({ runs }: { runs: RunSummary[] }) {
               >
                 {run.step_count}
               </Table.Td>
-              <Table.Td style={NOWRAP}>
-                <time dateTime={run.imported_at}>
-                  {DATE_FORMAT.format(new Date(run.imported_at))}
-                </time>
+              <Table.Td visibleFrom="sm" c="dimmed" style={META}>
+                <ImportDate run={run} />
               </Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>
       </Table>
-    </Paper>
+    </RunRegion>
   );
 }
 
@@ -167,53 +206,97 @@ export default function RunLibrary() {
 
   const runs = state.status === "ready" ? state.runs : [];
   const shown = runs.filter((run) => matchesFilter(run, filter));
+  // Shown (disabled) while loading too, so the line below doesn't jump when the runs arrive (§4 CLS).
+  const showFilter = state.status === "loading" || runs.length > 0;
 
   return (
-    <Stack gap="md" aria-busy={state.status === "loading"}>
+    // 24 px between the title and the run list, 12 px inside the list (§2 grouping).
+    // The cap keeps the date close to its task on wide screens.
+    <Stack gap="lg" maw={1200} aria-busy={state.status === "loading"}>
       <Title order={1} id="run-library-title">
         Runs
       </Title>
 
-      {runs.length > 0 && (
-        <SegmentedControl
-          aria-label="Show runs"
-          data={FILTERS}
-          value={filter}
-          onChange={(value) => setFilter(value as Filter)}
-          transitionDuration={reduceMotion ? 0 : 150}
-          transitionTimingFunction={theme.other.easing}
-          style={{ alignSelf: "flex-start" }}
-        />
-      )}
+      <Stack gap="sm">
+        {/* The filter's height, so the row keeps its size while the status text changes. */}
+        <Group gap="md" mih={showFilter ? 36 : undefined}>
+          {showFilter && (
+            <SegmentedControl
+              aria-label="Show runs"
+              data={FILTERS}
+              value={filter}
+              onChange={(value) => setFilter(value as Filter)}
+              disabled={state.status === "loading"}
+              transitionDuration={reduceMotion ? 0 : 150}
+              transitionTimingFunction={theme.other.easing}
+            />
+          )}
 
-      {/* Always in the page, so screen readers announce each new message (§1 live updates). */}
-      <Text role="status">
-        {state.status === "loading" && "Loading runs …"}
-        {state.status === "ready" &&
-          describeRuns(shown.length, runs.length, filter)}
-      </Text>
-
-      {state.status === "ready" && runs.length === 0 && (
-        <Text>
-          Import a run on the{" "}
-          <Anchor component={Link} to="/" underline="always">
-            run page
-          </Anchor>
-          , and it shows up here.
-        </Text>
-      )}
-
-      {state.status === "error" && (
-        <Stack gap="sm" align="flex-start">
-          <Text role="alert" c="var(--mantine-color-error)">
-            The runs could not be loaded. Check that the backend is running,
-            then try again.
+          {/* Always in the page, so screen readers announce each new message (§1 live updates). */}
+          <Text
+            role="status"
+            c="dimmed"
+            style={{ fontVariantNumeric: "tabular-nums" }}
+          >
+            {state.status === "loading" && "Loading runs …"}
+            {state.status === "ready" &&
+              describeRuns(shown.length, runs.length, filter)}
           </Text>
-          <Button onClick={retry}>Try again</Button>
-        </Stack>
-      )}
+        </Group>
 
-      {shown.length > 0 && <RunTable runs={shown} />}
+        {state.status === "ready" && runs.length === 0 && (
+          <RunRegion padded>
+            <Text>
+              Import a run on the{" "}
+              <Anchor component={Link} to="/" underline="always">
+                run page
+              </Anchor>
+              , and it shows up here.
+            </Text>
+          </RunRegion>
+        )}
+
+        {/* The filter matches nothing: offer the way back instead of repeating the status line. */}
+        {runs.length > 0 && shown.length === 0 && (
+          <RunRegion padded>
+            {/* A text link, so it lines up with the region's padding like the "run page" link. */}
+            <Anchor
+              component="button"
+              type="button"
+              underline="always"
+              onClick={() => setFilter("all")}
+            >
+              Show all runs
+            </Anchor>
+          </RunRegion>
+        )}
+
+        {state.status === "error" && (
+          <Stack gap="sm" align="flex-start">
+            {/* Icon and words, as on the run cards' error state (§1). */}
+            <Group
+              gap="xs"
+              wrap="nowrap"
+              align="flex-start"
+              c="var(--mantine-color-error)"
+            >
+              <IconAlertCircle
+                size={ICON.size}
+                stroke={ICON.stroke}
+                aria-hidden
+                style={{ flexShrink: 0, marginTop: 4 }}
+              />
+              <Text role="alert" inherit>
+                The runs could not be loaded. Check that the backend is running,
+                then try again.
+              </Text>
+            </Group>
+            <Button onClick={retry}>Try again</Button>
+          </Stack>
+        )}
+
+        {shown.length > 0 && <RunTable runs={shown} />}
+      </Stack>
     </Stack>
   );
 }
