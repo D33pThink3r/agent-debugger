@@ -2,14 +2,15 @@ import { useRef, useState } from "react";
 import { Box, Center, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import { getAens, getAenTitle, type Aen } from "./aens";
 import type { Run } from "./api";
+import { getEditDiff } from "./editDiff";
 import { AenCard } from "./AenCard";
 import { FullContent } from "./FullContent";
 import { PhoneNav, StepArrow } from "./StepNav";
 import classes from "./RunView.module.css";
 
-// The tallest closed centre card in the sample run (205 px, a step with a badge),
-// rounded up to the 4 px grid.
-const BAND_HEIGHT = 208;
+// The tallest closed centre card in the sample run (212 px, a rejected edit whose summary
+// wraps at 360 px), on the 4 px grid.
+const BAND_HEIGHT = 212;
 
 interface RunViewProps {
   run: Run;
@@ -26,6 +27,9 @@ export function RunView({ run }: RunViewProps) {
   const previous: Aen | undefined = aens[centre - 1];
   const current: Aen = aens[centre];
   const next: Aen | undefined = aens[centre + 1];
+  // The task is first in the list, so a step's place in run.steps is one lower.
+  const diff =
+    current.kind === "user_input" ? null : getEditDiff(run.steps, centre - 1);
 
   function goToPrevious() {
     setCentre(centre - 1);
@@ -70,6 +74,7 @@ export function RunView({ run }: RunViewProps) {
           <AenCard
             aen={current}
             faded={false}
+            diff={diff}
             onOpenFull={() => setFullOpen(true)}
             fullContentRef={fullContentRef}
           />
@@ -106,6 +111,7 @@ export function RunView({ run }: RunViewProps) {
       {/* Previous and Next move the centre, so closing lands on the step being read. */}
       <FullContent
         aen={current}
+        diff={diff}
         total={run.steps.length}
         opened={fullOpen}
         onClose={() => setFullOpen(false)}

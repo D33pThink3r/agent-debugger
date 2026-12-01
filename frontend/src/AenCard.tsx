@@ -8,6 +8,7 @@ import {
 import { getAenTitle, getTaskSummary, type Aen } from "./aens";
 import type { StepResult } from "./api";
 import { AenContent, FullContentButton } from "./AenContent";
+import type { EditDiff } from "./editDiff";
 import { KIND_ICONS, KIND_LABELS } from "./stepKinds";
 import { READING_WIDTH } from "./theme";
 
@@ -90,6 +91,7 @@ function AenFrame({ aen, faded, resultColor, children }: AenFrameProps) {
 interface AenCardProps {
   aen: Aen;
   faded: boolean;
+  diff?: EditDiff | null; // only the centre card shows an edit's summary
   onOpenFull?: () => void; // only the centre card can open the full content popup
   fullContentRef?: Ref<HTMLButtonElement>; // passed on to the "Full content" button
 }
@@ -97,6 +99,7 @@ interface AenCardProps {
 export function AenCard({
   aen,
   faded,
+  diff = null,
   onOpenFull,
   fullContentRef,
 }: AenCardProps) {
@@ -203,6 +206,7 @@ export function AenCard({
         <AenContent
           key={step.position}
           step={step}
+          diff={diff}
           onOpenFull={onOpenFull}
           fullContentRef={fullContentRef}
         />

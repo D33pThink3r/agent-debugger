@@ -16,6 +16,7 @@ import {
   useWindowEvent,
 } from "@mantine/hooks";
 import {
+  IconAlertTriangle,
   IconBulb,
   IconCornerDownRight,
   type TablerIcon,
@@ -27,6 +28,7 @@ import {
   type KeyLineKind,
 } from "./aenDetails";
 import { getAenTitle, type Aen, type AenKind } from "./aens";
+import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
 import { KIND_ICONS } from "./stepKinds";
 import { PhoneNav, StepArrow } from "./StepNav";
 import { CODE_TEXT, HAIRLINE, ICON, READING_WIDTH, WRAP } from "./theme";
@@ -124,6 +126,104 @@ function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
   );
 }
 
+// How a diff line looks and reads. The sign and the hidden word carry the meaning, and the
+// tint only supports them (§1 never colour alone). A line that didn't change has none.
+const DIFF_STYLES: Record<
+  DiffLine["sign"],
+  { background?: string; color?: string; word?: string }
+> = {
+  "+": {
+    background: "var(--mantine-color-positive-0)",
+    color: "var(--mantine-color-positive-8)",
+  },
+  "-": {
+    background: "var(--mantine-color-negative-0)",
+    color: "var(--mantine-color-negative-8)",
+    word: "Removed: ",
+  },
+  " ": {},
+};
+
+// One diff line: a fixed column for the sign, so a wrapped line hangs under its own text.
+// No red bar or icon, so removed code doesn't look like a key line. Without the old lines,
+// a "+" line may only be repeated, so its hidden word is "New" instead of "Added".
+function DiffRow({ line, addedWord }: { line: DiffLine; addedWord: string }) {
+  const { background, color } = DIFF_STYLES[line.sign];
+  const word = line.sign === "+" ? addedWord : DIFF_STYLES[line.sign].word;
+  // A space keeps an empty line from collapsing to zero height.
+  const text = line.text === "" ? " " : line.text;
+
+  return (
+    <span
+      style={{
+        display: "flex",
+        padding: "0 4px",
+        backgroundColor: background,
+      }}
+    >
+      <span aria-hidden style={{ width: "2ch", flexShrink: 0, color }}>
+        {line.sign}
+      </span>
+      <span style={{ minWidth: 0 }}>
+        {word && <VisuallyHidden component="span">{word}</VisuallyHidden>}
+        {text}
+      </span>
+    </span>
+  );
+}
+
+// An edit's file, notes and lines. The notes come first, so they are read first.
+function DiffContent({ diff }: { diff: EditDiff }) {
+  return (
+    <Stack gap="sm">
+      <Stack gap={4}>
+        {diff.path === null ? (
+          <Text size="sm">File not recorded</Text>
+        ) : (
+          <Text ff="monospace" size="sm" style={WRAP}>
+            {diff.path}
+          </Text>
+        )}
+        {/* The loudest note: without it, the tinted rows look like a real change
+            (§2 visual hierarchy, §2 icons with text). */}
+        {diff.applied === "no" && (
+          <Group gap={4} wrap="nowrap">
+            <IconAlertTriangle
+              {...ICON}
+              color="var(--mantine-color-negative-7)"
+              style={{ flexShrink: 0 }}
+              aria-hidden
+            />
+            <Text size="sm" fw={500}>
+              The edit was rejected, so the file didn't change
+            </Text>
+          </Group>
+        )}
+        {diff.origin === "reconstructed" && (
+          <Text size="sm" c="dimmed">
+            Old lines come from an earlier step, so they may be out of date
+          </Text>
+        )}
+      </Stack>
+      {diff.lines.length === 0 ? (
+        <Text size="sm" c="dimmed">
+          No changed lines
+        </Text>
+      ) : (
+        <Code {...CODE_PROPS}>
+          {diff.lines.map((line, i) => (
+            <DiffRow
+              key={i}
+              line={line}
+              addedWord={diff.removed === null ? "New: " : "Added: "}
+            />
+          ))}
+        </Code>
+      )}
+    </Stack>
+  );
+}
+
 // The card's badges repeated in the Output header, so a long output says up front
 // that a key line is inside. negative.8 on white is about 7.6:1 (§1 contrast).
 function KeyLineSummary({ counts }: { counts: Map<KeyLineKind, number> }) {
@@ -149,6 +249,7 @@ function KeyLineSummary({ counts }: { counts: Map<KeyLineKind, number> }) {
 
 interface FullContentProps {
   aen: Aen;
+  diff: EditDiff | null; // null when the AEN isn't an edit we can read
   total: number; // how many steps the run has; the task is not counted
   opened: boolean;
   onClose: () => void;
@@ -160,6 +261,7 @@ interface FullContentProps {
 // A popup, not a page: Esc, a click outside or the close button returns to the run.
 export function FullContent({
   aen,
+  diff,
   total,
   opened,
   onClose,
@@ -239,8 +341,20 @@ export function FullContent({
             </Section>
           )}
           {/* The code sits straight on the section's surface: the border already encloses it. */}
-          <Section label={CONTENT_LABELS[aen.kind]} icon={KIND_ICONS[aen.kind]}>
-            {step?.command != null ? (
+          <Section
+            label={CONTENT_LABELS[aen.kind]}
+            icon={KIND_ICONS[aen.kind]}
+            meta={
+              diff && (
+                <Text size="xs" lh={lineHeight} c="dimmed">
+                  {getEditSummary(diff)}
+                </Text>
+              )
+            }
+          >
+            {diff ? (
+              <DiffContent diff={diff} />
+            ) : step?.command != null ? (
               <Code {...CODE_PROPS}>{step.command}</Code>
             ) : (
               // The task is long prose, so its lines stop at a readable length.
