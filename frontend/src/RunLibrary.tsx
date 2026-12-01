@@ -69,6 +69,9 @@ function RunResult({ solved }: { solved: boolean }) {
   );
 }
 
+// Result, Steps and Imported stay on one line, so only the task title gets cut.
+const NOWRAP = { whiteSpace: "nowrap" } as const;
+
 function RunTable({ runs }: { runs: RunSummary[] }) {
   const theme = useMantineTheme();
   return (
@@ -87,9 +90,11 @@ function RunTable({ runs }: { runs: RunSummary[] }) {
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Task</Table.Th>
-            <Table.Th>Result</Table.Th>
-            <Table.Th ta="right">Steps</Table.Th>
-            <Table.Th>Imported</Table.Th>
+            <Table.Th style={NOWRAP}>Result</Table.Th>
+            <Table.Th ta="right" style={NOWRAP}>
+              Steps
+            </Table.Th>
+            <Table.Th style={NOWRAP}>Imported</Table.Th>
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -109,16 +114,16 @@ function RunTable({ runs }: { runs: RunSummary[] }) {
                   </Text>
                 )}
               </Table.Td>
-              <Table.Td>
+              <Table.Td style={NOWRAP}>
                 <RunResult solved={run.solved} />
               </Table.Td>
               <Table.Td
                 ta="right"
-                style={{ fontVariantNumeric: "tabular-nums" }}
+                style={{ ...NOWRAP, fontVariantNumeric: "tabular-nums" }}
               >
                 {run.step_count}
               </Table.Td>
-              <Table.Td>
+              <Table.Td style={NOWRAP}>
                 <time dateTime={run.imported_at}>
                   {DATE_FORMAT.format(new Date(run.imported_at))}
                 </time>
