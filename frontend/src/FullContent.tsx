@@ -16,6 +16,7 @@ import {
   useWindowEvent,
 } from "@mantine/hooks";
 import {
+  IconAlertTriangle,
   IconBulb,
   IconCornerDownRight,
   type TablerIcon,
@@ -152,7 +153,13 @@ function DiffRow({ line }: { line: DiffLine }) {
   const text = line.text === "" ? " " : line.text;
 
   return (
-    <span style={{ display: "flex", backgroundColor: background }}>
+    <span
+      style={{
+        display: "flex",
+        padding: "0 4px",
+        backgroundColor: background,
+      }}
+    >
       <span aria-hidden style={{ width: "2ch", flexShrink: 0, color }}>
         {line.sign}
       </span>
@@ -164,16 +171,13 @@ function DiffRow({ line }: { line: DiffLine }) {
   );
 }
 
-// What a reader must know before trusting a diff (§3 honesty).
+// What else a reader must know before trusting a diff (§3 honesty). Missing old lines are
+// already in the section's header.
 function getDiffNotes(diff: EditDiff): string[] {
   const notes: string[] = [];
-  if (diff.rejected) {
-    notes.push("Not applied: the edit was rejected, so the file didn't change");
-  }
   if (diff.noOutput) {
     notes.push("No output recorded, so the edit may not have been applied");
   }
-  if (diff.removed === null) notes.push("Removed lines not recorded");
   if (diff.origin === "reconstructed") {
     notes.push(
       "Old lines come from an earlier step, so they may be out of date",
@@ -185,21 +189,40 @@ function getDiffNotes(diff: EditDiff): string[] {
 // An edit's file, notes and lines. The notes come first, so they are read first.
 function DiffContent({ diff }: { diff: EditDiff }) {
   return (
-    <Stack gap="xs">
-      {diff.path === null ? (
-        <Text size="sm">File not recorded</Text>
-      ) : (
-        <Text ff="monospace" size="sm" style={WRAP}>
-          {diff.path}
-        </Text>
-      )}
-      {getDiffNotes(diff).map((note) => (
-        <Text key={note} size="sm" c="dimmed">
-          {note}
-        </Text>
-      ))}
+    <Stack gap="sm">
+      <Stack gap={4}>
+        {diff.path === null ? (
+          <Text size="sm">File not recorded</Text>
+        ) : (
+          <Text ff="monospace" size="sm" style={WRAP}>
+            {diff.path}
+          </Text>
+        )}
+        {/* The loudest note: without it, the tinted rows look like a real change
+            (§2 visual hierarchy, §1 icon with text). */}
+        {diff.rejected && (
+          <Group gap={4} wrap="nowrap">
+            <IconAlertTriangle
+              {...ICON}
+              color="var(--mantine-color-negative-7)"
+              style={{ flexShrink: 0 }}
+              aria-hidden
+            />
+            <Text size="sm" fw={500}>
+              The edit was rejected, so the file didn't change
+            </Text>
+          </Group>
+        )}
+        {getDiffNotes(diff).map((note) => (
+          <Text key={note} size="sm" c="dimmed">
+            {note}
+          </Text>
+        ))}
+      </Stack>
       {diff.lines.length === 0 ? (
-        <Text c="dimmed">No changed lines</Text>
+        <Text size="sm" c="dimmed">
+          No changed lines
+        </Text>
       ) : (
         <Code {...CODE_PROPS}>
           {diff.lines.map((line, i) => (
