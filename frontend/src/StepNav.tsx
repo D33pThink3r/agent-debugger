@@ -1,0 +1,66 @@
+import { ActionIcon, Button, Group } from "@mantine/core";
+import { IconArrowLeft, IconArrowRight } from "@tabler/icons-react";
+import classes from "./RunView.module.css";
+import { NAV_ICON } from "./theme";
+
+interface PhoneNavProps {
+  onPrevious: (() => void) | null; // null on the first step
+  onNext: (() => void) | null; // null on the last step
+}
+
+// Previous/Next on a phone, where there is no room for side arrows. Shared by the run
+// screen and the popup, so both look and behave the same (§2 Nielsen: consistency with standards).
+export function PhoneNav({ onPrevious, onNext }: PhoneNavProps) {
+  return (
+    <Group grow>
+      <Button
+        variant="default"
+        size="md"
+        className={classes.navButton}
+        leftSection={<IconArrowLeft {...NAV_ICON} aria-hidden />}
+        disabled={!onPrevious}
+        onClick={onPrevious ?? undefined}
+      >
+        Previous
+      </Button>
+      <Button
+        variant="default"
+        size="md"
+        className={classes.navButton}
+        rightSection={<IconArrowRight {...NAV_ICON} aria-hidden />}
+        disabled={!onNext}
+        onClick={onNext ?? undefined}
+      >
+        Next
+      </Button>
+    </Group>
+  );
+}
+
+interface StepArrowProps {
+  direction: "previous" | "next";
+  onClick: (() => void) | null; // null when there is no step that way
+  // On the popup's dark overlay the arrow needs its own raised, round surface;
+  // on the page it stays quiet.
+  onOverlay?: boolean;
+}
+
+// The arrow beside the AENs (run screen) or beside the popup, from sm up.
+export function StepArrow({ direction, onClick, onOverlay }: StepArrowProps) {
+  const Icon = direction === "previous" ? IconArrowLeft : IconArrowRight;
+  return (
+    <ActionIcon
+      variant={onOverlay ? "default" : "subtle"}
+      color={onOverlay ? undefined : "dark"}
+      size={onOverlay ? "xl" : "lg"}
+      radius={onOverlay ? "xl" : undefined}
+      className={classes.arrow}
+      aria-label={direction === "previous" ? "Previous step" : "Next step"}
+      disabled={!onClick}
+      onClick={onClick ?? undefined}
+      style={{ flexShrink: 0 }}
+    >
+      <Icon {...NAV_ICON} aria-hidden />
+    </ActionIcon>
+  );
+}
