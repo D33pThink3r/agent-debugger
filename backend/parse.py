@@ -43,6 +43,15 @@ def get_task(entries: list[dict]) -> str:
     return entries[1]["text"]
 
 
+def get_task_title(task: str) -> str | None:
+    """Return the issue's title: the first non-empty line after the line "ISSUE:", or None."""
+    lines = task.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == "ISSUE:":
+            return next((rest.strip() for rest in lines[i + 1 :] if rest.strip()), None)
+    return None
+
+
 def parse_steps(entries: list[dict]) -> list[dict]:
     """Turn the entries of one nebius run into an ordered list of steps."""
     # The first two entries are the system prompt and the task (see get_task).

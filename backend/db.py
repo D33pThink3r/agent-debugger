@@ -79,12 +79,12 @@ def save_run(nebius_row: int, run: dict, task: str, steps: list[dict]) -> int:
 
 
 def list_runs() -> list[dict]:
-    """Return a summary of every stored run (no task, exit status or steps), newest first, with its step count."""
+    """Return a summary of every stored run (no exit status or steps), newest first, with its task and step count."""
     with connect() as conn:
         # LEFT JOIN keeps a run without steps; COUNT(steps.id) then gives it 0.
         return conn.execute(
             """
-            SELECT runs.id, runs.instance_id, runs.model_name, runs.solved, runs.imported_at,
+            SELECT runs.id, runs.instance_id, runs.task, runs.model_name, runs.solved, runs.imported_at,
                    COUNT(steps.id) AS step_count
             FROM runs
             LEFT JOIN steps ON steps.run_id = runs.id

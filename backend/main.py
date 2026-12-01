@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 import db
 from nebius import NebiusError, fetch_run
-from parse import get_task, parse_steps
+from parse import get_task, get_task_title, parse_steps
 from result import get_result
 
 
@@ -72,9 +72,13 @@ def import_nebius_run(response: Response, row: int = Path(ge=0)):
 
 @app.get("/api/runs")
 def list_runs():
-    # Only what the run library lists: GET /api/runs/{id} returns a run's task and steps.
+    # Only what the run library lists: GET /api/runs/{id} returns a run's full task and steps.
     with database_errors():
-        return db.list_runs()
+        runs = db.list_runs()
+    # The title isn't stored, so its rule can change without importing runs again.
+    for run in runs:
+        run["task_title"] = get_task_title(run.pop("task"))
+    return runs
 
 
 @app.get("/api/runs/{run_id}")

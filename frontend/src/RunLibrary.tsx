@@ -95,8 +95,19 @@ function RunTable({ runs }: { runs: RunSummary[] }) {
         <Table.Tbody>
           {runs.map((run) => (
             <Table.Tr key={run.id}>
-              <Table.Td ff="monospace" style={{ overflowWrap: "anywhere" }}>
-                {run.instance_id}
+              {/* The Task column takes the space the others leave (width 100%), and maxWidth 0
+                  stops a long title from widening it, so the title is cut instead. */}
+              <Table.Td style={{ width: "100%", maxWidth: 0, minWidth: "16ch" }}>
+                <Text inherit ff="monospace" style={{ overflowWrap: "anywhere" }}>
+                  {run.instance_id}
+                </Text>
+                {/* Dimmed is #5f5d58 on white, about 6.6:1 (§1 contrast). The title attribute
+                    shows the whole title on hover; screen readers read it in full anyway. */}
+                {run.task_title && (
+                  <Text size="sm" c="dimmed" truncate="end" title={run.task_title}>
+                    {run.task_title}
+                  </Text>
+                )}
               </Table.Td>
               <Table.Td>
                 <RunResult solved={run.solved} />
