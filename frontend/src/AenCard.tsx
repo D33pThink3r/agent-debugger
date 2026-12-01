@@ -42,18 +42,11 @@ interface AenFrameProps {
   aen: Aen;
   faded: boolean;
   resultColor: string | null; // null is a thin neutral border
-  background: string; // used when the card is not faded
   children?: ReactNode;
 }
 
 // The border and header every AEN shares. Each kind fills in its own content.
-function AenFrame({
-  aen,
-  faded,
-  resultColor,
-  background,
-  children,
-}: AenFrameProps) {
+function AenFrame({ aen, faded, resultColor, children }: AenFrameProps) {
   const theme = useMantineTheme();
   const Icon = KIND_ICONS[aen.kind];
   const textColor = faded ? "dimmed" : undefined;
@@ -63,7 +56,7 @@ function AenFrame({
       withBorder
       radius="lg"
       p="md"
-      bg={faded ? "transparent" : background}
+      bg={faded ? "transparent" : theme.other.surface}
       shadow={faded ? undefined : "sm"}
       style={{
         borderColor: resultColor ?? theme.other.hairline,
@@ -106,20 +99,18 @@ export function AenCard({
   onOpenFull,
   fullContentRef,
 }: AenCardProps) {
-  const theme = useMantineTheme();
-
   if (aen.kind === "user_input") {
     // The task has no result, so its border stays neutral and it has no Result row. The
-    // canvas and the normal font set it apart from what the agent did.
+    // heading, the user icon with its label and the normal font set it apart from steps.
     return (
-      <AenFrame
-        aen={aen}
-        faded={faded}
-        resultColor={null}
-        background={theme.other.canvas}
-      >
+      <AenFrame aen={aen} faded={faded} resultColor={null}>
         {!faded && (
-          <Text maw="80ch" lineClamp={2} style={{ overflowWrap: "anywhere" }}>
+          <Text
+            size="sm"
+            maw="64ch"
+            lineClamp={2}
+            style={{ overflowWrap: "anywhere" }}
+          >
             {getTaskSummary(aen.text)}
           </Text>
         )}
@@ -162,12 +153,7 @@ export function AenCard({
   ];
 
   return (
-    <AenFrame
-      aen={step}
-      faded={faded}
-      resultColor={result.color}
-      background={theme.other.surface}
-    >
+    <AenFrame aen={step} faded={faded} resultColor={result.color}>
       <Stack
         component="dl"
         gap={4}

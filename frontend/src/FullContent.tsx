@@ -243,8 +243,9 @@ export function FullContent({
             {step?.command != null ? (
               <Code {...CODE_PROPS}>{step.command}</Code>
             ) : (
-              // The task is long prose, so its lines stop at a readable length (§2).
-              <Text maw={step ? undefined : "80ch"} style={WRAP}>
+              // The task is long prose, so its lines stop at a readable length (§2):
+              // about 80 characters, because 1ch is wider than an average letter.
+              <Text maw={step ? undefined : "64ch"} style={WRAP}>
                 {aen.text}
               </Text>
             )}

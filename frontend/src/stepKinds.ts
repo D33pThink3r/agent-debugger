@@ -7,6 +7,7 @@ import {
   type TablerIcon,
 } from "@tabler/icons-react";
 import type { AenKind } from "./aens";
+
 // Each AEN kind's name and icon, shared by the list, the cards and the popup.
 export const KIND_LABELS: Record<AenKind, string> = {
   edit: "Edit",
