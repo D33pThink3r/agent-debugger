@@ -83,7 +83,13 @@ function ImportDate({ run }: { run: RunSummary }) {
 
 // The bordered region where the runs appear. The table and the empty states share it,
 // so the page keeps its shape when a filter matches nothing (§2 Gestalt grouping).
-function RunRegion({ padded, children }: { padded?: boolean; children: ReactNode }) {
+function RunRegion({
+  padded,
+  children,
+}: {
+  padded?: boolean;
+  children: ReactNode;
+}) {
   const theme = useMantineTheme();
   return (
     <Paper
@@ -135,15 +141,26 @@ function RunTable({ runs }: { runs: RunSummary[] }) {
             <Table.Tr key={run.id}>
               {/* The Task column takes the space the others leave (width 100%), and maxWidth 0
                   stops a long title from widening it, so the title is cut instead. */}
-              <Table.Td style={{ width: "100%", maxWidth: 0, minWidth: "16ch" }}>
-                <Text inherit ff="monospace" style={{ overflowWrap: "anywhere" }}>
+              <Table.Td
+                style={{ width: "100%", maxWidth: 0, minWidth: "16ch" }}
+              >
+                <Text
+                  inherit
+                  ff="monospace"
+                  style={{ overflowWrap: "anywhere" }}
+                >
                   {run.instance_id}
                 </Text>
                 {/* Dimmed is #5f5d58 on white, about 6.6:1 (§1 contrast). The title attribute
                     shows the whole title on hover; screen readers read it in full anyway.
                     "No title" keeps every row the same height. */}
                 {run.task_title ? (
-                  <Text size="sm" c="dimmed" truncate="end" title={run.task_title}>
+                  <Text
+                    size="sm"
+                    c="dimmed"
+                    truncate="end"
+                    title={run.task_title}
+                  >
                     {run.task_title}
                   </Text>
                 ) : (

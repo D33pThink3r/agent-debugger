@@ -46,16 +46,18 @@ export default function App() {
     >
       <AppShell.Header px={{ base: "md", sm: "lg" }}>
         {/* The app name leads back to the start page, as on most sites. NavLink marks
-            the link of the open page with aria-current="page". */}
+            the link of the open page with aria-current="page", and navLink underlines
+            it; the other link is underlined only on hover. */}
         <Group component="nav" aria-label="Main" h="100%" gap="lg">
           <Anchor
             component={NavLink}
             to="/"
             end
             c="inherit"
-            underline="never"
+            underline="hover"
             fw={600}
             py="xs"
+            className={classes.navLink}
           >
             Agent Run Debugger
           </Anchor>
@@ -63,7 +65,7 @@ export default function App() {
             component={NavLink}
             to="/runs"
             c="inherit"
-            underline="always"
+            underline="hover"
             py="xs"
             className={classes.navLink}
           >
