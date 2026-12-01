@@ -72,7 +72,15 @@ export interface EditSource {
   path: string | null;
   oldLines: string[] | null; // null when not every old line is known
   origin: EditOrigin;
-  rejected: boolean; // SWE-agent refused the edit, so the file didn't change
+}
+
+// Whether the edit changed the file. The importer decides this from the output (#35).
+export type EditApplied = "yes" | "no" | "unknown";
+
+function getApplied(step: Step): EditApplied {
+  if (step.result === "success") return "yes";
+  if (step.result === "error") return "no";
+  return "unknown";
 }
 
 // SWE-agent prints this before the old code when it rejects an edit.
@@ -96,44 +104,42 @@ function pickLines(view: FileView, edit: EditCommand): string[] | null {
   return picked;
 }
 
-/** The file an edit changes and the lines it replaces, found in the outputs of the run. */
-export function getEditSource(steps: Step[], index: number): EditSource {
-  const step = steps[index];
+/** The original code in the output of a rejected edit, or undefined if it isn't there. */
+function getOriginalView(step: Step): FileView | undefined {
   const output = step.output ?? "";
   const original = output.indexOf(ORIGINAL_CODE);
-  const rejected = original !== -1;
+  // Only a rejected edit prints it. Elsewhere the text could be part of a file.
+  if (getApplied(step) !== "no" || original === -1) return undefined;
+  // The view before this text shows the file as if the edit had been applied.
+  return parseFileViews(output.slice(original)).at(0);
+}
 
-  const edit = step.command == null ? null : parseEditCommand(step.command);
-  if (edit === null) {
-    return { path: null, oldLines: null, origin: "unknown", rejected };
-  }
-
+/** The file an edit changes and the lines it replaces, found in the outputs of the run. */
+function getEditSource(
+  steps: Step[],
+  index: number,
+  edit: EditCommand,
+): EditSource {
+  const step = steps[index];
   const earlier = steps.slice(0, index).reverse(); // the nearest step first
-  const ownView = parseFileViews(output).at(0);
+  const ownView = parseFileViews(step.output ?? "").at(0);
   const path =
     ownView?.path ??
     earlier.map(getLastView).find((view) => view !== undefined)?.path ??
     null;
-  if (path === null) {
-    return { path, oldLines: null, origin: "unknown", rejected };
-  }
 
-  // A rejected edit: the view after the original-code text is the old code. The one before
-  // it shows the file as if the edit had been applied.
-  const view = rejected
-    ? parseFileViews(output.slice(original)).at(0)
-    : earlier.map(getLastView).find((v) => v?.path === path);
+  const originalView = getOriginalView(step);
+  const view =
+    originalView ??
+    earlier.map(getLastView).find((v) => v !== undefined && v.path === path);
 
   const oldLines = view === undefined ? null : pickLines(view, edit);
-  // A partial list would look like a complete diff, so it counts as unknown (§3 honesty).
-  if (oldLines === null) {
-    return { path, oldLines, origin: "unknown", rejected };
-  }
+  // A partial list would look like a complete diff, so it counts as unknown.
+  if (oldLines === null) return { path, oldLines, origin: "unknown" };
   return {
     path,
     oldLines,
-    origin: rejected ? "recorded" : "reconstructed",
-    rejected,
+    origin: originalView ? "recorded" : "reconstructed",
   };
 }
 
@@ -158,17 +164,16 @@ export interface EditDiff {
   lines: DiffLine[];
   added: number;
   removed: number | null; // null when the old lines are unknown
-  rejected: boolean;
-  noOutput: boolean; // without an output, nothing says whether the edit was applied
+  applied: EditApplied;
 }
 
 /** The diff of an edit step, or null if the step isn't an edit we can read. */
 export function getEditDiff(steps: Step[], index: number): EditDiff | null {
-  const { command, output } = steps[index];
-  const edit = command == null ? null : parseEditCommand(command);
+  const step = steps[index];
+  const edit = step.command == null ? null : parseEditCommand(step.command);
   if (edit === null) return null;
 
-  const { path, oldLines, origin, rejected } = getEditSource(steps, index);
+  const { path, oldLines, origin } = getEditSource(steps, index, edit);
   // Without the old lines, every new line counts as added.
   const lines =
     oldLines === null
@@ -187,23 +192,28 @@ export function getEditDiff(steps: Step[], index: number): EditDiff | null {
       oldLines === null
         ? null
         : lines.filter((line) => line.sign === "-").length,
-    rejected,
-    noOutput: output === null,
+    applied: getApplied(step),
   };
 }
+
+const APPLIED_LABELS: Record<EditApplied, string | null> = {
+  yes: null, // the normal case needs no words
+  no: "Not applied",
+  unknown: "Not recorded whether it was applied",
+};
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** One line about an edit, like "Lines 20–24 · 1 added, 1 removed". */
 export function getEditSummary(diff: EditDiff): string {
-  const { start, end, added, removed, rejected } = diff;
+  const { start, end, added, removed, applied } = diff;
   return [
     start === end ? `Line ${start}` : `Lines ${start}–${end}`,
     // Without the old lines, "added" would also count lines the edit only repeats.
     removed === null
       ? `${plural(added, "new line")}, removed lines not recorded`
       : `${added} added, ${removed} removed`,
-    rejected ? "Not applied" : null,
+    APPLIED_LABELS[applied],
   ]
     .filter((part) => part !== null)
     .join(" · ");

@@ -135,7 +135,6 @@ const DIFF_STYLES: Record<
   "+": {
     background: "var(--mantine-color-positive-0)",
     color: "var(--mantine-color-positive-8)",
-    word: "Added: ",
   },
   "-": {
     background: "var(--mantine-color-negative-0)",
@@ -146,9 +145,11 @@ const DIFF_STYLES: Record<
 };
 
 // One diff line: a fixed column for the sign, so a wrapped line hangs under its own text.
-// No red bar or icon, so removed code doesn't look like a key line.
-function DiffRow({ line }: { line: DiffLine }) {
-  const { background, color, word } = DIFF_STYLES[line.sign];
+// No red bar or icon, so removed code doesn't look like a key line. Without the old lines,
+// a "+" line may only be repeated, so its hidden word is "New" instead of "Added".
+function DiffRow({ line, addedWord }: { line: DiffLine; addedWord: string }) {
+  const { background, color } = DIFF_STYLES[line.sign];
+  const word = line.sign === "+" ? addedWord : DIFF_STYLES[line.sign].word;
   // A space keeps an empty line from collapsing to zero height.
   const text = line.text === "" ? " " : line.text;
 
@@ -171,21 +172,6 @@ function DiffRow({ line }: { line: DiffLine }) {
   );
 }
 
-// What else a reader must know before trusting a diff (§3 honesty). Missing old lines are
-// already in the section's header.
-function getDiffNotes(diff: EditDiff): string[] {
-  const notes: string[] = [];
-  if (diff.noOutput) {
-    notes.push("No output recorded, so the edit may not have been applied");
-  }
-  if (diff.origin === "reconstructed") {
-    notes.push(
-      "Old lines come from an earlier step, so they may be out of date",
-    );
-  }
-  return notes;
-}
-
 // An edit's file, notes and lines. The notes come first, so they are read first.
 function DiffContent({ diff }: { diff: EditDiff }) {
   return (
@@ -199,8 +185,8 @@ function DiffContent({ diff }: { diff: EditDiff }) {
           </Text>
         )}
         {/* The loudest note: without it, the tinted rows look like a real change
-            (§2 visual hierarchy, §1 icon with text). */}
-        {diff.rejected && (
+            (§2 visual hierarchy, §2 icons with text). */}
+        {diff.applied === "no" && (
           <Group gap={4} wrap="nowrap">
             <IconAlertTriangle
               {...ICON}
@@ -213,11 +199,11 @@ function DiffContent({ diff }: { diff: EditDiff }) {
             </Text>
           </Group>
         )}
-        {getDiffNotes(diff).map((note) => (
-          <Text key={note} size="sm" c="dimmed">
-            {note}
+        {diff.origin === "reconstructed" && (
+          <Text size="sm" c="dimmed">
+            Old lines come from an earlier step, so they may be out of date
           </Text>
-        ))}
+        )}
       </Stack>
       {diff.lines.length === 0 ? (
         <Text size="sm" c="dimmed">
@@ -226,7 +212,11 @@ function DiffContent({ diff }: { diff: EditDiff }) {
       ) : (
         <Code {...CODE_PROPS}>
           {diff.lines.map((line, i) => (
-            <DiffRow key={i} line={line} />
+            <DiffRow
+              key={i}
+              line={line}
+              addedWord={diff.removed === null ? "New: " : "Added: "}
+            />
           ))}
         </Code>
       )}

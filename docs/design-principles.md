@@ -70,7 +70,7 @@ Sketch: `Views_Components.pdf` (run screen and comparison).
   - Error: `negative.7` border, an alert icon and the word "Error".
   - Running (live runs only): `coral.8` border and a small loader.
 - **Layout:** three AENs side by side (previous and next faded), centred in a band of fixed height so the arrows never move between steps. Below Mantine's `sm` breakpoint, only the centre AEN is shown, with Previous and Next buttons right under its fixed-height slot.
-- **Click:** clicking an AEN moves it to the centre. The centre AEN shows a summary, not every detail, so it reads at a glance: a one-line summary, badges that count the key lines (each opens its lines), and a Reason toggle when the log has one.
+- **Click:** clicking an AEN moves it to the centre. The centre AEN shows a summary, not every detail, so it reads at a glance: a one-line summary, badges that count the key lines (each opens its lines), and a Reason toggle when the log has one. An edit's summary has two lines (#9): the file path, then the line range and counts.
 - **Full content:** a "Full content" button on the centre AEN opens a popup with the reason, command or arguments, and output, with key lines highlighted. Previous and Next (side arrows, ← and → keys, or a bottom bar on a phone) move between steps inside it. On close, focus returns to the centre AEN's "Full content" button.
 - **Live runs:**
   - While the user is on the newest AEN, each new step slides into the centre (about 200 ms). Under `prefers-reduced-motion` it switches without animation.
