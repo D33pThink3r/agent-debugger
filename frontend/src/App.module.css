@@ -1,0 +1,4 @@
+/* The link of the open page is bold, so the navbar shows where you are. */
+.navLink[aria-current="page"] {
+  font-weight: 600;
+}

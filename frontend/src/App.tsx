@@ -1,5 +1,40 @@
-import { AppShell, Anchor, Group, Title, useMantineTheme } from "@mantine/core";
+import {
+  AppShell,
+  Anchor,
+  Group,
+  Stack,
+  Text,
+  Title,
+  useMantineTheme,
+} from "@mantine/core";
+import { Link, NavLink, Route, Routes } from "react-router";
 import AenList from "./AenList";
+import RunLibrary from "./RunLibrary";
+import classes from "./App.module.css";
+
+function RunPage() {
+  return (
+    <>
+      <Title order={1}>Agent Run Debugger</Title>
+      <AenList />
+    </>
+  );
+}
+
+function NotFound() {
+  return (
+    <Stack gap="md" align="flex-start">
+      <Title order={1}>Page not found</Title>
+      <Text>
+        This address doesn't exist. Go to the{" "}
+        <Anchor component={Link} to="/" underline="always">
+          run page
+        </Anchor>
+        .
+      </Text>
+    </Stack>
+  );
+}
 
 export default function App() {
   const theme = useMantineTheme();
@@ -10,16 +45,39 @@ export default function App() {
       padding={{ base: "md", sm: "lg" }}
     >
       <AppShell.Header px={{ base: "md", sm: "lg" }}>
-        <Group component="nav" aria-label="Main" h="100%">
-          <Anchor href="/runs" c="inherit" underline="always" py="xs">
+        {/* The app name leads back to the start page, as on most sites. NavLink marks
+            the link of the open page with aria-current="page". */}
+        <Group component="nav" aria-label="Main" h="100%" gap="lg">
+          <Anchor
+            component={NavLink}
+            to="/"
+            end
+            c="inherit"
+            underline="never"
+            fw={600}
+            py="xs"
+          >
+            Agent Run Debugger
+          </Anchor>
+          <Anchor
+            component={NavLink}
+            to="/runs"
+            c="inherit"
+            underline="always"
+            py="xs"
+            className={classes.navLink}
+          >
             Runs
           </Anchor>
         </Group>
       </AppShell.Header>
 
       <AppShell.Main>
-        <Title order={1}>Agent Run Debugger</Title>
-        <AenList />
+        <Routes>
+          <Route index element={<RunPage />} />
+          <Route path="runs" element={<RunLibrary />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
       </AppShell.Main>
 
       <AppShell.Footer>
