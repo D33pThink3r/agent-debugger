@@ -2,7 +2,7 @@
   display: block;
   width: 100%;
   border-radius: var(--mantine-radius-lg);
-  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color 150ms var(--mosaic-easing);
 }
 
 .outerStep:hover {
@@ -11,8 +11,15 @@
 
 .arrow {
   transition:
-    color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    color 150ms var(--mosaic-easing),
+    background-color 150ms var(--mosaic-easing);
+}
+
+/* Mantine's disabled fill is a cool grey; the warm page colour at half opacity fits the theme. */
+.arrow:disabled,
+.navButton:disabled {
+  background-color: var(--mantine-color-body);
+  opacity: 0.5;
 }
 
 .arrow:not(:disabled):hover {
@@ -24,5 +31,23 @@
   .outerStep,
   .arrow {
     transition: none;
+  }
+}
+
+/* A column of the AEN row, at least as tall as the band (--band-height, set in RunView),
+   so the controls next to it or below it never move between steps. On a phone the card
+   sits at the top of its slot, right under the title, with the buttons below the slot.
+   From sm up it is centred between the side arrows. */
+.band {
+  min-width: 0;
+  min-height: var(--band-height);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .band {
+    justify-content: center;
   }
 }

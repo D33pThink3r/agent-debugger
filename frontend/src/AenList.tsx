@@ -1,14 +1,7 @@
 import { useState } from "react";
-import { Button, Divider, List, Stack, Text, Title } from "@mantine/core";
-import { getRun, importNebiusRun, type Run, type StepKind } from "./api";
+import { Button, Stack, Text, Title } from "@mantine/core";
+import { getRun, importNebiusRun, type Run } from "./api";
 import { RunView } from "./RunView";
-
-const KIND_LABELS: Record<StepKind, string> = {
-  edit: "Edit",
-  function_call: "Function call",
-  command: "Command",
-  message: "Message",
-};
 
 // The dataset row to import. Choosing a run comes with #5.
 const ROW = 0;
@@ -61,33 +54,6 @@ export default function AenList() {
               {run.instance_id}
             </Title>
             <RunView key={run.id} steps={run.steps} />
-          </Stack>
-
-          <Divider />
-
-          <Stack component="section" gap="sm">
-            <Title order={3}>Task</Title>
-            <Text style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-              {run.task}
-            </Text>
-          </Stack>
-
-          <Divider />
-
-          <Stack component="section" gap="sm">
-            <Title order={3}>Steps</Title>
-            <List type="ordered">
-              {run.steps.map((step) => (
-                <List.Item key={step.position}>
-                  <Text
-                    span
-                    style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
-                  >
-                    {KIND_LABELS[step.kind]}: {step.command ?? step.text}
-                  </Text>
-                </List.Item>
-              ))}
-            </List>
           </Stack>
         </Stack>
       )}

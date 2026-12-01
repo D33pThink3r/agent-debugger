@@ -60,18 +60,37 @@ export const theme = createTheme({
     hairline: "rgba(20, 20, 19, 0.12)",
     hoverTint: "rgba(20, 20, 19, 0.04)",
     muted: "#5f5d58",
+    // The app's one easing curve, also in CSS as --mosaic-easing.
+    easing: "cubic-bezier(0.22, 1, 0.36, 1)",
     headerHeight: 64,
     footerHeight: 64,
   },
 });
 
 export const resolver: CSSVariablesResolver = (theme) => ({
-  variables: {},
+  variables: { "--mosaic-easing": theme.other.easing },
   light: {
     "--mantine-color-body": theme.other.canvas,
     "--mantine-color-dimmed": theme.other.muted,
     "--mantine-color-error": "var(--mantine-color-negative-8)",
     "--mosaic-color-hover": theme.other.hoverTint,
+    "--mosaic-color-hairline": theme.other.hairline,
   },
   dark: {},
 });
+
+// Shared style values that are not Mantine props.
+// Long lines wrap anywhere, so a path or URL never forces a sideways scroll.
+export const WRAP = {
+  whiteSpace: "pre-wrap",
+  overflowWrap: "anywhere",
+} as const;
+// Code meant for reading at length (the popup): 13/20 instead of Mantine's 12px.
+// The line height is also the row height of the popup's section headers.
+export const CODE_TEXT = { size: 13, lineHeight: "20px" } as const;
+// One icon size and stroke for small icons next to text.
+export const ICON = { size: 16, stroke: 1.5 } as const;
+// The arrows and Previous/Next buttons use a slightly larger icon.
+export const NAV_ICON = { size: 18, stroke: 1.5 } as const;
+// The quiet 1 px line that separates regions (§2 Gestalt grouping).
+export const HAIRLINE = "1px solid var(--mosaic-color-hairline)";

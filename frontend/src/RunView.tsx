@@ -1,17 +1,14 @@
-import { useState } from "react";
-import {
-  ActionIcon,
-  Box,
-  Button,
-  Group,
-  Stack,
-  Text,
-  UnstyledButton,
-} from "@mantine/core";
-import { IconArrowLeft, IconArrowRight } from "@tabler/icons-react";
+import { useRef, useState } from "react";
+import { Box, Center, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import type { Step } from "./api";
 import { AenCard } from "./AenCard";
+import { FullContent } from "./FullContent";
+import { PhoneNav, StepArrow } from "./StepNav";
 import classes from "./RunView.module.css";
+
+// The tallest closed centre card in the sample run (205 px, a step with a badge),
+// rounded up to the 4 px grid.
+const BAND_HEIGHT = 208;
 
 interface RunViewProps {
   steps: Step[];
@@ -19,6 +16,10 @@ interface RunViewProps {
 
 export function RunView({ steps }: RunViewProps) {
   const [centre, setCentre] = useState(0);
+  const [fullOpen, setFullOpen] = useState(false);
+  // The centre card's "Full content" button. After Previous or Next in the popup, the
+  // button that opened it is gone, so focus returns to the current one instead.
+  const fullContentRef = useRef<HTMLButtonElement>(null);
 
   if (steps.length === 0) {
     return <Text>This run has no steps</Text>;
@@ -38,8 +39,17 @@ export function RunView({ steps }: RunViewProps) {
 
   return (
     <Stack gap="sm" w="100%">
-      <Group wrap="nowrap" align="center" gap="xs" w="100%">
-        <Box visibleFrom="sm" style={{ flex: 2, minWidth: 0 }}>
+      {/* Cards and arrows are centred in a band of fixed height, so the arrows stay put
+          while stepping through (§2 Nielsen: consistency with standards; controls don't move). A centre card taller
+          than the band (an open badge or reason) grows downward. */}
+      <Group
+        wrap="nowrap"
+        align="flex-start"
+        gap="xs"
+        w="100%"
+        style={{ "--band-height": `${BAND_HEIGHT}px` }}
+      >
+        <Box visibleFrom="sm" className={classes.band} style={{ flex: 2 }}>
           {previous && (
             <UnstyledButton
               className={classes.outerStep}
@@ -51,37 +61,27 @@ export function RunView({ steps }: RunViewProps) {
           )}
         </Box>
 
-        <ActionIcon
-          visibleFrom="sm"
-          variant="subtle"
-          color="dark"
-          size="lg"
-          className={classes.arrow}
-          aria-label="Previous step"
-          disabled={!previous}
-          onClick={goToPrevious}
-        >
-          <IconArrowLeft size={18} stroke={1.5} aria-hidden />
-        </ActionIcon>
+        <Center visibleFrom="sm" h={BAND_HEIGHT}>
+          <StepArrow
+            direction="previous"
+            onClick={previous ? goToPrevious : null}
+          />
+        </Center>
 
-        <Box style={{ flex: 3, minWidth: 0 }}>
-          <AenCard step={current} faded={false} />
+        <Box className={classes.band} style={{ flex: 3 }}>
+          <AenCard
+            step={current}
+            faded={false}
+            onOpenFull={() => setFullOpen(true)}
+            fullContentRef={fullContentRef}
+          />
         </Box>
 
-        <ActionIcon
-          visibleFrom="sm"
-          variant="subtle"
-          color="dark"
-          size="lg"
-          className={classes.arrow}
-          aria-label="Next step"
-          disabled={!next}
-          onClick={goToNext}
-        >
-          <IconArrowRight size={18} stroke={1.5} aria-hidden />
-        </ActionIcon>
+        <Center visibleFrom="sm" h={BAND_HEIGHT}>
+          <StepArrow direction="next" onClick={next ? goToNext : null} />
+        </Center>
 
-        <Box visibleFrom="sm" style={{ flex: 2, minWidth: 0 }}>
+        <Box visibleFrom="sm" className={classes.band} style={{ flex: 2 }}>
           {next && (
             <UnstyledButton
               className={classes.outerStep}
@@ -94,26 +94,25 @@ export function RunView({ steps }: RunViewProps) {
         </Box>
       </Group>
 
-      <Group hiddenFrom="sm" grow>
-        <Button
-          variant="default"
-          size="md"
-          leftSection={<IconArrowLeft size={18} stroke={1.5} aria-hidden />}
-          disabled={!previous}
-          onClick={goToPrevious}
-        >
-          Previous
-        </Button>
-        <Button
-          variant="default"
-          size="md"
-          rightSection={<IconArrowRight size={18} stroke={1.5} aria-hidden />}
-          disabled={!next}
-          onClick={goToNext}
-        >
-          Next
-        </Button>
-      </Group>
+      {/* On a phone the buttons sit right under the card's fixed-height slot: near the
+          content and in the same place on every step. */}
+      <Box hiddenFrom="sm">
+        <PhoneNav
+          onPrevious={previous ? goToPrevious : null}
+          onNext={next ? goToNext : null}
+        />
+      </Box>
+
+      {/* Previous and Next move the centre, so closing lands on the step being read. */}
+      <FullContent
+        step={current}
+        total={steps.length}
+        opened={fullOpen}
+        onClose={() => setFullOpen(false)}
+        returnFocusRef={fullContentRef}
+        onPrevious={previous ? goToPrevious : null}
+        onNext={next ? goToNext : null}
+      />
     </Stack>
   );
 }

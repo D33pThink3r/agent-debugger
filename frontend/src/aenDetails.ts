@@ -1,0 +1,116 @@
+import {
+  IconAlertTriangle,
+  IconCircleX,
+  IconX,
+  type TablerIcon,
+} from "@tabler/icons-react";
+import type { Step } from "./api";
+
+// The same pattern as CODE_BLOCK in backend/parse.py.
+const CODE_BLOCK = /```[^\n]*\n[\s\S]*?\n?```/g;
+
+/** The agent's stated reason: its text without the command block, or null if it gave none. */
+export function getReason(step: Step): string | null {
+  // A message has no command, so its text is the content, not a reason.
+  if (step.command == null) return null;
+  const blocks = [...step.text.matchAll(CODE_BLOCK)];
+  const last = blocks[blocks.length - 1];
+  if (last === undefined) return null;
+  const end = last.index + last[0].length;
+  const reason = (step.text.slice(0, last.index) + step.text.slice(end)).trim();
+  return reason === "" ? null : reason;
+}
+
+export type KeyLineKind = "failing_test" | "error" | "exit_code";
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+// Everything about one kind of key line in one place: the rules that find it, its icon,
+// the badge text, and what a screen reader hears before the line. Icon + words, never
+// colour alone. Checked in order, so a failing test is not also counted as an error.
+export const KEY_LINE_KINDS: {
+  kind: KeyLineKind;
+  patterns: RegExp[]; // a line is this kind if any pattern matches
+  icon: TablerIcon;
+  badge: (n: number) => string;
+  lineLabel: string;
+}[] = [
+  {
+    kind: "failing_test",
+    patterns: [
+      // pytest: "FAILED tests/a.py::test_x" and "a.py::test_x FAILED"
+      /^FAILED \S|::\S+ FAILED\b/,
+      // unittest: "FAIL: test_x (...)", "ERROR: runTest (...)"
+      /^(?:FAIL|ERROR): (?:test\w*|runTest) \(/,
+    ],
+    icon: IconX,
+    badge: (n) => plural(n, "failing test"),
+    lineLabel: "Failing test",
+  },
+  {
+    // A traceback counts once, by its last line ("TypeError: ..."), not also by its
+    // "Traceback (most recent call last)" header. "E   " is pytest's prefix for the same line.
+    kind: "error",
+    patterns: [
+      // "TypeError: x", "E   AssertionError: x", a bare "AssertionError"
+      /^\s*(?:E\s+)?(?:\w+\.)*\w+(?:Error|Exception)(?::|$)/,
+      // an exception with a module path but another ending: "django...ImproperlyConfigured: x".
+      // The path is lowercase, as Python modules are, so a log prefix like "WARNING.Foo: x" doesn't match.
+      /^\s*(?:E\s+)?(?:[a-z_]\w*\.)+[A-Z]\w*: /,
+      // built-in exceptions that don't end in Error
+      /^\s*(?:E\s+)?(?:StopIteration|KeyboardInterrupt|SystemExit|GeneratorExit)\b/,
+      // "Error: x", "error: could not compile", Rust's "error[E0308]: x"
+      /^(?:Error|ERROR|error)(?:\[\w+\])?: /,
+      // pytest collection error: "ERROR tests/a.py - ImportError"
+      /^ERROR \S+ - /,
+      // "make: *** [all] Error 2"
+      /^make(?:\[\d+\])?: \*\*\* /,
+      // "bash: foo: command not found"
+      /: command not found$/,
+    ],
+    icon: IconAlertTriangle,
+    badge: (n) => plural(n, "error"),
+    lineLabel: "Error",
+  },
+  {
+    kind: "exit_code",
+    patterns: [
+      /\bexit(?:ed with)? (?:code|status):? *[1-9]|non-zero exit status/i,
+    ],
+    icon: IconCircleX,
+    badge: () => "Non-zero exit",
+    lineLabel: "Non-zero exit",
+  },
+];
+
+export interface OutputKeyLines {
+  lines: string[]; // the output split into lines
+  byLine: Map<number, KeyLineKind>; // line number (from 0) mapped to its kind
+  counts: Map<KeyLineKind, number>; // how many of each kind, for the badges
+}
+
+/** The step's output lines, its key lines, and how many of each kind it has. */
+export function getOutputKeyLines(step: Step): OutputKeyLines {
+  const lines = step.output?.split("\n") ?? [];
+  const byLine = new Map<number, KeyLineKind>();
+  const counts = new Map<KeyLineKind, number>();
+  lines.forEach((line, i) => {
+    const match = KEY_LINE_KINDS.find((k) =>
+      k.patterns.some((p) => p.test(line)),
+    );
+    if (!match) return;
+    // A recorded exit code wins: with 0, an "exit code 137" line in the output is not a failure.
+    if (match.kind === "exit_code" && step.exit_code === 0) return;
+    byLine.set(i, match.kind);
+    counts.set(match.kind, (counts.get(match.kind) ?? 0) + 1);
+  });
+  // A recorded non-zero exit code counts even when no output line mentions it.
+  if (
+    step.exit_code != null &&
+    step.exit_code !== 0 &&
+    !counts.has("exit_code")
+  ) {
+    counts.set("exit_code", 1);
+  }
+  return { lines, byLine, counts };
+}

@@ -1,28 +1,13 @@
+import type { Ref } from "react";
 import { Group, Paper, Stack, Text, useMantineTheme } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconCircleCheck,
-  IconTerminal2,
-  IconMathFunction,
-  IconMessage,
-  IconPencil,
   type TablerIcon,
 } from "@tabler/icons-react";
-import type { Step, StepKind, StepResult } from "./api";
-
-export const KIND_LABELS: Record<StepKind, string> = {
-  edit: "Edit",
-  function_call: "Function call",
-  command: "Command",
-  message: "Message",
-};
-
-const KIND_ICONS: Record<StepKind, TablerIcon> = {
-  edit: IconPencil,
-  function_call: IconMathFunction,
-  command: IconTerminal2,
-  message: IconMessage,
-};
+import type { Step, StepResult } from "./api";
+import { AenContent } from "./AenContent";
+import { KIND_ICONS, KIND_LABELS } from "./stepKinds";
 
 interface ResultStyle {
   label: string;
@@ -55,9 +40,16 @@ function formatDuration(ms: number | null | undefined): string {
 interface AenCardProps {
   step: Step;
   faded: boolean;
+  onOpenFull?: () => void; // only the centre card can open the full content popup
+  fullContentRef?: Ref<HTMLButtonElement>; // passed on to the "Full content" button
 }
 
-export function AenCard({ step, faded }: AenCardProps) {
+export function AenCard({
+  step,
+  faded,
+  onOpenFull,
+  fullContentRef,
+}: AenCardProps) {
   const theme = useMantineTheme();
   const Icon = KIND_ICONS[step.kind];
   const textColor = faded ? "dimmed" : undefined;
@@ -120,44 +112,57 @@ export function AenCard({ step, faded }: AenCardProps) {
           m={0}
           visibleFrom={faded ? "md" : undefined}
         >
-          {details.map((detail) => (
-            <Group key={detail.label} gap="xs" wrap="nowrap">
-              <Text
-                component="dt"
-                size="sm"
-                w={72}
-                c="dimmed"
-                style={{ flexShrink: 0 }}
-              >
-                {detail.label}
-              </Text>
-              <Group component="dd" gap="xs" m={0} wrap="nowrap">
-                {detail.icon && (
-                  <detail.icon
-                    size={18}
-                    stroke={1.5}
-                    color={result.color ?? undefined}
-                    aria-hidden
-                  />
-                )}
+          {/* A row the log has no value for is hidden: less to read, nothing lost. */}
+          {details
+            .filter((detail) => detail.value !== NOT_RECORDED)
+            .map((detail) => (
+              <Group key={detail.label} gap="xs" wrap="nowrap">
                 <Text
-                  span
+                  component="dt"
                   size="sm"
-                  fw={400}
-                  c={textColor}
-                  ff={detail.isNumber ? "monospace" : undefined}
-                  style={
-                    detail.isNumber
-                      ? { fontVariantNumeric: "tabular-nums" }
-                      : undefined
-                  }
+                  w={72}
+                  c="dimmed"
+                  style={{ flexShrink: 0 }}
                 >
-                  {detail.value}
+                  {detail.label}
                 </Text>
+                <Group component="dd" gap="xs" m={0} wrap="nowrap">
+                  {detail.icon && (
+                    <detail.icon
+                      size={18}
+                      stroke={1.5}
+                      color={result.color ?? undefined}
+                      aria-hidden
+                    />
+                  )}
+                  <Text
+                    span
+                    size="sm"
+                    fw={400}
+                    c={textColor}
+                    ff={detail.isNumber ? "monospace" : undefined}
+                    style={
+                      detail.isNumber
+                        ? { fontVariantNumeric: "tabular-nums" }
+                        : undefined
+                    }
+                  >
+                    {detail.value}
+                  </Text>
+                </Group>
               </Group>
-            </Group>
-          ))}
+            ))}
         </Stack>
+        {/* Only the centre AEN shows its summary and opens the full content popup (issue #7). */}
+        {/* The key resets an open badge when another step moves to the centre. */}
+        {onOpenFull && (
+          <AenContent
+            key={step.position}
+            step={step}
+            onOpenFull={onOpenFull}
+            fullContentRef={fullContentRef}
+          />
+        )}
       </Stack>
     </Paper>
   );

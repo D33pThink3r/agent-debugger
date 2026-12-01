@@ -36,6 +36,18 @@ _Avoid_: Bash call, terminal step
 A step in which a file was changed, with the diff.
 _Avoid_: Patch, write
 
+**Reason**:
+The agent's own explanation of why it took a step: the step's text without its command block. Not every step has one.
+_Avoid_: Thought, rationale, explanation
+
+**Key line**:
+An output line that a rule marks as important: a failing test, an error, or a non-zero exit. The centre AEN counts them in badges, and the full content highlights them.
+_Avoid_: Highlight (for the line itself), error line (when it can be a failing test or exit)
+
+**Full content**:
+Everything a step holds (reason, command or arguments, output), shown in a popup opened from the centre AEN.
+_Avoid_: Details, expanded view
+
 **Solved run**:
 A run whose task was completed successfully.
 _Avoid_: Passing run, success
