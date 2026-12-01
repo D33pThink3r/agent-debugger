@@ -72,7 +72,7 @@ def import_nebius_run(response: Response, row: int = Path(ge=0)):
 
 @app.get("/api/runs")
 def list_runs():
-    # Only the table's columns: GET /api/runs/{id} returns a run's task and steps.
+    # Only what the run library lists: GET /api/runs/{id} returns a run's task and steps.
     with database_errors():
         return db.list_runs()
 
