@@ -13,7 +13,7 @@ import {
 } from "@mantine/core";
 import { useReducedMotion } from "@mantine/hooks";
 import {
-  IconAlertCircle,
+  IconAlertTriangle,
   IconCircleCheck,
   IconCircleX,
 } from "@tabler/icons-react";
@@ -106,8 +106,8 @@ function RunRegion({
 
 // Result, Steps and Imported stay on one line, so only the task title gets cut.
 const NOWRAP = { whiteSpace: "nowrap" } as const;
-// Imported is meta: muted, with digits of equal width so the times line up.
-const META = { ...NOWRAP, fontVariantNumeric: "tabular-nums" } as const;
+// One line, with digits of equal width so numbers and times line up.
+const TABULAR = { ...NOWRAP, fontVariantNumeric: "tabular-nums" } as const;
 
 function RunTable({ runs }: { runs: RunSummary[] }) {
   const theme = useMantineTheme();
@@ -168,20 +168,17 @@ function RunTable({ runs }: { runs: RunSummary[] }) {
                     No title
                   </Text>
                 )}
-                <Text size="xs" c="dimmed" hiddenFrom="sm" style={META}>
+                <Text size="xs" c="dimmed" hiddenFrom="sm" style={TABULAR}>
                   <ImportDate run={run} />
                 </Text>
               </Table.Td>
               <Table.Td style={NOWRAP}>
                 <RunResult solved={run.solved} />
               </Table.Td>
-              <Table.Td
-                ta="right"
-                style={{ ...NOWRAP, fontVariantNumeric: "tabular-nums" }}
-              >
+              <Table.Td ta="right" style={TABULAR}>
                 {run.step_count}
               </Table.Td>
-              <Table.Td visibleFrom="sm" c="dimmed" style={META}>
+              <Table.Td visibleFrom="sm" c="dimmed" style={TABULAR}>
                 <ImportDate run={run} />
               </Table.Td>
             </Table.Tr>
@@ -297,7 +294,7 @@ export default function RunLibrary() {
               align="flex-start"
               c="var(--mantine-color-error)"
             >
-              <IconAlertCircle
+              <IconAlertTriangle
                 size={ICON.size}
                 stroke={ICON.stroke}
                 aria-hidden
