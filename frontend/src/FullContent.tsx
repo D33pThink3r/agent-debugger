@@ -20,25 +20,26 @@ import {
   IconCornerDownRight,
   type TablerIcon,
 } from "@tabler/icons-react";
-import type { Step, StepKind } from "./api";
 import {
   getOutputKeyLines,
   getReason,
   KEY_LINE_KINDS,
   type KeyLineKind,
 } from "./aenDetails";
+import { getAenTitle, type Aen, type AenKind } from "./aens";
 import { KIND_ICONS } from "./stepKinds";
 import { PhoneNav, StepArrow } from "./StepNav";
-import { CODE_TEXT, HAIRLINE, ICON, WRAP } from "./theme";
+import { CODE_TEXT, HAIRLINE, ICON, READING_WIDTH, WRAP } from "./theme";
 
 const { size: codeSize, lineHeight } = CODE_TEXT;
 
 // What the main block holds for each kind. A message has no command, so it shows its text.
-const CONTENT_LABELS: Record<StepKind, string> = {
+const CONTENT_LABELS: Record<AenKind, string> = {
   command: "Command",
   function_call: "Arguments",
   edit: "Change",
   message: "Message",
+  user_input: "User input",
 };
 
 // Code in the popup is for reading at length (CODE_TEXT in theme.ts), with tabular figures so
@@ -147,18 +148,18 @@ function KeyLineSummary({ counts }: { counts: Map<KeyLineKind, number> }) {
 }
 
 interface FullContentProps {
-  step: Step;
-  total: number;
+  aen: Aen;
+  total: number; // how many steps the run has; the task is not counted
   opened: boolean;
   onClose: () => void;
   returnFocusRef: RefObject<HTMLElement | null>; // focused again when the popup closes
-  onPrevious: (() => void) | null; // null on the first step
-  onNext: (() => void) | null; // null on the last step
+  onPrevious: (() => void) | null; // null on the first AEN
+  onNext: (() => void) | null; // null on the last AEN
 }
 
 // A popup, not a page: Esc, a click outside or the close button returns to the run.
 export function FullContent({
-  step,
+  aen,
   total,
   opened,
   onClose,
@@ -169,11 +170,14 @@ export function FullContent({
   const theme = useMantineTheme();
   const isPhone = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
   const reduceMotion = useReducedMotion();
-  const reason = getReason(step);
+  // Only a step has a reason, a command, an output and a number.
+  const step = aen.kind === "user_input" ? null : aen;
+  const title = step ? `${getAenTitle(step)} of ${total}` : getAenTitle(aen);
+  const reason = step && getReason(step);
+  const output = step && getOutputKeyLines(step);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { lines: outputLines, byLine, counts } = getOutputKeyLines(step);
 
-  // Each step opens on its first key line, the part worth reading; without one, at the top.
+  // Each AEN opens on its first key line, the part worth reading; without one, at the top.
   // The frame waits for the popup's content to be in the page.
   useEffect(() => {
     if (!opened) return;
@@ -183,9 +187,9 @@ export function FullContent({
       else scrollRef.current?.scrollTo({ top: 0 });
     });
     return () => cancelAnimationFrame(frame);
-  }, [step.position, opened]);
+  }, [step?.position, opened]);
 
-  // ← and → move between steps while the popup is open.
+  // ← and → move between AENs while the popup is open.
   useWindowEvent("keydown", (event) => {
     if (
       !opened ||
@@ -213,9 +217,7 @@ export function FullContent({
         py="sm"
         style={{ borderBottom: HAIRLINE }}
       >
-        <Modal.Title fw={600}>
-          Step {step.position + 1} of {total}
-        </Modal.Title>
+        <Modal.Title fw={600}>{title}</Modal.Title>
         {/* 44 px on a phone, where it is the only way out of the full-screen popup. */}
         <Modal.CloseButton
           size={isPhone ? "xl" : "md"}
@@ -224,9 +226,9 @@ export function FullContent({
       </Group>
 
       <Box ref={scrollRef} p="md" style={{ overflowY: "auto", flex: 1 }}>
-        {/* Announce only the step number on Previous or Next, not the whole output. */}
+        {/* Announce only the title and kind on Previous or Next, not the whole output. */}
         <VisuallyHidden aria-live="polite">
-          Step {step.position + 1} of {total}, {CONTENT_LABELS[step.kind]}
+          {title}, {CONTENT_LABELS[aen.kind]}
         </VisuallyHidden>
         <Stack gap="md">
           {reason && (
@@ -237,28 +239,32 @@ export function FullContent({
             </Section>
           )}
           {/* The code sits straight on the section's surface: the border already encloses it. */}
-          <Section
-            label={CONTENT_LABELS[step.kind]}
-            icon={KIND_ICONS[step.kind]}
-          >
-            {step.command == null ? (
-              <Text style={WRAP}>{step.text}</Text>
-            ) : (
+          <Section label={CONTENT_LABELS[aen.kind]} icon={KIND_ICONS[aen.kind]}>
+            {step?.command != null ? (
               <Code {...CODE_PROPS}>{step.command}</Code>
+            ) : (
+              // The task is long prose, so its lines stop at a readable length.
+              <Text maw={step ? undefined : READING_WIDTH} style={WRAP}>
+                {aen.text}
+              </Text>
             )}
           </Section>
-          {step.output != null && (
+          {step?.output != null && output && (
             <Section
               label="Output"
               icon={IconCornerDownRight}
-              meta={<KeyLineSummary counts={counts} />}
+              meta={<KeyLineSummary counts={output.counts} />}
             >
               {step.output === "" ? (
                 <Text c="dimmed">No output</Text>
               ) : (
                 <Code {...CODE_PROPS}>
-                  {outputLines.map((line, i) => (
-                    <OutputLine key={i} line={line} kind={byLine.get(i)} />
+                  {output.lines.map((line, i) => (
+                    <OutputLine
+                      key={i}
+                      line={line}
+                      kind={output.byLine.get(i)}
+                    />
                   ))}
                 </Code>
               )}

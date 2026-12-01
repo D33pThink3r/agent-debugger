@@ -53,7 +53,7 @@ export default function AenList() {
             >
               {run.instance_id}
             </Title>
-            <RunView key={run.id} steps={run.steps} />
+            <RunView key={run.id} run={run} />
           </Stack>
         </Stack>
       )}

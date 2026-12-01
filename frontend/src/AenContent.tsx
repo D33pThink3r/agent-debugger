@@ -30,6 +30,29 @@ const SECONDARY_BUTTON = {
 } as const;
 const MUTED_ICON = { ...ICON, color: "var(--mantine-color-dimmed)" } as const;
 
+interface FullContentButtonProps {
+  onOpenFull: () => void;
+  fullContentRef?: Ref<HTMLButtonElement>;
+}
+
+// Shared by the step cards and the task card, so both look and behave the same
+// (§2 Nielsen: consistency with standards).
+export function FullContentButton({
+  onOpenFull,
+  fullContentRef,
+}: FullContentButtonProps) {
+  return (
+    <Button
+      {...SECONDARY_BUTTON}
+      leftSection={<IconArrowsMaximize {...MUTED_ICON} aria-hidden />}
+      ref={fullContentRef}
+      onClick={onOpenFull}
+    >
+      Full content
+    </Button>
+  );
+}
+
 interface AenContentProps {
   step: Step;
   onOpenFull: () => void; // the popup lives in RunView, so it can move between steps
@@ -122,14 +145,10 @@ export function AenContent({
               Reason
             </Button>
           )}
-          <Button
-            {...SECONDARY_BUTTON}
-            leftSection={<IconArrowsMaximize {...MUTED_ICON} aria-hidden />}
-            ref={fullContentRef}
-            onClick={onOpenFull}
-          >
-            Full content
-          </Button>
+          <FullContentButton
+            onOpenFull={onOpenFull}
+            fullContentRef={fullContentRef}
+          />
         </Group>
         {reason && reasonOpen && (
           <Text id={reasonId} size="sm" style={WRAP}>

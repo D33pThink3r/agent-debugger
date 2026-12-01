@@ -85,6 +85,9 @@ export const WRAP = {
   whiteSpace: "pre-wrap",
   overflowWrap: "anywhere",
 } as const;
+// Long prose stops here (#12: readable line length). About 80 characters, because 1ch is
+// wider than an average letter.
+export const READING_WIDTH = "64ch";
 // Code meant for reading at length (the popup): 13/20 instead of Mantine's 12px.
 // The line height is also the row height of the popup's section headers.
 export const CODE_TEXT = { size: 13, lineHeight: "20px" } as const;

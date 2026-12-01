@@ -4,8 +4,8 @@ import classes from "./RunView.module.css";
 import { NAV_ICON } from "./theme";
 
 interface PhoneNavProps {
-  onPrevious: (() => void) | null; // null on the first step
-  onNext: (() => void) | null; // null on the last step
+  onPrevious: (() => void) | null; // null on the first AEN
+  onNext: (() => void) | null; // null on the last AEN
 }
 
 // Previous/Next on a phone, where there is no room for side arrows. Shared by the run
@@ -39,7 +39,7 @@ export function PhoneNav({ onPrevious, onNext }: PhoneNavProps) {
 
 interface StepArrowProps {
   direction: "previous" | "next";
-  onClick: (() => void) | null; // null when there is no step that way
+  onClick: (() => void) | null; // null when there is no AEN that way
   // On the popup's dark overlay the arrow needs its own raised, round surface;
   // on the page it stays quiet.
   onOverlay?: boolean;
@@ -55,7 +55,7 @@ export function StepArrow({ direction, onClick, onOverlay }: StepArrowProps) {
       size={onOverlay ? "xl" : "lg"}
       radius={onOverlay ? "xl" : undefined}
       className={classes.arrow}
-      aria-label={direction === "previous" ? "Previous step" : "Next step"}
+      aria-label={direction === "previous" ? "Previous" : "Next"}
       disabled={!onClick}
       onClick={onClick ?? undefined}
       style={{ flexShrink: 0 }}
