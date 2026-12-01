@@ -27,6 +27,7 @@ import {
   type KeyLineKind,
 } from "./aenDetails";
 import { getAenTitle, type Aen, type AenKind } from "./aens";
+import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
 import { KIND_ICONS } from "./stepKinds";
 import { PhoneNav, StepArrow } from "./StepNav";
 import { CODE_TEXT, HAIRLINE, ICON, READING_WIDTH, WRAP } from "./theme";
@@ -124,6 +125,92 @@ function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
   );
 }
 
+// How a diff line looks and reads. The sign and the hidden word carry the meaning, and the
+// tint only supports them (§1 never colour alone). A line that didn't change has none.
+const DIFF_STYLES: Record<
+  DiffLine["sign"],
+  { background?: string; color?: string; word?: string }
+> = {
+  "+": {
+    background: "var(--mantine-color-positive-0)",
+    color: "var(--mantine-color-positive-8)",
+    word: "Added: ",
+  },
+  "-": {
+    background: "var(--mantine-color-negative-0)",
+    color: "var(--mantine-color-negative-8)",
+    word: "Removed: ",
+  },
+  " ": {},
+};
+
+// One diff line: a fixed column for the sign, so a wrapped line hangs under its own text.
+// No red bar or icon, so removed code doesn't look like a key line.
+function DiffRow({ line }: { line: DiffLine }) {
+  const { background, color, word } = DIFF_STYLES[line.sign];
+  // A space keeps an empty line from collapsing to zero height.
+  const text = line.text === "" ? " " : line.text;
+
+  return (
+    <span style={{ display: "flex", backgroundColor: background }}>
+      <span aria-hidden style={{ width: "2ch", flexShrink: 0, color }}>
+        {line.sign}
+      </span>
+      <span style={{ minWidth: 0 }}>
+        {word && <VisuallyHidden component="span">{word}</VisuallyHidden>}
+        {text}
+      </span>
+    </span>
+  );
+}
+
+// What a reader must know before trusting a diff (§3 honesty).
+function getDiffNotes(diff: EditDiff): string[] {
+  const notes: string[] = [];
+  if (diff.rejected) {
+    notes.push("Not applied: the edit was rejected, so the file didn't change");
+  }
+  if (diff.noOutput) {
+    notes.push("No output recorded, so the edit may not have been applied");
+  }
+  if (diff.removed === null) notes.push("Removed lines not recorded");
+  if (diff.origin === "reconstructed") {
+    notes.push(
+      "Old lines come from an earlier step, so they may be out of date",
+    );
+  }
+  return notes;
+}
+
+// An edit's file, notes and lines. The notes come first, so they are read first.
+function DiffContent({ diff }: { diff: EditDiff }) {
+  return (
+    <Stack gap="xs">
+      {diff.path === null ? (
+        <Text size="sm">File not recorded</Text>
+      ) : (
+        <Text ff="monospace" size="sm" style={WRAP}>
+          {diff.path}
+        </Text>
+      )}
+      {getDiffNotes(diff).map((note) => (
+        <Text key={note} size="sm" c="dimmed">
+          {note}
+        </Text>
+      ))}
+      {diff.lines.length === 0 ? (
+        <Text c="dimmed">No changed lines</Text>
+      ) : (
+        <Code {...CODE_PROPS}>
+          {diff.lines.map((line, i) => (
+            <DiffRow key={i} line={line} />
+          ))}
+        </Code>
+      )}
+    </Stack>
+  );
+}
+
 // The card's badges repeated in the Output header, so a long output says up front
 // that a key line is inside. negative.8 on white is about 7.6:1 (§1 contrast).
 function KeyLineSummary({ counts }: { counts: Map<KeyLineKind, number> }) {
@@ -149,6 +236,7 @@ function KeyLineSummary({ counts }: { counts: Map<KeyLineKind, number> }) {
 
 interface FullContentProps {
   aen: Aen;
+  diff: EditDiff | null; // null when the AEN isn't an edit we can read
   total: number; // how many steps the run has; the task is not counted
   opened: boolean;
   onClose: () => void;
@@ -160,6 +248,7 @@ interface FullContentProps {
 // A popup, not a page: Esc, a click outside or the close button returns to the run.
 export function FullContent({
   aen,
+  diff,
   total,
   opened,
   onClose,
@@ -239,8 +328,20 @@ export function FullContent({
             </Section>
           )}
           {/* The code sits straight on the section's surface: the border already encloses it. */}
-          <Section label={CONTENT_LABELS[aen.kind]} icon={KIND_ICONS[aen.kind]}>
-            {step?.command != null ? (
+          <Section
+            label={CONTENT_LABELS[aen.kind]}
+            icon={KIND_ICONS[aen.kind]}
+            meta={
+              diff && (
+                <Text size="xs" lh={lineHeight} c="dimmed">
+                  {getEditSummary(diff)}
+                </Text>
+              )
+            }
+          >
+            {diff ? (
+              <DiffContent diff={diff} />
+            ) : step?.command != null ? (
               <Code {...CODE_PROPS}>{step.command}</Code>
             ) : (
               // The task is long prose, so its lines stop at a readable length.
