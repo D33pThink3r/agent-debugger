@@ -31,6 +31,8 @@ export function getAenTitle(aen: Aen): string {
 
 // One line to recognise the task at a glance: the first line of the issue after "ISSUE:",
 // or the first line of the whole text when there is no such marker.
+// Keep in sync with get_task_title in backend/parse.py: the run library shows that line as
+// the task's title, and both pages must show the same one.
 export function getTaskSummary(text: string): string {
   const lines = text.split("\n").map((line) => line.trim());
   const marker = lines.findIndex((line) => line === "ISSUE:");

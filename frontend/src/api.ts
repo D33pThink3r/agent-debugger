@@ -20,9 +20,18 @@ export interface Run {
   model_name: string;
   solved: boolean;
   exit_status: string | null;
-  imported_at: string;
+  imported_at: string; // ISO 8601 with time zone
   steps: Step[];
 }
+
+// One row of the run library: a run without its task text and steps.
+export type RunSummary = Pick<
+  Run,
+  "id" | "instance_id" | "solved" | "imported_at"
+> & {
+  task_title: string | null; // getTaskSummary's line, from the backend; null if there is none
+  step_count: number;
+};
 
 const API_URL = import.meta.env.DEV
   ? "http://localhost:8000"
@@ -42,6 +51,11 @@ export async function importNebiusRun(row: number): Promise<number> {
     { method: "POST" },
   );
   return result.id;
+}
+
+// Newest first. An empty list means nothing has been imported yet.
+export function listRuns(): Promise<RunSummary[]> {
+  return request<RunSummary[]>("/api/runs");
 }
 
 export function getRun(id: number): Promise<Run> {

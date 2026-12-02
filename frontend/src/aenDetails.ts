@@ -5,6 +5,7 @@ import {
   type TablerIcon,
 } from "@tabler/icons-react";
 import type { Step } from "./api";
+import { plural } from "./text";
 
 // The same pattern as CODE_BLOCK in backend/parse.py.
 const CODE_BLOCK = /```[^\n]*\n[\s\S]*?\n?```/g;
@@ -22,8 +23,6 @@ export function getReason(step: Step): string | null {
 }
 
 export type KeyLineKind = "failing_test" | "error" | "exit_code";
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // Everything about one kind of key line in one place: the rules that find it, its icon,
 // the badge text, and what a screen reader hears before the line. Icon + words, never

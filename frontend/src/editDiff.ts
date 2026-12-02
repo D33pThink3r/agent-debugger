@@ -3,6 +3,7 @@
 
 import { diffArrays } from "diff";
 import type { Step } from "./api";
+import { plural } from "./text";
 
 export interface EditCommand {
   start: number; // the first line to replace, counted from 1
@@ -211,8 +212,6 @@ const APPLIED_LABELS: Record<EditApplied, string | null> = {
   no: "Not applied",
   unknown: "Not recorded whether it was applied",
 };
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** One line about an edit, like "Lines 20–24 · 1 added, 1 removed". */
 export function getEditSummary(diff: EditDiff): string {

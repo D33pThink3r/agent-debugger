@@ -1,0 +1,16 @@
+/* Both navbar links. The same offset for the hover underline and the current-page
+   underline, so the line doesn't move between the two. */
+.navLink {
+  text-underline-offset: var(--mosaic-underline-offset);
+}
+
+/* The link of the open page keeps a thick coral underline, so the navbar shows where
+   you are without colour alone (§1). The weight stays the same, so the links don't
+   change width between pages. :hover is listed too, because Mantine's hover rule
+   uses the text-decoration shorthand, which would reset the thickness and colour. */
+.navLink[aria-current="page"],
+.navLink[aria-current="page"]:hover {
+  text-decoration-line: underline;
+  text-decoration-thickness: var(--mosaic-underline-thickness);
+  text-decoration-color: var(--mantine-primary-color-filled);
+}

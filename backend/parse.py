@@ -5,6 +5,14 @@ FOOTER = re.compile(
     r"\n?\(Open file: [^\n]*\)\s*\(Current directory: [^\n]*\)\s*bash-\$\s*$"
 )
 
+# The characters JavaScript's trim() removes. Python's str.strip() differs: it keeps "\ufeff"
+# (a byte order mark) and also removes "\x1c" to "\x1f" and "\x85".
+JS_WHITESPACE = (
+    "\t\n\v\f\r \xa0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
+
 FUNCTION_CALLS = {
     "open",
     "goto",
@@ -41,6 +49,17 @@ def get_kind(command: str | None) -> str:
 def get_task(entries: list[dict]) -> str:
     """Return the issue text the agent was given: the second entry of a nebius run."""
     return entries[1]["text"]
+
+
+def get_task_title(task: str) -> str | None:
+    """Return the task's title: the first non-empty line after the line "ISSUE:", or the
+    first non-empty line of the task when there is no such line. None if there is none."""
+    # Keep in sync with getTaskSummary in frontend/src/aens.ts: the run page shows that line,
+    # and both pages must show the same one. Like it, split on "\n" only (splitlines() would
+    # also split on characters such as "\r" alone) and strip what trim() strips.
+    lines = [line.strip(JS_WHITESPACE) for line in task.split("\n")]
+    start = lines.index("ISSUE:") + 1 if "ISSUE:" in lines else 0
+    return next((line for line in lines[start:] if line), None)
 
 
 def parse_steps(entries: list[dict]) -> list[dict]:
