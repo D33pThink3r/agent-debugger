@@ -28,18 +28,20 @@ def strip_nul(value: str | None) -> str | None:
     return value.replace("\x00", "")
 
 
-def find_nebius_run(nebius_row: int) -> int | None:
-    """Return the id of the run already imported from this nebius row, or None."""
+def find_nebius_runs(nebius_rows: list[int]) -> dict[int, int]:
+    """Return the ids of the runs already imported from these nebius rows, by row.
+    Rows not imported yet are left out."""
     with connect() as conn:
-        run = conn.execute(
-            "SELECT id FROM runs WHERE nebius_row = %s",
-            (nebius_row,),
-        ).fetchone()
-    return None if run is None else run["id"]
+        runs = conn.execute(
+            "SELECT nebius_row, id FROM runs WHERE nebius_row = ANY(%s)",
+            (nebius_rows,),
+        ).fetchall()
+    return {run["nebius_row"]: run["id"] for run in runs}
 
 
-def save_run(nebius_row: int, run: dict, task: str, steps: list[dict]) -> int:
-    """Store a nebius run and its steps in one transaction and return the run's id."""
+def save_run(nebius_row: int | None, run: dict, task: str, steps: list[dict]) -> int:
+    """Store a run in nebius's shape and its steps in one transaction and return the run's id.
+    nebius_row is None for a run that doesn't come from the dataset, such as an uploaded file."""
     with connect() as conn:
         row = conn.execute(
             """
