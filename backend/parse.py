@@ -5,6 +5,13 @@ FOOTER = re.compile(
     r"\n?\(Open file: [^\n]*\)\s*\(Current directory: [^\n]*\)\s*bash-\$\s*$"
 )
 
+# The characters JavaScript's trim() removes. Python's str.strip() differs: it keeps "﻿"
+# (a byte order mark) and also removes "\x1c" to "\x1f" and "\x85".
+JS_WHITESPACE = (
+    "\t\n\v\f\r \xa0           "
+    "     　﻿"
+)
+
 FUNCTION_CALLS = {
     "open",
     "goto",
@@ -48,8 +55,8 @@ def get_task_title(task: str) -> str | None:
     first non-empty line of the task when there is no such line. None if there is none."""
     # Keep in sync with getTaskSummary in frontend/src/aens.ts: the run page shows that line,
     # and both pages must show the same one. Like it, split on "\n" only (splitlines() would
-    # also split on characters such as "\r" alone) and strip each line.
-    lines = [line.strip() for line in task.split("\n")]
+    # also split on characters such as "\r" alone) and strip what trim() strips.
+    lines = [line.strip(JS_WHITESPACE) for line in task.split("\n")]
     start = lines.index("ISSUE:") + 1 if "ISSUE:" in lines else 0
     return next((line for line in lines[start:] if line), None)
 

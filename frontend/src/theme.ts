@@ -66,8 +66,10 @@ export const theme = createTheme({
     // How long something that moves takes, in ms: the popup, the filter's indicator.
     // 0 when the user asks for reduced motion.
     motionDuration: 200,
-    // The gap between a navbar link and its underline, in CSS as --mosaic-underline-offset.
+    // The gap between a navbar link and its underline, in CSS as --mosaic-underline-offset,
+    // and the open page's thicker underline, in CSS as --mosaic-underline-thickness.
     underlineOffset: "6px",
+    underlineThickness: "2px",
     headerHeight: 64,
     footerHeight: 64,
   },
@@ -84,6 +86,7 @@ export const resolver: CSSVariablesResolver = (theme) => ({
   variables: {
     "--mosaic-easing": theme.other.easing,
     "--mosaic-underline-offset": theme.other.underlineOffset,
+    "--mosaic-underline-thickness": theme.other.underlineThickness,
   },
   light: {
     "--mantine-color-body": theme.other.canvas,

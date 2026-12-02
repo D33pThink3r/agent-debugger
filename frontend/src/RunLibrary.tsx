@@ -20,11 +20,18 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "react-router";
 import { listRuns, type RunSummary } from "./api";
-import { ICON, ICON_AT_FIRST_LINE, NOWRAP, PAGE_WIDTH, TABULAR } from "./theme";
+import {
+  ICON,
+  ICON_AT_FIRST_LINE,
+  NOWRAP,
+  PAGE_WIDTH,
+  TABULAR,
+  WRAP,
+} from "./theme";
 
 // The API says solved: true or false; the filter and the Result column use these words.
-type Outcome = "solved" | "failed";
-type Filter = "all" | Outcome;
+type RunResult = "solved" | "failed";
+type Filter = "all" | RunResult;
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
@@ -43,12 +50,12 @@ const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 
-function getOutcome(run: RunSummary): Outcome {
+function getRunResult(run: RunSummary): RunResult {
   return run.solved ? "solved" : "failed";
 }
 
 function matchesFilter(run: RunSummary, filter: Filter): boolean {
-  return filter === "all" || getOutcome(run) === filter;
+  return filter === "all" || getRunResult(run) === filter;
 }
 
 // The line above the table: "4 runs", "1 solved run", "No failed runs" or "No runs yet".
@@ -66,7 +73,7 @@ interface RunResultStyle {
 }
 
 // Icon and word, so the result never depends on colour alone (§1).
-const RUN_RESULT_STYLES: Record<Outcome, RunResultStyle> = {
+const RUN_RESULT_STYLES: Record<RunResult, RunResultStyle> = {
   solved: {
     label: "Solved",
     icon: IconCircleCheck,
@@ -79,8 +86,8 @@ const RUN_RESULT_STYLES: Record<Outcome, RunResultStyle> = {
   },
 };
 
-function RunResult({ run }: { run: RunSummary }) {
-  const { label, icon: Icon, color } = RUN_RESULT_STYLES[getOutcome(run)];
+function RunResultLabel({ run }: { run: RunSummary }) {
+  const { label, icon: Icon, color } = RUN_RESULT_STYLES[getRunResult(run)];
   return (
     <Group gap="xs" wrap="nowrap" c={color}>
       <Icon {...ICON} aria-hidden />
@@ -158,14 +165,10 @@ function RunTable({ runs }: { runs: RunSummary[] }) {
               <Table.Td
                 style={{ width: "100%", maxWidth: 0, minWidth: "16ch" }}
               >
-                <Text
-                  inherit
-                  ff="monospace"
-                  style={{ overflowWrap: "anywhere" }}
-                >
+                <Text inherit ff="monospace" style={WRAP}>
                   {run.instance_id}
                 </Text>
-                {/* Dimmed is #5f5d58 on white, about 6.6:1 (§1 contrast). The title attribute
+                {/* Dimmed (theme.other.muted) on white is about 6.6:1 (§1 contrast). The title attribute
                     shows the whole title on hover; screen readers read it in full anyway.
                     "No title" keeps every row the same height. */}
                 {run.task_title ? (
@@ -187,7 +190,7 @@ function RunTable({ runs }: { runs: RunSummary[] }) {
                 </Text>
               </Table.Td>
               <Table.Td style={NOWRAP}>
-                <RunResult run={run} />
+                <RunResultLabel run={run} />
               </Table.Td>
               <Table.Td ta="right" style={NUMBER_STYLE}>
                 {run.step_count}

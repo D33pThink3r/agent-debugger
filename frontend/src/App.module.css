@@ -11,6 +11,6 @@
 .navLink[aria-current="page"],
 .navLink[aria-current="page"]:hover {
   text-decoration-line: underline;
-  text-decoration-thickness: 2px;
+  text-decoration-thickness: var(--mosaic-underline-thickness);
   text-decoration-color: var(--mantine-color-coral-8);
 }
