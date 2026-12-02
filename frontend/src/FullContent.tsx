@@ -1,4 +1,10 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   Box,
   Code,
@@ -27,22 +33,14 @@ import {
   KEY_LINE_KINDS,
   type KeyLineKind,
 } from "./aenDetails";
-import { getAenTitle, type Aen, type AenKind } from "./aens";
+import { EditPath } from "./AenContent";
+import { getAenTitle, isTask, type Aen } from "./aens";
 import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
-import { KIND_ICONS } from "./stepKinds";
+import { KINDS } from "./stepKinds";
 import { PhoneNav, StepArrow } from "./StepNav";
 import { CODE_TEXT, HAIRLINE, ICON, READING_WIDTH, WRAP } from "./theme";
 
 const { size: codeSize, lineHeight } = CODE_TEXT;
-
-// What the main block holds for each kind. A message has no command, so it shows its text.
-const CONTENT_LABELS: Record<AenKind, string> = {
-  command: "Command",
-  function_call: "Arguments",
-  edit: "Change",
-  message: "Message",
-  user_input: "User input",
-};
 
 // Code in the popup is for reading at length (CODE_TEXT in theme.ts), with tabular figures so
 // line numbers in tracebacks line up.
@@ -91,38 +89,64 @@ function Section({
   );
 }
 
+// A space keeps an empty line from collapsing to zero height.
+function showEmpty(line: string) {
+  return line === "" ? " " : line;
+}
+
+interface CodeRowProps {
+  marker: ReactNode; // the fixed first column: an icon or a diff sign
+  word?: string; // hidden text that says what the row is, for screen readers
+  text: string;
+  style: CSSProperties; // the row's padding, tint and gap
+  keyLine?: boolean; // the popup scrolls to the first key line
+}
+
+// A flex row, so a wrapped line hangs under its own text, not under the marker.
+// Shared by key output lines and diff lines.
+function CodeRow({ marker, word, text, style, keyLine }: CodeRowProps) {
+  return (
+    <span
+      data-key-line={keyLine || undefined}
+      style={{ display: "flex", ...style }}
+    >
+      {marker}
+      <span style={{ minWidth: 0 }}>
+        {word && <VisuallyHidden component="span">{word}</VisuallyHidden>}
+        {showEmpty(text)}
+      </span>
+    </span>
+  );
+}
+
 // One output line. A key line gets the badge's icon, a red bar and tint, and its kind as
 // hidden text, so it never relies on colour alone (§1).
 function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
-  // A space keeps an empty line from collapsing to zero height.
-  const text = line === "" ? " " : line;
   const badge = kind && KEY_LINE_KINDS.find((k) => k.kind === kind);
-  if (!badge) return <span style={{ display: "block" }}>{text}</span>;
+  if (!badge)
+    return <span style={{ display: "block" }}>{showEmpty(line)}</span>;
 
   return (
-    <span
-      data-key-line
-      // A flex row, so a wrapped key line hangs under its text, not under the icon.
+    <CodeRow
+      keyLine
+      marker={
+        <badge.icon
+          {...ICON}
+          color="var(--mantine-color-negative-7)"
+          style={{ flexShrink: 0, marginTop: 2 }}
+          aria-hidden
+        />
+      }
+      word={`${badge.lineLabel}: `}
+      text={line}
       style={{
-        display: "flex",
         gap: "var(--mantine-spacing-xs)",
         alignItems: "flex-start",
         padding: "2px var(--mantine-spacing-xs)",
         backgroundColor: "var(--mantine-color-negative-0)",
         boxShadow: "inset 3px 0 0 var(--mantine-color-negative-7)",
       }}
-    >
-      <badge.icon
-        {...ICON}
-        color="var(--mantine-color-negative-7)"
-        style={{ flexShrink: 0, marginTop: 2 }}
-        aria-hidden
-      />
-      <span style={{ minWidth: 0 }}>
-        <VisuallyHidden component="span">{badge.lineLabel}: </VisuallyHidden>
-        {text}
-      </span>
-    </span>
+    />
   );
 }
 
@@ -150,40 +174,29 @@ const DIFF_STYLES: Record<
 function DiffRow({ line, addedWord }: { line: DiffLine; addedWord: string }) {
   const { background, color } = DIFF_STYLES[line.sign];
   const word = line.sign === "+" ? addedWord : DIFF_STYLES[line.sign].word;
-  // A space keeps an empty line from collapsing to zero height.
-  const text = line.text === "" ? " " : line.text;
 
   return (
-    <span
-      style={{
-        display: "flex",
-        padding: "0 4px",
-        backgroundColor: background,
-      }}
-    >
-      <span aria-hidden style={{ width: "2ch", flexShrink: 0, color }}>
-        {line.sign}
-      </span>
-      <span style={{ minWidth: 0 }}>
-        {word && <VisuallyHidden component="span">{word}</VisuallyHidden>}
-        {text}
-      </span>
-    </span>
+    <CodeRow
+      marker={
+        <span aria-hidden style={{ width: "2ch", flexShrink: 0, color }}>
+          {line.sign}
+        </span>
+      }
+      word={word}
+      text={line.text}
+      style={{ padding: "0 4px", backgroundColor: background }}
+    />
   );
 }
 
 // An edit's file, notes and lines. The notes come first, so they are read first.
 function DiffContent({ diff }: { diff: EditDiff }) {
+  // Whether the file or the old lines come from an earlier step, not the edit's own output.
+  const fromEarlierStep = diff.pathGuessed || diff.origin === "reconstructed";
   return (
     <Stack gap="sm">
       <Stack gap={4}>
-        {diff.path === null ? (
-          <Text size="sm">File not recorded</Text>
-        ) : (
-          <Text ff="monospace" size="sm" style={WRAP}>
-            {diff.path}
-          </Text>
-        )}
+        <EditPath diff={diff} overflow="wrap" />
         {/* The loudest note: without it, the tinted rows look like a real change
             (§2 visual hierarchy, §2 icons with text). */}
         {diff.applied === "no" && (
@@ -199,9 +212,11 @@ function DiffContent({ diff }: { diff: EditDiff }) {
             </Text>
           </Group>
         )}
-        {diff.origin === "reconstructed" && (
+        {/* One quiet note, not one per guess (§2 visual hierarchy). A guessed file
+            is also marked "(guessed)" next to the path. */}
+        {fromEarlierStep && (
           <Text size="sm" c="dimmed">
-            Old lines come from an earlier step, so they may be out of date
+            Some of this comes from an earlier step, so it may be out of date
           </Text>
         )}
       </Stack>
@@ -273,7 +288,8 @@ export function FullContent({
   const isPhone = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
   const reduceMotion = useReducedMotion();
   // Only a step has a reason, a command, an output and a number.
-  const step = aen.kind === "user_input" ? null : aen;
+  const step = isTask(aen) ? null : aen;
+  const kind = KINDS[aen.kind];
   const title = step ? `${getAenTitle(step)} of ${total}` : getAenTitle(aen);
   const reason = step && getReason(step);
   const output = step && getOutputKeyLines(step);
@@ -330,7 +346,7 @@ export function FullContent({
       <Box ref={scrollRef} p="md" style={{ overflowY: "auto", flex: 1 }}>
         {/* Announce only the title and kind on Previous or Next, not the whole output. */}
         <VisuallyHidden aria-live="polite">
-          {title}, {CONTENT_LABELS[aen.kind]}
+          {title}, {kind.contentLabel}
         </VisuallyHidden>
         <Stack gap="md">
           {reason && (
@@ -342,8 +358,8 @@ export function FullContent({
           )}
           {/* The code sits straight on the section's surface: the border already encloses it. */}
           <Section
-            label={CONTENT_LABELS[aen.kind]}
-            icon={KIND_ICONS[aen.kind]}
+            label={kind.contentLabel}
+            icon={kind.icon}
             meta={
               diff && (
                 <Text size="xs" lh={lineHeight} c="dimmed">

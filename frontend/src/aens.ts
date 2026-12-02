@@ -18,9 +18,14 @@ export function getAens(run: Run): Aen[] {
   return [task, ...run.steps];
 }
 
+// Whether an AEN is the task rather than a step.
+export function isTask(aen: Aen): aen is TaskAen {
+  return aen.kind === "user_input";
+}
+
 // The heading of an AEN. Positions start at 0, and people count from 1.
 export function getAenTitle(aen: Aen): string {
-  if (aen.kind === "user_input") return "Task";
+  if (isTask(aen)) return "Task";
   return `Step ${aen.position + 1}`;
 }
 
