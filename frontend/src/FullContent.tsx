@@ -38,7 +38,15 @@ import { getAenTitle, isTask, type Aen } from "./aens";
 import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
 import { KINDS } from "./stepKinds";
 import { PhoneNav, StepArrow } from "./StepNav";
-import { CODE_TEXT, HAIRLINE, ICON, READING_WIDTH, WRAP } from "./theme";
+import {
+  CODE_TEXT,
+  HAIRLINE,
+  ICON,
+  ICON_AT_FIRST_LINE,
+  READING_WIDTH,
+  TABULAR,
+  WRAP,
+} from "./theme";
 
 const { size: codeSize, lineHeight } = CODE_TEXT;
 
@@ -50,7 +58,7 @@ const CODE_PROPS = {
   p: 0,
   fz: codeSize,
   lh: lineHeight,
-  style: { ...WRAP, fontVariantNumeric: "tabular-nums" },
+  style: { ...WRAP, ...TABULAR },
 } as const;
 
 // An enclosed region with a labelled header strip: a border groups each section,
@@ -133,7 +141,7 @@ function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
         <badge.icon
           {...ICON}
           color="var(--mantine-color-negative-7)"
-          style={{ flexShrink: 0, marginTop: 2 }}
+          style={ICON_AT_FIRST_LINE}
           aria-hidden
         />
       }
@@ -428,9 +436,9 @@ export function FullContent({
       onExitTransitionEnd={() => returnFocusRef.current?.focus()}
       size={isPhone ? "100%" : 920}
       fullScreen={isPhone}
-      // The app's one easing curve (theme.ts); no motion when the user asks.
+      // The app's one motion duration and easing curve (theme.ts); no motion when the user asks.
       transitionProps={{
-        duration: reduceMotion ? 0 : 200,
+        duration: reduceMotion ? 0 : theme.other.motionDuration,
         timingFunction: theme.other.easing,
       }}
     >

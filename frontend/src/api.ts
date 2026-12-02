@@ -28,8 +28,7 @@ export interface Run {
 export interface RunSummary {
   id: number;
   instance_id: string;
-  task_title: string | null; // the issue's first line; null if the task has no "ISSUE:" line
-  model_name: string;
+  task_title: string | null; // getTaskSummary's line, from the backend; null if there is none
   solved: boolean;
   imported_at: string; // ISO 8601 with time zone
   step_count: number;

@@ -10,7 +10,7 @@ import type { StepResult } from "./api";
 import { AenContent, FullContentButton } from "./AenContent";
 import type { EditDiff } from "./editDiff";
 import { KINDS } from "./stepKinds";
-import { CARD_ICON, READING_WIDTH } from "./theme";
+import { CARD_ICON, READING_WIDTH, TABULAR } from "./theme";
 
 interface ResultStyle {
   label: string;
@@ -191,11 +191,7 @@ export function AenCard({
                   fw={400}
                   c={textColor}
                   ff={detail.isNumber ? "monospace" : undefined}
-                  style={
-                    detail.isNumber
-                      ? { fontVariantNumeric: "tabular-nums" }
-                      : undefined
-                  }
+                  style={detail.isNumber ? TABULAR : undefined}
                 >
                   {detail.value}
                 </Text>

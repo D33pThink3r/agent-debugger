@@ -1,5 +1,6 @@
 import {
   createTheme,
+  Table,
   type MantineColorsTuple,
   type CSSVariablesResolver,
 } from "@mantine/core";
@@ -62,13 +63,28 @@ export const theme = createTheme({
     muted: "#5f5d58",
     // The app's one easing curve, also in CSS as --mosaic-easing.
     easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+    // How long something that moves takes, in ms: the popup, the filter's indicator.
+    // 0 when the user asks for reduced motion.
+    motionDuration: 200,
+    // The gap between a navbar link and its underline, in CSS as --mosaic-underline-offset.
+    underlineOffset: "6px",
     headerHeight: 64,
     footerHeight: 64,
+  },
+  components: {
+    // Table headers are quieter than the values below them, so the two rows read apart
+    // (§2 visual hierarchy).
+    Table: Table.extend({
+      styles: { th: { fontWeight: 500, color: "var(--mantine-color-dimmed)" } },
+    }),
   },
 });
 
 export const resolver: CSSVariablesResolver = (theme) => ({
-  variables: { "--mosaic-easing": theme.other.easing },
+  variables: {
+    "--mosaic-easing": theme.other.easing,
+    "--mosaic-underline-offset": theme.other.underlineOffset,
+  },
   light: {
     "--mantine-color-body": theme.other.canvas,
     "--mantine-color-dimmed": theme.other.muted,
@@ -85,14 +101,24 @@ export const WRAP = {
   whiteSpace: "pre-wrap",
   overflowWrap: "anywhere",
 } as const;
+// Short values that stay on one line, such as a result or a date in a table.
+export const NOWRAP = { whiteSpace: "nowrap" } as const;
+// Digits of equal width, so numbers and times line up and don't shift as they change.
+export const TABULAR = { fontVariantNumeric: "tabular-nums" } as const;
 // Long prose stops here (#12: readable line length). About 80 characters, because 1ch is
 // wider than an average letter.
 export const READING_WIDTH = "64ch";
+// The widest a page's content gets, so a table row's values stay close together on wide
+// screens.
+export const PAGE_WIDTH = 1200;
 // Code meant for reading at length (the popup): 13/20 instead of Mantine's 12px.
 // The line height is also the row height of the popup's section headers.
 export const CODE_TEXT = { size: 13, lineHeight: "20px" } as const;
 // One icon size and stroke for small icons next to text.
 export const ICON = { size: 16, stroke: 1.5 } as const;
+// A small icon before text that may wrap, in a row aligned to flex-start: it keeps its size
+// and sits beside the first line instead of the middle of the text.
+export const ICON_AT_FIRST_LINE = { flexShrink: 0, marginTop: 2 } as const;
 // The arrows and Previous/Next buttons use a slightly larger icon.
 export const NAV_ICON = { size: 18, stroke: 1.5 } as const;
 // The kind and result icons in an AEN card's header and details.

@@ -1,7 +1,7 @@
 /* Both navbar links. The same offset for the hover underline and the current-page
    underline, so the line doesn't move between the two. */
 .navLink {
-  text-underline-offset: 6px;
+  text-underline-offset: var(--mosaic-underline-offset);
 }
 
 /* The link of the open page keeps a thick coral underline, so the navbar shows where

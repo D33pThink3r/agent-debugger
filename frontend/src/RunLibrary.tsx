@@ -16,12 +16,15 @@ import {
   IconAlertTriangle,
   IconCircleCheck,
   IconCircleX,
+  type TablerIcon,
 } from "@tabler/icons-react";
 import { Link } from "react-router";
 import { listRuns, type RunSummary } from "./api";
-import { ICON } from "./theme";
+import { ICON, ICON_AT_FIRST_LINE, NOWRAP, PAGE_WIDTH, TABULAR } from "./theme";
 
-type Filter = "all" | "solved" | "failed";
+// The API says solved: true or false; the filter and the Result column use these words.
+type Outcome = "solved" | "failed";
+type Filter = "all" | Outcome;
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
@@ -40,8 +43,12 @@ const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 
+function getOutcome(run: RunSummary): Outcome {
+  return run.solved ? "solved" : "failed";
+}
+
 function matchesFilter(run: RunSummary, filter: Filter): boolean {
-  return filter === "all" || run.solved === (filter === "solved");
+  return filter === "all" || getOutcome(run) === filter;
 }
 
 // The line above the table: "4 runs", "1 solved run", "No failed runs" or "No runs yet".
@@ -52,22 +59,33 @@ function describeRuns(shown: number, total: number, filter: Filter): string {
   return `${shown} ${noun}${shown === 1 ? "" : "s"}`;
 }
 
+interface RunResultStyle {
+  label: string;
+  icon: TablerIcon;
+  color: string;
+}
+
 // Icon and word, so the result never depends on colour alone (§1).
-function RunResult({ solved }: { solved: boolean }) {
-  const Icon = solved ? IconCircleCheck : IconCircleX;
+const RUN_RESULT_STYLES: Record<Outcome, RunResultStyle> = {
+  solved: {
+    label: "Solved",
+    icon: IconCircleCheck,
+    color: "var(--mantine-color-positive-7)",
+  },
+  failed: {
+    label: "Failed",
+    icon: IconCircleX,
+    color: "var(--mantine-color-negative-7)",
+  },
+};
+
+function RunResult({ run }: { run: RunSummary }) {
+  const { label, icon: Icon, color } = RUN_RESULT_STYLES[getOutcome(run)];
   return (
-    <Group
-      gap="xs"
-      wrap="nowrap"
-      c={
-        solved
-          ? "var(--mantine-color-positive-7)"
-          : "var(--mantine-color-negative-7)"
-      }
-    >
-      <Icon size={ICON.size} stroke={ICON.stroke} aria-hidden />
+    <Group gap="xs" wrap="nowrap" c={color}>
+      <Icon {...ICON} aria-hidden />
       <Text span inherit fw={500}>
-        {solved ? "Solved" : "Failed"}
+        {label}
       </Text>
     </Group>
   );
@@ -104,24 +122,20 @@ function RunRegion({
   );
 }
 
-// Result, Steps and Imported stay on one line, so only the task title gets cut.
-const NOWRAP = { whiteSpace: "nowrap" } as const;
-// One line, with digits of equal width so numbers and times line up.
-const TABULAR = { ...NOWRAP, fontVariantNumeric: "tabular-nums" } as const;
+// Result, Steps and Imported stay on one line, so only the task title gets cut. Step counts
+// and dates also get digits of equal width, so they line up.
+const NUMBER_STYLE = { ...NOWRAP, ...TABULAR } as const;
 
 function RunTable({ runs }: { runs: RunSummary[] }) {
   const theme = useMantineTheme();
   return (
     <RunRegion>
+      {/* The header's quieter weight and colour come from the theme (theme.ts). */}
       <Table
         aria-labelledby="run-library-title"
         verticalSpacing="sm"
         horizontalSpacing="md"
         borderColor={theme.other.hairline}
-        // Headers quieter than the values below them, so the two rows read apart.
-        styles={{
-          th: { fontWeight: 500, color: "var(--mantine-color-dimmed)" },
-        }}
       >
         <Table.Thead bg={theme.other.canvas}>
           <Table.Tr>
@@ -168,17 +182,17 @@ function RunTable({ runs }: { runs: RunSummary[] }) {
                     No title
                   </Text>
                 )}
-                <Text size="xs" c="dimmed" hiddenFrom="sm" style={TABULAR}>
+                <Text size="xs" c="dimmed" hiddenFrom="sm" style={NUMBER_STYLE}>
                   <ImportDate run={run} />
                 </Text>
               </Table.Td>
               <Table.Td style={NOWRAP}>
-                <RunResult solved={run.solved} />
+                <RunResult run={run} />
               </Table.Td>
-              <Table.Td ta="right" style={TABULAR}>
+              <Table.Td ta="right" style={NUMBER_STYLE}>
                 {run.step_count}
               </Table.Td>
-              <Table.Td visibleFrom="sm" c="dimmed" style={TABULAR}>
+              <Table.Td visibleFrom="sm" c="dimmed" style={NUMBER_STYLE}>
                 <ImportDate run={run} />
               </Table.Td>
             </Table.Tr>
@@ -220,20 +234,20 @@ export default function RunLibrary() {
 
   const runs = state.status === "ready" ? state.runs : [];
   const shown = runs.filter((run) => matchesFilter(run, filter));
-  // Shown (disabled) while loading too, so the line below doesn't jump when the runs arrive (§4 CLS).
+  // Shown (disabled) while loading too, so the control itself holds the row's height and
+  // nothing jumps when the runs arrive (§4 CLS).
   const showFilter = state.status === "loading" || runs.length > 0;
 
   return (
     // 24 px between the title and the run list, 12 px inside the list (§2 grouping).
     // The cap keeps the date close to its task on wide screens.
-    <Stack gap="lg" maw={1200} aria-busy={state.status === "loading"}>
+    <Stack gap="lg" maw={PAGE_WIDTH} aria-busy={state.status === "loading"}>
       <Title order={1} id="run-library-title">
         Runs
       </Title>
 
       <Stack gap="sm">
-        {/* The filter's height, so the row keeps its size while the status text changes. */}
-        <Group gap="md" mih={showFilter ? 36 : undefined}>
+        <Group gap="md">
           {showFilter && (
             <SegmentedControl
               aria-label="Show runs"
@@ -241,17 +255,15 @@ export default function RunLibrary() {
               value={filter}
               onChange={(value) => setFilter(value as Filter)}
               disabled={state.status === "loading"}
-              transitionDuration={reduceMotion ? 0 : 150}
+              // The app's one motion (theme.ts), as on the run screen's popup; none when the
+              // user asks.
+              transitionDuration={reduceMotion ? 0 : theme.other.motionDuration}
               transitionTimingFunction={theme.other.easing}
             />
           )}
 
           {/* Always in the page, so screen readers announce each new message (§1 live updates). */}
-          <Text
-            role="status"
-            c="dimmed"
-            style={{ fontVariantNumeric: "tabular-nums" }}
-          >
+          <Text role="status" c="dimmed" style={TABULAR}>
             {state.status === "loading" && "Loading runs …"}
             {state.status === "ready" &&
               describeRuns(shown.length, runs.length, filter)}
@@ -295,10 +307,9 @@ export default function RunLibrary() {
               c="var(--mantine-color-error)"
             >
               <IconAlertTriangle
-                size={ICON.size}
-                stroke={ICON.stroke}
+                {...ICON}
                 aria-hidden
-                style={{ flexShrink: 0, marginTop: 4 }}
+                style={ICON_AT_FIRST_LINE}
               />
               <Text role="alert" inherit>
                 The runs could not be loaded. Check that the backend is running,
