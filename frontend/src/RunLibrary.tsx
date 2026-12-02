@@ -168,8 +168,8 @@ export default function RunLibrary({ importCount }: RunLibraryProps) {
             {/* "Import" is the start of the button's words at every width: on a phone it
                 says only "Import" (App.tsx). */}
             <Text>
-              Import runs with the Import button in the navbar, and they show up
-              here.
+              Import runs with the Import button at the top right, and they show
+              up here.
             </Text>
           </RunRegion>
         )}

@@ -1,4 +1,5 @@
-/* At rest a quiet dashed hairline, so the zone reads as a place to drop, not a loud button.
+/* At rest a quiet dashed border (theme.ts: dropBorder), so the zone reads as a place to drop,
+   not a loud button.
    The text is centred in a column (the spans are made blocks by the flex layout). */
 .zone {
   display: flex;
@@ -8,7 +9,7 @@
   width: 100%;
   padding: var(--mantine-spacing-xl) var(--mantine-spacing-md);
   text-align: center;
-  border: var(--mosaic-border-width) dashed var(--mosaic-color-hairline);
+  border: var(--mosaic-border-width) dashed var(--mosaic-color-drop-border);
   border-radius: var(--mantine-radius-lg);
   background-color: var(--mosaic-color-surface);
   transition:

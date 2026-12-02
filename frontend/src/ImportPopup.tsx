@@ -3,6 +3,7 @@ import { useWindowEvent } from "@mantine/hooks";
 import { DatasetRuns } from "./DatasetRuns";
 import { usePopupSettings } from "./hooks";
 import { RunUpload } from "./RunUpload";
+import { WEIGHT } from "./theme";
 
 interface ImportPopupProps {
   opened: boolean;
@@ -33,6 +34,11 @@ export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
       title="Import runs"
       size="xl"
       fullScreen={isPhone}
+      // The lg radius of the full content popup (FullContent.tsx), so the corner is never
+      // tighter than the regions inside it; none when it fills a phone's screen. The title
+      // weight matches that popup's too.
+      radius={isPhone ? 0 : "lg"}
+      styles={{ title: { fontWeight: WEIGHT.strong } }}
       transitionProps={motion}
       closeButtonProps={{
         size: closeButtonSize,

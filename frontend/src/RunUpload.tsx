@@ -29,18 +29,20 @@ type FileStatus =
 // One chosen run file and its status. The key tells apart two files with the same name.
 type RunFile = { key: number; file: File } & FileStatus;
 
-// The line above the list: "Importing 3 files …", or "2 files imported. Not imported:
-// bad.json". It names the files that failed, because only this line is announced.
+// The line above the list: "Importing 3 files …", "2 files imported. Not imported:
+// bad.json", or only "Not imported: bad.json" when none was. It names the files that failed,
+// because only this line is announced.
 function describeUpload(items: RunFile[]): string {
   const withStatus = (status: FileStatus["status"]) =>
     items.filter((item) => item.status === status);
   const importing = withStatus("importing").length;
   if (importing > 0) return `Importing ${plural(importing, "file")} …`;
-  const imported = `${plural(withStatus("imported").length, "file")} imported`;
+  const importedCount = withStatus("imported").length;
+  const imported = `${plural(importedCount, "file")} imported`;
   const failed = withStatus("error").map((item) => item.file.name);
-  return failed.length
-    ? `${imported}. Not imported: ${failed.join(", ")}`
-    : imported;
+  if (failed.length === 0) return imported;
+  const notImported = `Not imported: ${failed.join(", ")}`;
+  return importedCount === 0 ? notImported : `${imported}. ${notImported}`;
 }
 
 // A file's status in an icon and words, so it never relies on colour alone (§1).
@@ -131,48 +133,52 @@ export function RunUpload({ onImported }: RunUploadProps) {
   }
 
   return (
-    <Stack gap="md">
+    // More space between the dropzone and the results than inside the results, so the status
+    // line reads as part of the list it describes (§2 Gestalt grouping), as in the run library.
+    <Stack gap="lg">
       <FileDropZone onFiles={handleFiles} />
 
-      <StatusLine>{items.length > 0 && describeUpload(items)}</StatusLine>
+      <Stack gap="sm">
+        <StatusLine>{items.length > 0 && describeUpload(items)}</StatusLine>
 
-      {unsent.length > 0 && (
-        <ErrorMessage onRetry={retry}>
-          {plural(unsent.length, "file")} could not be uploaded.{" "}
-          {BACKEND_DOWN_HINT}
-        </ErrorMessage>
-      )}
+        {unsent.length > 0 && (
+          <ErrorMessage onRetry={retry}>
+            {plural(unsent.length, "file")} could not be uploaded.{" "}
+            {BACKEND_DOWN_HINT}
+          </ErrorMessage>
+        )}
 
-      {items.length > 0 && (
-        // The files and their statuses read as one group (§2 Gestalt grouping).
-        <RunRegion>
-          <Box p="md">
-            <List
-              listStyleType="none"
-              spacing="sm"
-              aria-label="Chosen run files"
-            >
-              {items.map((item) => (
-                <List.Item key={item.key}>
-                  <Text fw={WEIGHT.medium} style={WRAP}>
-                    {item.file.name}
-                  </Text>
-                  <Group
-                    gap="xs"
-                    wrap="nowrap"
-                    align="flex-start"
-                    fz="sm"
-                    c={item.status === "error" ? ERROR_TEXT_COLOR : "dimmed"}
-                  >
-                    <StatusIcon item={item} />
-                    <Text inherit>{statusText(item)}</Text>
-                  </Group>
-                </List.Item>
-              ))}
-            </List>
-          </Box>
-        </RunRegion>
-      )}
+        {items.length > 0 && (
+          // The files and their statuses read as one group (§2 Gestalt grouping).
+          <RunRegion>
+            <Box p="md">
+              <List
+                listStyleType="none"
+                spacing="sm"
+                aria-label="Chosen run files"
+              >
+                {items.map((item) => (
+                  <List.Item key={item.key}>
+                    <Text fw={WEIGHT.medium} style={WRAP}>
+                      {item.file.name}
+                    </Text>
+                    <Group
+                      gap="xs"
+                      wrap="nowrap"
+                      align="flex-start"
+                      fz="sm"
+                      c={item.status === "error" ? ERROR_TEXT_COLOR : "dimmed"}
+                    >
+                      <StatusIcon item={item} />
+                      <Text inherit>{statusText(item)}</Text>
+                    </Group>
+                  </List.Item>
+                ))}
+              </List>
+            </Box>
+          </RunRegion>
+        )}
+      </Stack>
     </Stack>
   );
 }

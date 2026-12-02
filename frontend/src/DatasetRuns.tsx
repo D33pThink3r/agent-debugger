@@ -65,6 +65,8 @@ function ImportedLabel({ focus }: { focus: boolean }) {
       ref={ref}
       component="span"
       c="dimmed"
+      // The row's text size, as the result and the task's title (theme: Table).
+      inherit
       tabIndex={focus ? -1 : undefined}
       style={NOWRAP}
     >
@@ -139,8 +141,10 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
           {loading && "Loading dataset runs …"}
           {state.status === "ready" && describePage(state.data)}
         </StatusLine>
-        {/* Not grown: the buttons keep the width of their words next to the status line. */}
+        {/* Not grown: the buttons keep the width of their words next to the status line. Size
+            sm, closer to the rows' Import buttons than the run screen's md. */}
         <PreviousNextButtons
+          size="sm"
           grow={false}
           onPrevious={
             page && page.offset > 0 && !loading

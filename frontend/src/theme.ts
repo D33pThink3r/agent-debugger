@@ -1,9 +1,11 @@
 import {
   createTheme,
   Table,
+  Tabs,
   type MantineColorsTuple,
   type CSSVariablesResolver,
 } from "@mantine/core";
+import type { CSSProperties } from "react";
 
 const coral: MantineColorsTuple = [
   "#fbf1ed",
@@ -69,6 +71,10 @@ export const theme = createTheme({
     surface: "#ffffff",
     hairline: HAIRLINE_COLOR,
     hoverTint: "rgba(20, 20, 19, 0.04)",
+    // The dropzone's dashed border at rest, in CSS as --mosaic-color-drop-border. Darker
+    // than the hairline, because a dashed line shows only half its ink and the zone must
+    // read as a place to drop (§2 Gestalt grouping).
+    dropBorder: "rgba(20, 20, 19, 0.28)",
     muted: "#5f5d58",
     // The app's one easing curve, also in CSS as --mosaic-easing.
     easing: "cubic-bezier(0.22, 1, 0.36, 1)",
@@ -103,6 +109,13 @@ export const theme = createTheme({
         th: { fontWeight: WEIGHT.medium, color: "var(--mantine-color-dimmed)" },
       },
     }),
+    // The line under the tabs is the app's hairline, not Mantine's cool grey. Mantine sets
+    // --tab-border-color on the list element itself, so it is overridden there.
+    Tabs: Tabs.extend({
+      styles: {
+        list: { "--tab-border-color": HAIRLINE_COLOR } as CSSProperties,
+      },
+    }),
   },
 });
 
@@ -121,6 +134,7 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mosaic-color-hover": theme.other.hoverTint,
     "--mosaic-color-hairline": theme.other.hairline,
     "--mosaic-color-surface": theme.other.surface,
+    "--mosaic-color-drop-border": theme.other.dropBorder,
   },
   dark: {},
 });
