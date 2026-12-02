@@ -48,6 +48,10 @@ const negative: MantineColorsTuple = [
 // table header or a result word, and a strong one such as the app name in the navbar.
 export const WEIGHT = { regular: 400, medium: 500, strong: 600 } as const;
 
+// Named here because the tables' defaults below use them too.
+const CANVAS = "#faf9f5";
+const HAIRLINE_COLOR = "rgba(20, 20, 19, 0.12)";
+
 export const theme = createTheme({
   primaryColor: "coral",
   primaryShade: 8,
@@ -61,9 +65,9 @@ export const theme = createTheme({
     xl: "2rem",
   },
   other: {
-    canvas: "#faf9f5",
+    canvas: CANVAS,
     surface: "#ffffff",
-    hairline: "rgba(20, 20, 19, 0.12)",
+    hairline: HAIRLINE_COLOR,
     hoverTint: "rgba(20, 20, 19, 0.04)",
     muted: "#5f5d58",
     // The app's one easing curve, also in CSS as --mosaic-easing.
@@ -84,10 +88,17 @@ export const theme = createTheme({
     footerHeight: 64,
   },
   components: {
-    // Table headers are quieter than the values below them, so the two rows read apart
-    // (§2 visual hierarchy).
+    // The tables of runs (the run library and the import popup's dataset runs) look alike.
+    // Headers are quieter than the values below them, so the two rows read apart, and sit on
+    // the page's canvas colour (§2 visual hierarchy).
     Table: Table.extend({
+      defaultProps: {
+        verticalSpacing: "sm",
+        horizontalSpacing: "md",
+        borderColor: HAIRLINE_COLOR,
+      },
       styles: {
+        thead: { backgroundColor: CANVAS },
         th: { fontWeight: WEIGHT.medium, color: "var(--mantine-color-dimmed)" },
       },
     }),
@@ -148,12 +159,14 @@ export const CARD_ICON = { size: 18, stroke: 1.5 } as const;
 // The large icon that marks the dropzone in the import popup.
 export const DROP_ICON = { size: 32, stroke: 1.5 } as const;
 // The colours of a result (design-principles.md, run screen decisions): success or a solved
-// run, and an error, a failed run or a key line. Text in an error colour uses
-// --mantine-color-error (negative.8) instead, which has more contrast.
+// run, and an error, a failed run or a key line. Text in an error colour uses ERROR_TEXT_COLOR
+// instead, which has more contrast.
 export const RESULT_COLOR = {
   success: "var(--mantine-color-positive-7)",
   error: "var(--mantine-color-negative-7)",
 } as const;
+// Error messages and their icons: negative.8 (the resolver's --mantine-color-error).
+export const ERROR_TEXT_COLOR = "var(--mantine-color-error)";
 // The quiet 1 px line that separates regions (§2 Gestalt grouping).
 export const HAIRLINE =
   "var(--mosaic-border-width) solid var(--mosaic-color-hairline)";

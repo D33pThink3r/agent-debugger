@@ -6,7 +6,6 @@ import {
   Stack,
   Table,
   Text,
-  useMantineTheme,
   VisuallyHidden,
 } from "@mantine/core";
 import {
@@ -16,10 +15,12 @@ import {
   type DatasetRun,
 } from "./api";
 import { ErrorMessage } from "./ErrorMessage";
+import { useLoad } from "./hooks";
 import { RunRegion, RunResultLabel, TaskCell } from "./RunTableParts";
+import { StatusLine } from "./StatusLine";
 import { PreviousNextButtons } from "./StepNav";
 import { failureHint } from "./text";
-import { NOWRAP, TABULAR } from "./theme";
+import { NOWRAP } from "./theme";
 
 // Dataset runs per page. The backend allows up to MAX_DATASET_PAGE (backend/main.py).
 const DATASET_PAGE_SIZE = 20;
@@ -27,13 +28,11 @@ const DATASET_PAGE_SIZE = 20;
 // Counts in the reader's own format, for example "80,036".
 const NUMBER_FORMAT = new Intl.NumberFormat();
 
-type PageState =
-  | { status: "loading" }
-  | { status: "error"; error: unknown }
-  | { status: "ready" };
-
-// A row's import, while it runs or after it failed. A row that worked shows its run_id instead.
-type RowImport = { status: "importing" } | { status: "error"; error: unknown };
+// A row's import in this popup. A row imported before has a run_id from the backend instead.
+type RowImport =
+  | { status: "importing" }
+  | { status: "imported" }
+  | { status: "error"; error: unknown };
 
 // People count from 1: dataset row 0 is run 1.
 function runNumber(run: DatasetRun): string {
@@ -81,75 +80,42 @@ interface DatasetRunsProps {
 // The import popup's first tab: the nebius dataset one page at a time, with an Import button
 // per run.
 export function DatasetRuns({ onImported }: DatasetRunsProps) {
-  const theme = useMantineTheme();
   // The page asked for. Previous and Next count from the page shown, which differs while the
   // next page loads or after it failed.
   const [offset, setOffset] = useState(0);
-  const [state, setState] = useState<PageState>({ status: "loading" });
+  const { state, reload } = useLoad(
+    () =>
+      listDatasetRuns(offset, DATASET_PAGE_SIZE).then((loaded): ShownPage => ({
+        ...loaded,
+        offset,
+      })),
+    [offset],
+  );
   // The last page that loaded. It stays while the next one loads, so the popup keeps its size.
-  const [page, setPage] = useState<ShownPage | null>(null);
-  // Bumped to load a page once more: "Try again", or Next again after it failed.
-  const [reloadKey, setReloadKey] = useState(0);
+  const page = state.data;
   const [imports, setImports] = useState<Record<number, RowImport>>({});
   // The row imported last, whose "Imported" takes the focus.
   const [lastImported, setLastImported] = useState<number | null>(null);
   // Told to screen readers: an import started or finished (§1 live updates).
   const [announcement, setAnnouncement] = useState("");
 
-  useEffect(() => {
-    // A page that arrives after a newer request, or after the popup closed, is dropped.
-    let ignore = false;
-    listDatasetRuns(offset, DATASET_PAGE_SIZE).then(
-      (loaded) => {
-        if (ignore) return;
-        setPage({ ...loaded, offset });
-        setState({ status: "ready" });
-      },
-      (error: unknown) => {
-        if (!ignore) setState({ status: "error", error });
-      },
-    );
-    return () => {
-      ignore = true;
-    };
-  }, [offset, reloadKey]);
-
+  // Loads even when the offset stays the same: Next again after the next page failed.
   function goTo(newOffset: number) {
-    setState({ status: "loading" });
     setOffset(newOffset);
-    setReloadKey((n) => n + 1);
+    reload();
   }
 
-  function retry() {
-    setState({ status: "loading" });
-    setReloadKey((n) => n + 1);
-  }
-
-  function setRowImport(row: number, rowImport: RowImport | null) {
-    setImports((current) => {
-      const next = { ...current };
-      if (rowImport) next[row] = rowImport;
-      else delete next[row];
-      return next;
-    });
+  function setRowImport(row: number, rowImport: RowImport) {
+    setImports((current) => ({ ...current, [row]: rowImport }));
   }
 
   async function handleImport(run: DatasetRun) {
     setRowImport(run.row, { status: "importing" });
     setAnnouncement(`Importing run ${runNumber(run)} …`);
     try {
-      const id = await importNebiusRun(run.row);
-      setRowImport(run.row, null);
-      // The page now shows the stored run, as it would after loading again.
-      setPage(
-        (current) =>
-          current && {
-            ...current,
-            runs: current.runs.map((r) =>
-              r.row === run.row ? { ...r, run_id: id } : r,
-            ),
-          },
-      );
+      await importNebiusRun(run.row);
+      // The row now shows "Imported", as it would after loading the page again.
+      setRowImport(run.row, { status: "imported" });
       setLastImported(run.row);
       setAnnouncement(`Run ${runNumber(run)} imported`);
       onImported();
@@ -169,11 +135,10 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
 
       {/* Where you are and the way on, above the runs, so a new page starts in view. */}
       <Group justify="space-between" gap="sm">
-        {/* Always in the page, so screen readers announce each new page (§1 live updates). */}
-        <Text role="status" c="dimmed" style={TABULAR}>
+        <StatusLine>
           {loading && "Loading dataset runs …"}
-          {state.status === "ready" && page && describePage(page)}
-        </Text>
+          {state.status === "ready" && describePage(state.data)}
+        </StatusLine>
         {/* Not grown: the buttons keep the width of their words next to the status line. */}
         <PreviousNextButtons
           grow={false}
@@ -191,20 +156,16 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
       </Group>
 
       {state.status === "error" && (
-        <ErrorMessage onRetry={retry}>
+        <ErrorMessage onRetry={reload}>
           The dataset runs could not be loaded. {failureHint(state.error)}
         </ErrorMessage>
       )}
 
       {state.status !== "error" && page && page.runs.length > 0 && (
         <RunRegion>
-          <Table
-            aria-label="Dataset runs"
-            verticalSpacing="sm"
-            horizontalSpacing="md"
-            borderColor={theme.other.hairline}
-          >
-            <Table.Thead bg={theme.other.canvas}>
+          {/* Spacing, lines and the header's colours come from the theme (theme.ts). */}
+          <Table aria-label="Dataset runs">
+            <Table.Thead>
               <Table.Tr>
                 <Table.Th>Task</Table.Th>
                 {/* Below the sm breakpoint the result moves under the task, so the task gets
@@ -221,6 +182,8 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
             <Table.Tbody>
               {page.runs.map((run) => {
                 const rowImport = imports[run.row];
+                const imported =
+                  run.run_id !== null || rowImport?.status === "imported";
                 return (
                   <Table.Tr key={run.row}>
                     <TaskCell
@@ -244,7 +207,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
                       <RunResultLabel solved={run.solved} />
                     </Table.Td>
                     <Table.Td ta="right">
-                      {run.run_id !== null ? (
+                      {imported ? (
                         <ImportedLabel focus={lastImported === run.row} />
                       ) : (
                         // Quiet, so twenty of them don't outshout the runs (§2 visual

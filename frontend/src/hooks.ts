@@ -1,4 +1,5 @@
 // Hooks that more than one component shares.
+import { useEffect, useState, type DependencyList } from "react";
 import { useMantineTheme } from "@mantine/core";
 import { useMediaQuery, useReducedMotion } from "@mantine/hooks";
 
@@ -17,4 +18,60 @@ export function useMotion() {
 export function useIsPhone() {
   const theme = useMantineTheme();
   return useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
+}
+
+// A popup's close button: 44 px on a phone, where it is the only way out of the full-screen
+// popup (§1 targets).
+export function useCloseButtonSize() {
+  return useIsPhone() ? "xl" : "md";
+}
+
+// The newest request's status, and the data of the last request that worked. The data stays
+// while the next request loads or after it failed, so a page can keep showing it.
+export type LoadState<T> =
+  | { status: "loading"; data: T | null }
+  | { status: "error"; error: unknown; data: T | null }
+  | { status: "ready"; data: T };
+
+// Loads data with `load` when the component mounts and whenever `deps` change. A change of
+// deps keeps the status as it is (a list that loads again stays "ready" until the new one
+// replaces it). reload() shows "loading" at once and loads again, even with the same deps:
+// "Try again", or Next again after it failed.
+export function useLoad<T>(load: () => Promise<T>, deps: DependencyList) {
+  const [state, setState] = useState<LoadState<T>>({
+    status: "loading",
+    data: null,
+  });
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    // A response that arrives after a newer request, or after the component is gone, is
+    // dropped.
+    let ignore = false;
+    load().then(
+      (data) => {
+        if (!ignore) setState({ status: "ready", data });
+      },
+      (error: unknown) => {
+        if (!ignore) {
+          setState((current) => ({
+            status: "error",
+            error,
+            data: current.data,
+          }));
+        }
+      },
+    );
+    return () => {
+      ignore = true;
+    };
+    // load is a new function on every render; deps say when it would load something else.
+  }, [...deps, reloadKey]);
+
+  function reload() {
+    setState((current) => ({ status: "loading", data: current.data }));
+    setReloadKey((n) => n + 1);
+  }
+
+  return { state, reload };
 }

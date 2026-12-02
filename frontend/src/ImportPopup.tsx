@@ -1,7 +1,7 @@
 import { Modal, Tabs } from "@mantine/core";
 import { useWindowEvent } from "@mantine/hooks";
 import { DatasetRuns } from "./DatasetRuns";
-import { useIsPhone, useMotion } from "./hooks";
+import { useCloseButtonSize, useIsPhone, useMotion } from "./hooks";
 import { RunUpload } from "./RunUpload";
 
 interface ImportPopupProps {
@@ -14,6 +14,7 @@ interface ImportPopupProps {
 // the page, and Mantine gives the focus back to the "Import runs" button (§1 keyboard).
 export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
   const isPhone = useIsPhone();
+  const closeButtonSize = useCloseButtonSize();
   const motion = useMotion();
 
   // A file dropped anywhere but the dropzone would make the browser open it and leave the
@@ -35,10 +36,8 @@ export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
       size="xl"
       fullScreen={isPhone}
       transitionProps={motion}
-      // 44 px on a phone, where it is the only way out of the full-screen popup, as in the
-      // full content popup.
       closeButtonProps={{
-        size: isPhone ? "xl" : "md",
+        size: closeButtonSize,
         "aria-label": "Close import runs",
       }}
     >

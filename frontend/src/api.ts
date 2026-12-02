@@ -34,13 +34,13 @@ export type RunSummary = Pick<
 };
 
 // One run of the nebius dataset, as the import popup lists it.
-export interface DatasetRun {
+export type DatasetRun = Pick<
+  RunSummary,
+  "instance_id" | "task_title" | "solved"
+> & {
   row: number; // the dataset row, counted from 0
-  instance_id: string;
-  task_title: string | null; // as in RunSummary
-  solved: boolean;
   run_id: number | null; // the stored run if this row was imported, else null
-}
+};
 
 export interface DatasetPage {
   total: number; // how many runs the dataset has

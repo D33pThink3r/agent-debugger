@@ -1,25 +1,35 @@
 import { useRef, useState } from "react";
 import { Box, Group, List, Loader, Stack, Text } from "@mantine/core";
-import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
+import { IconCheck } from "@tabler/icons-react";
 import { importRunFiles, MAX_UPLOAD_FILES } from "./api";
-import { ErrorMessage } from "./ErrorMessage";
+import { ErrorIcon, ErrorMessage } from "./ErrorMessage";
 import { FileDropZone } from "./FileDropZone";
 import { RunRegion } from "./RunTableParts";
+import { StatusLine } from "./StatusLine";
 import { BACKEND_DOWN_HINT, plural } from "./text";
-import { ICON, ICON_AT_FIRST_LINE, RESULT_COLOR, WEIGHT, WRAP } from "./theme";
+import {
+  ERROR_TEXT_COLOR,
+  ICON,
+  ICON_AT_FIRST_LINE,
+  RESULT_COLOR,
+  WEIGHT,
+  WRAP,
+} from "./theme";
 
 type FileStatus =
   | { status: "importing" }
   | { status: "imported" }
-  // sendAgain: the request failed, not the file, so "Try again" sends it once more.
+  // sendAgain: the whole request failed, not the file, so "Try again" sends it once more.
+  // A file the backend answered for (bad, or the database was down) isn't sent again: the
+  // files stored with it would be stored twice.
   | { status: "error"; message: string; sendAgain: boolean };
 
-// One chosen file. The key tells apart two files with the same name.
-type UploadItem = { key: number; file: File } & FileStatus;
+// One chosen run file and its status. The key tells apart two files with the same name.
+type RunFile = { key: number; file: File } & FileStatus;
 
 // The line above the list: "Importing 3 files …", or "2 files imported. Not imported:
 // bad.json". It names the files that failed, because only this line is announced.
-function describeUpload(items: UploadItem[]): string {
+function describeUpload(items: RunFile[]): string {
   const withStatus = (status: FileStatus["status"]) =>
     items.filter((item) => item.status === status);
   const importing = withStatus("importing").length;
@@ -32,7 +42,7 @@ function describeUpload(items: UploadItem[]): string {
 }
 
 // A file's status in an icon and words, so it never relies on colour alone (§1).
-function StatusIcon({ item }: { item: UploadItem }) {
+function StatusIcon({ item }: { item: RunFile }) {
   if (item.status === "importing") {
     return <Loader size={ICON.size} style={ICON_AT_FIRST_LINE} />;
   }
@@ -46,17 +56,10 @@ function StatusIcon({ item }: { item: UploadItem }) {
       />
     );
   }
-  return (
-    <IconAlertTriangle
-      {...ICON}
-      color="var(--mantine-color-error)"
-      style={ICON_AT_FIRST_LINE}
-      aria-hidden
-    />
-  );
+  return <ErrorIcon />;
 }
 
-function statusText(item: UploadItem): string {
+function statusText(item: RunFile): string {
   if (item.status === "importing") return "Importing …";
   if (item.status === "imported") return "Imported";
   return item.message;
@@ -68,7 +71,7 @@ interface RunUploadProps {
 
 // The import popup's second tab: run files dropped or chosen, each with its own status.
 export function RunUpload({ onImported }: RunUploadProps) {
-  const [items, setItems] = useState<UploadItem[]>([]);
+  const [items, setItems] = useState<RunFile[]>([]);
   const nextKey = useRef(0);
 
   function setStatus(key: number, status: FileStatus) {
@@ -78,7 +81,7 @@ export function RunUpload({ onImported }: RunUploadProps) {
   }
 
   // The backend takes MAX_UPLOAD_FILES files per request, so more go in several requests.
-  async function upload(toSend: UploadItem[]) {
+  async function upload(toSend: RunFile[]) {
     for (let i = 0; i < toSend.length; i += MAX_UPLOAD_FILES) {
       const batch = toSend.slice(i, i + MAX_UPLOAD_FILES);
       try {
@@ -107,7 +110,7 @@ export function RunUpload({ onImported }: RunUploadProps) {
   }
 
   function handleFiles(files: File[]) {
-    const added: UploadItem[] = files.map((file) => ({
+    const added: RunFile[] = files.map((file) => ({
       key: nextKey.current++,
       file,
       status: "importing",
@@ -129,10 +132,7 @@ export function RunUpload({ onImported }: RunUploadProps) {
     <Stack gap="md">
       <FileDropZone onFiles={handleFiles} />
 
-      {/* Always in the page, so screen readers announce each change (§1 live updates). */}
-      <Text role="status" c="dimmed">
-        {items.length > 0 && describeUpload(items)}
-      </Text>
+      <StatusLine>{items.length > 0 && describeUpload(items)}</StatusLine>
 
       {unsent.length > 0 && (
         <ErrorMessage onRetry={retry}>
@@ -160,11 +160,7 @@ export function RunUpload({ onImported }: RunUploadProps) {
                     wrap="nowrap"
                     align="flex-start"
                     fz="sm"
-                    c={
-                      item.status === "error"
-                        ? "var(--mantine-color-error)"
-                        : "dimmed"
-                    }
+                    c={item.status === "error" ? ERROR_TEXT_COLOR : "dimmed"}
                   >
                     <StatusIcon item={item} />
                     <Text inherit>{statusText(item)}</Text>

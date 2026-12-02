@@ -37,13 +37,18 @@ def healthz():
     return {"status": "ok"}
 
 
+# The errors that mean "the database can't be reached" (RuntimeError: DATABASE_URL isn't set).
+DATABASE_DOWN_ERRORS = (psycopg.OperationalError, RuntimeError)
+DATABASE_DOWN_MESSAGE = "Database is not available"
+
+
 @contextmanager
 def database_errors() -> Iterator[None]:
     """Turn 'the database can't be reached' into a 503 for the caller."""
     try:
         yield
-    except (psycopg.OperationalError, RuntimeError) as e:
-        raise HTTPException(status_code=503, detail="Database is not available") from e
+    except DATABASE_DOWN_ERRORS as e:
+        raise HTTPException(status_code=503, detail=DATABASE_DOWN_MESSAGE) from e
 
 
 @contextmanager
@@ -68,14 +73,19 @@ def import_run(run: dict, nebius_row: int | None = None) -> int:
     return db.save_run(nebius_row, run, get_task(run["trajectory"]), steps)
 
 
+def already_imported(response: Response, run_id: int) -> dict:
+    """The answer for a nebius row that is already stored: 200 and its run's id."""
+    response.status_code = 200
+    return {"id": run_id}
+
+
 @app.post("/api/runs/import/nebius/{row}", status_code=201)
 def import_nebius_run(response: Response, row: int = Path(ge=0)):
     # Each nebius row is one run, so importing it again returns the stored run.
     with database_errors():
         existing_id = db.find_nebius_runs([row]).get(row)
     if existing_id is not None:
-        response.status_code = 200
-        return {"id": existing_id}
+        return already_imported(response, existing_id)
 
     with hugging_face_errors():
         run = fetch_run(row)
@@ -86,20 +96,22 @@ def import_nebius_run(response: Response, row: int = Path(ge=0)):
                 run_id = import_run(run, nebius_row=row)
             # Another request imported the same row since we looked (two tabs, say).
             except psycopg.errors.UniqueViolation:
-                response.status_code = 200
-                return {"id": db.find_nebius_runs([row])[row]}
+                return already_imported(response, db.find_nebius_runs([row])[row])
     return {"id": run_id}
 
 
 # Limits for one upload. The largest run in the dataset's first 100 rows is about 140 KB.
 MAX_UPLOAD_FILES = 20
-MAX_UPLOAD_FILE_BYTES = 5 * 1024 * 1024
+MAX_UPLOAD_FILE_MB = 5
+MAX_UPLOAD_FILE_BYTES = MAX_UPLOAD_FILE_MB * 1024 * 1024
 
 
 @app.post("/api/runs/import/files")
 def import_run_files(files: list[UploadFile]):
     # Each file is imported on its own, so one bad file doesn't stop the others. The results
     # are in the order of the files. Uploading a file again stores its run again.
+    # A database error is one file's result too, not a 503 for the request: the files stored
+    # before it keep their ids, so the frontend doesn't send them (and store them) again.
     if len(files) > MAX_UPLOAD_FILES:
         raise HTTPException(
             status_code=413, detail=f"Upload at most {MAX_UPLOAD_FILES} files at once"
@@ -109,13 +121,14 @@ def import_run_files(files: list[UploadFile]):
         run_id, error = None, None
         data = file.file.read(MAX_UPLOAD_FILE_BYTES + 1)
         if len(data) > MAX_UPLOAD_FILE_BYTES:
-            error = f"The file is larger than {MAX_UPLOAD_FILE_BYTES // (1024 * 1024)} MB"
+            error = f"The file is larger than {MAX_UPLOAD_FILE_MB} MB"
         else:
             try:
-                with database_errors():
-                    run_id = import_run(read_run_file(data))
+                run_id = import_run(read_run_file(data))
             except NebiusError as e:
                 error = str(e)
+            except DATABASE_DOWN_ERRORS:
+                error = DATABASE_DOWN_MESSAGE
         results.append({"filename": file.filename, "id": run_id, "error": error})
     return results
 

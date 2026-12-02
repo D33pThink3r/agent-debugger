@@ -32,7 +32,7 @@ import {
 import { EditPath } from "./AenContent";
 import { getAenTitle, isTask, type Aen } from "./aens";
 import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
-import { useIsPhone, useMotion } from "./hooks";
+import { useCloseButtonSize, useIsPhone, useMotion } from "./hooks";
 import { KINDS } from "./stepKinds";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
 import {
@@ -291,6 +291,7 @@ export function FullContent({
   onNext,
 }: FullContentProps) {
   const isPhone = useIsPhone();
+  const closeButtonSize = useCloseButtonSize();
   const motion = useMotion();
   // Only a step has a reason, a command, an output and a number.
   const step = isTask(aen) ? null : aen;
@@ -341,9 +342,8 @@ export function FullContent({
         style={{ borderBottom: HAIRLINE }}
       >
         <Modal.Title fw={600}>{title}</Modal.Title>
-        {/* 44 px on a phone, where it is the only way out of the full-screen popup. */}
         <Modal.CloseButton
-          size={isPhone ? "xl" : "md"}
+          size={closeButtonSize}
           aria-label="Close full content"
         />
       </Group>

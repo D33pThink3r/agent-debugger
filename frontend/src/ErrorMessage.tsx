@@ -1,7 +1,20 @@
 import type { ReactNode } from "react";
 import { Button, Group, Stack, Text, type MantineSize } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
-import { ICON, ICON_AT_FIRST_LINE } from "./theme";
+import { ERROR_TEXT_COLOR, ICON, ICON_AT_FIRST_LINE } from "./theme";
+
+// The icon before an error's words, so an error never relies on colour alone (§1). It sits on
+// the first line of text that may wrap, in a row aligned to flex-start.
+export function ErrorIcon() {
+  return (
+    <IconAlertTriangle
+      {...ICON}
+      color={ERROR_TEXT_COLOR}
+      style={ICON_AT_FIRST_LINE}
+      aria-hidden
+    />
+  );
+}
 
 interface ErrorMessageProps {
   children: ReactNode; // what failed, then what to do (text.ts has the hints)
@@ -19,9 +32,9 @@ export function ErrorMessage({ children, onRetry, size }: ErrorMessageProps) {
         wrap="nowrap"
         align="flex-start"
         fz={size}
-        c="var(--mantine-color-error)"
+        c={ERROR_TEXT_COLOR}
       >
-        <IconAlertTriangle {...ICON} aria-hidden style={ICON_AT_FIRST_LINE} />
+        <ErrorIcon />
         <Text role="alert" inherit>
           {children}
         </Text>

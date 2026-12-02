@@ -33,6 +33,12 @@ Open http://localhost:8000/docs for the API, or http://localhost:8000/healthz fo
 - **Stop:** Ctrl+C, or `docker compose down`. Both keep the local data.
 - **Reset the local database:** `docker compose down -v`. This deletes all local data.
 
+**Backend tests** (`backend/tests/`, pytest; they don't need the database). Run them in a throwaway backend container, from the repo root:
+
+```
+docker compose run --rm --no-deps -e PYTHONDONTWRITEBYTECODE=1 backend sh -c "pip install -q -r requirements-dev.txt && python -m pytest -p no:cacheprovider tests"
+```
+
 **Frontend** (needs Node.js and npm; CI builds with Node 24):
 
 ```

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import {
   Anchor,
   Group,
@@ -7,12 +7,11 @@ import {
   Table,
   Text,
   Title,
-  useMantineTheme,
   VisuallyHidden,
 } from "@mantine/core";
 import { listRuns, type RunSummary } from "./api";
 import { ErrorMessage } from "./ErrorMessage";
-import { useMotion } from "./hooks";
+import { useLoad, useMotion } from "./hooks";
 import {
   getRunResult,
   RUN_RESULT_STYLES,
@@ -21,15 +20,11 @@ import {
   TaskCell,
   type RunResult,
 } from "./RunTableParts";
+import { StatusLine } from "./StatusLine";
 import { BACKEND_DOWN_HINT, plural } from "./text";
 import { NOWRAP, PAGE_WIDTH, TABULAR } from "./theme";
 
 type Filter = "all" | RunResult;
-
-type LoadState =
-  | { status: "loading" }
-  | { status: "error" }
-  | { status: "ready"; runs: RunSummary[] };
 
 // The reader's own locale and time zone, for example "1 Dec 2026, 14:03".
 const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
@@ -77,17 +72,11 @@ function RunTable({
   runs: RunSummary[];
   labelledBy: string;
 }) {
-  const theme = useMantineTheme();
   return (
     <RunRegion>
-      {/* The header's quieter weight and colour come from the theme (theme.ts). */}
-      <Table
-        aria-labelledby={labelledBy}
-        verticalSpacing="sm"
-        horizontalSpacing="md"
-        borderColor={theme.other.hairline}
-      >
-        <Table.Thead bg={theme.other.canvas}>
+      {/* Spacing, lines and the header's colours come from the theme (theme.ts). */}
+      <Table aria-labelledby={labelledBy}>
+        <Table.Thead>
           <Table.Tr>
             <Table.Th>Task</Table.Th>
             <Table.Th style={NOWRAP}>Result</Table.Th>
@@ -134,35 +123,12 @@ interface RunLibraryProps {
 
 export default function RunLibrary({ importCount }: RunLibraryProps) {
   const motion = useMotion();
-  const [state, setState] = useState<LoadState>({ status: "loading" });
-  // Bumped by "Try again" to load the list once more.
-  const [reloadKey, setReloadKey] = useState(0);
+  // After an import, the table stays until the new list replaces it, so nothing jumps.
+  const { state, reload } = useLoad(listRuns, [importCount]);
   const [filter, setFilter] = useState<Filter>("all");
   const titleId = useId();
 
-  // After an import, the table stays until the new list replaces it, so nothing jumps.
-  useEffect(() => {
-    // A response that arrives after the page is left (or after a newer request) is dropped.
-    let ignore = false;
-    listRuns().then(
-      (runs) => {
-        if (!ignore) setState({ status: "ready", runs });
-      },
-      () => {
-        if (!ignore) setState({ status: "error" });
-      },
-    );
-    return () => {
-      ignore = true;
-    };
-  }, [reloadKey, importCount]);
-
-  function retry() {
-    setState({ status: "loading" });
-    setReloadKey((n) => n + 1);
-  }
-
-  const runs = state.status === "ready" ? state.runs : [];
+  const runs = state.status === "ready" ? state.data : [];
   const shown = runs.filter((run) => matchesFilter(run, filter));
   // Shown (disabled) while loading too, so the control itself holds the row's height and
   // nothing jumps when the runs arrive (§4 CLS).
@@ -190,12 +156,11 @@ export default function RunLibrary({ importCount }: RunLibraryProps) {
             />
           )}
 
-          {/* Always in the page, so screen readers announce each new message (§1 live updates). */}
-          <Text role="status" c="dimmed" style={TABULAR}>
+          <StatusLine>
             {state.status === "loading" && "Loading runs …"}
             {state.status === "ready" &&
               describeRuns(shown.length, runs.length, filter)}
-          </Text>
+          </StatusLine>
         </Group>
 
         {state.status === "ready" && runs.length === 0 && (
@@ -225,7 +190,7 @@ export default function RunLibrary({ importCount }: RunLibraryProps) {
         )}
 
         {state.status === "error" && (
-          <ErrorMessage onRetry={retry}>
+          <ErrorMessage onRetry={reload}>
             The runs could not be loaded. {BACKEND_DOWN_HINT}
           </ErrorMessage>
         )}
