@@ -41,6 +41,7 @@ import {
   ICON,
   ICON_AT_FIRST_LINE,
   READING_WIDTH,
+  RESULT_COLOR,
   TABULAR,
   WRAP,
 } from "./theme";
@@ -137,7 +138,7 @@ function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
       marker={
         <badge.icon
           {...ICON}
-          color="var(--mantine-color-negative-7)"
+          color={RESULT_COLOR.error}
           style={ICON_AT_FIRST_LINE}
           aria-hidden
         />
@@ -149,7 +150,7 @@ function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
         alignItems: "flex-start",
         padding: "2px var(--mantine-spacing-xs)",
         backgroundColor: "var(--mantine-color-negative-0)",
-        boxShadow: "inset 3px 0 0 var(--mantine-color-negative-7)",
+        boxShadow: `inset 3px 0 0 ${RESULT_COLOR.error}`,
       }}
     />
   );
@@ -208,7 +209,7 @@ function DiffContent({ diff }: { diff: EditDiff }) {
           <Group gap={4} wrap="nowrap">
             <IconAlertTriangle
               {...ICON}
-              color="var(--mantine-color-negative-7)"
+              color={RESULT_COLOR.error}
               style={{ flexShrink: 0 }}
               aria-hidden
             />

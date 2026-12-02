@@ -6,7 +6,7 @@ import {
   IconCircleX,
   type TablerIcon,
 } from "@tabler/icons-react";
-import { ICON, WEIGHT, WRAP } from "./theme";
+import { ICON, RESULT_COLOR, WEIGHT, WRAP } from "./theme";
 
 // The API says solved: true or false; filters and Result columns use these words.
 export type RunResult = "solved" | "failed";
@@ -26,12 +26,12 @@ export const RUN_RESULT_STYLES: Record<RunResult, RunResultStyle> = {
   solved: {
     label: "Solved",
     icon: IconCircleCheck,
-    color: "var(--mantine-color-positive-7)",
+    color: RESULT_COLOR.success,
   },
   failed: {
     label: "Failed",
     icon: IconCircleX,
-    color: "var(--mantine-color-negative-7)",
+    color: RESULT_COLOR.error,
   },
 };
 

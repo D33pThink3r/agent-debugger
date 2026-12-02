@@ -6,6 +6,9 @@ import { NAV_ICON } from "./theme";
 interface PreviousNextButtonsProps {
   onPrevious: (() => void) | null; // null on the first AEN or page
   onNext: (() => void) | null; // null on the last AEN or page
+  // Each button takes half the row (the run screen and the popup on a phone). Off, they keep
+  // the width of their text, for a row they share with other content.
+  grow?: boolean;
 }
 
 // Previous/Next buttons: on a phone, where there is no room for side arrows, in the run screen
@@ -14,9 +17,10 @@ interface PreviousNextButtonsProps {
 export function PreviousNextButtons({
   onPrevious,
   onNext,
+  grow = true,
 }: PreviousNextButtonsProps) {
   return (
-    <Group grow>
+    <Group grow={grow} wrap="nowrap">
       <Button
         variant="default"
         size="md"

@@ -10,11 +10,9 @@ import {
   useMantineTheme,
   VisuallyHidden,
 } from "@mantine/core";
-import { Link } from "react-router";
 import { listRuns, type RunSummary } from "./api";
 import { ErrorMessage } from "./ErrorMessage";
 import { useMotion } from "./hooks";
-import { ROUTES } from "./routes";
 import {
   getRunResult,
   RUN_RESULT_STYLES,
@@ -202,12 +200,11 @@ export default function RunLibrary({ importCount }: RunLibraryProps) {
 
         {state.status === "ready" && runs.length === 0 && (
           <RunRegion padded>
+            {/* "Import" is the start of the button's words at every width: on a phone it
+                says only "Import" (App.tsx). */}
             <Text>
-              Import a run on the{" "}
-              <Anchor component={Link} to={ROUTES.run} underline="always">
-                run page
-              </Anchor>
-              , and it shows up here.
+              Import runs with the Import button in the navbar, and they show up
+              here.
             </Text>
           </RunRegion>
         )}
@@ -215,7 +212,7 @@ export default function RunLibrary({ importCount }: RunLibraryProps) {
         {/* The filter matches nothing: offer the way back instead of repeating the status line. */}
         {runs.length > 0 && shown.length === 0 && (
           <RunRegion padded>
-            {/* A text link, so it lines up with the region's padding like the "run page" link. */}
+            {/* A text link, so it lines up with the region's padding. */}
             <Anchor
               component="button"
               type="button"

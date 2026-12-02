@@ -10,7 +10,7 @@ import type { StepResult } from "./api";
 import { AenContent, FullContentButton } from "./AenContent";
 import type { EditDiff } from "./editDiff";
 import { KINDS } from "./stepKinds";
-import { CARD_ICON, READING_WIDTH, TABULAR } from "./theme";
+import { CARD_ICON, READING_WIDTH, RESULT_COLOR, TABULAR } from "./theme";
 
 interface ResultStyle {
   label: string;
@@ -23,12 +23,12 @@ const RESULT_STYLES: Record<StepResult, ResultStyle> = {
   success: {
     label: "Success",
     icon: IconCircleCheck,
-    color: "var(--mantine-color-positive-7)",
+    color: RESULT_COLOR.success,
   },
   error: {
     label: "Error",
     icon: IconAlertTriangle,
-    color: "var(--mantine-color-negative-7)",
+    color: RESULT_COLOR.error,
   },
   unknown: { label: "Unknown", icon: null, color: null },
 };

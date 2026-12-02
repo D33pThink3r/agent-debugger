@@ -6,7 +6,7 @@ import { ErrorMessage } from "./ErrorMessage";
 import { FileDropZone } from "./FileDropZone";
 import { RunRegion } from "./RunTableParts";
 import { BACKEND_DOWN_HINT, plural } from "./text";
-import { ICON, ICON_AT_FIRST_LINE, WEIGHT, WRAP } from "./theme";
+import { ICON, ICON_AT_FIRST_LINE, RESULT_COLOR, WEIGHT, WRAP } from "./theme";
 
 type FileStatus =
   | { status: "importing" }
@@ -40,7 +40,7 @@ function StatusIcon({ item }: { item: UploadItem }) {
     return (
       <IconCheck
         {...ICON}
-        color="var(--mantine-color-positive-7)"
+        color={RESULT_COLOR.success}
         style={ICON_AT_FIRST_LINE}
         aria-hidden
       />

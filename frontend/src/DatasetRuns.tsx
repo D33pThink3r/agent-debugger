@@ -174,20 +174,20 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
           {loading && "Loading dataset runs …"}
           {state.status === "ready" && page && describePage(page)}
         </Text>
-        <Box>
-          <PreviousNextButtons
-            onPrevious={
-              page && page.offset > 0 && !loading
-                ? () => goTo(page.offset - DATASET_PAGE_SIZE)
-                : null
-            }
-            onNext={
-              page && !lastPage && !loading
-                ? () => goTo(page.offset + DATASET_PAGE_SIZE)
-                : null
-            }
-          />
-        </Box>
+        {/* Not grown: the buttons keep the width of their words next to the status line. */}
+        <PreviousNextButtons
+          grow={false}
+          onPrevious={
+            page && page.offset > 0 && !loading
+              ? () => goTo(page.offset - DATASET_PAGE_SIZE)
+              : null
+          }
+          onNext={
+            page && !lastPage && !loading
+              ? () => goTo(page.offset + DATASET_PAGE_SIZE)
+              : null
+          }
+        />
       </Group>
 
       {state.status === "error" && (
@@ -207,7 +207,11 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
             <Table.Thead bg={theme.other.canvas}>
               <Table.Tr>
                 <Table.Th>Task</Table.Th>
-                <Table.Th style={NOWRAP}>Result</Table.Th>
+                {/* Below the sm breakpoint the result moves under the task, so the task gets
+                    the width (as the run library's date). */}
+                <Table.Th visibleFrom="sm" style={NOWRAP}>
+                  Result
+                </Table.Th>
                 {/* The buttons say what the column holds; screen readers get a header too. */}
                 <Table.Th>
                   <VisuallyHidden>Import</VisuallyHidden>
@@ -223,6 +227,9 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
                       instanceId={run.instance_id}
                       title={run.task_title}
                     >
+                      <Box hiddenFrom="sm" fz="sm">
+                        <RunResultLabel solved={run.solved} />
+                      </Box>
                       {/* Next to the run it belongs to (§2 error messages). */}
                       {rowImport?.status === "error" && (
                         <Box mt="xs">
@@ -233,7 +240,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
                         </Box>
                       )}
                     </TaskCell>
-                    <Table.Td style={NOWRAP}>
+                    <Table.Td visibleFrom="sm" style={NOWRAP}>
                       <RunResultLabel solved={run.solved} />
                     </Table.Td>
                     <Table.Td ta="right">

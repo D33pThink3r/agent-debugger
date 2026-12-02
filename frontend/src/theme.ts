@@ -147,6 +147,13 @@ export const NAV_ICON = { size: 18, stroke: 1.5 } as const;
 export const CARD_ICON = { size: 18, stroke: 1.5 } as const;
 // The large icon that marks the dropzone in the import popup.
 export const DROP_ICON = { size: 32, stroke: 1.5 } as const;
+// The colours of a result (design-principles.md, run screen decisions): success or a solved
+// run, and an error, a failed run or a key line. Text in an error colour uses
+// --mantine-color-error (negative.8) instead, which has more contrast.
+export const RESULT_COLOR = {
+  success: "var(--mantine-color-positive-7)",
+  error: "var(--mantine-color-negative-7)",
+} as const;
 // The quiet 1 px line that separates regions (§2 Gestalt grouping).
 export const HAIRLINE =
   "var(--mosaic-border-width) solid var(--mosaic-color-hairline)";
