@@ -47,9 +47,11 @@ export interface DatasetPage {
   runs: DatasetRun[];
 }
 
-// What happened to one uploaded file: the new run's id, or why it wasn't imported.
-export type UploadResult =
-  { id: number; error: null } | { id: null; error: string };
+// What happened to one uploaded file: null if its run was imported, else why not. The
+// backend also sends the file's name and the new run's id, which the popup doesn't need.
+export interface UploadResult {
+  error: string | null;
+}
 
 // The most files one upload request may hold. Keep in sync with MAX_UPLOAD_FILES in
 // backend/main.py.

@@ -82,7 +82,12 @@ def import_nebius_run(response: Response, row: int = Path(ge=0)):
         if run is None:
             raise HTTPException(status_code=404, detail="Run not found")
         with database_errors():
-            run_id = import_run(run, nebius_row=row)
+            try:
+                run_id = import_run(run, nebius_row=row)
+            # Another request imported the same row since we looked (two tabs, say).
+            except psycopg.errors.UniqueViolation:
+                response.status_code = 200
+                return {"id": db.find_nebius_runs([row])[row]}
     return {"id": run_id}
 
 

@@ -1,4 +1,4 @@
-// Hooks the popups share.
+// Hooks that more than one component shares.
 import { useMantineTheme } from "@mantine/core";
 import { useMediaQuery, useReducedMotion } from "@mantine/hooks";
 

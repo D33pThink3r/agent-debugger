@@ -13,6 +13,7 @@ interface ImportPopupProps {
 // the page, and Mantine gives the focus back to the "Import runs" button (§1 keyboard).
 export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
   const isPhone = useIsPhone();
+  const motion = useMotion();
   return (
     <Modal
       opened={opened}
@@ -20,7 +21,7 @@ export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
       title="Import runs"
       size="xl"
       fullScreen={isPhone}
-      transitionProps={useMotion()}
+      transitionProps={motion}
       // 44 px on a phone, where it is the only way out of the full-screen popup, as in the
       // full content popup.
       closeButtonProps={{

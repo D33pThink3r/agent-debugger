@@ -13,7 +13,7 @@ export const BACKEND_DOWN_HINT =
 // Face couldn't be reached or sent something the backend can't read.
 export function failureHint(error: unknown): string {
   if (error instanceof ApiError && error.status === 502) {
-    return "Hugging Face could not be reached. Try again in a moment.";
+    return "Hugging Face could not be reached or sent something unexpected. Try again in a moment.";
   }
   return BACKEND_DOWN_HINT;
 }

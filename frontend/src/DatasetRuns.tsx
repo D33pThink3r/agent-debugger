@@ -40,11 +40,14 @@ function runNumber(run: DatasetRun): string {
   return NUMBER_FORMAT.format(run.row + 1);
 }
 
+// A page that loaded, with the offset it was loaded from.
+type ShownPage = DatasetPage & { offset: number };
+
 // "Runs 1–20 of 80,036", with an en dash for the range.
-function describePage(offset: number, page: DatasetPage): string {
+function describePage(page: ShownPage): string {
   if (page.runs.length === 0) return "No runs";
-  const first = NUMBER_FORMAT.format(offset + 1);
-  const last = NUMBER_FORMAT.format(offset + page.runs.length);
+  const first = NUMBER_FORMAT.format(page.offset + 1);
+  const last = NUMBER_FORMAT.format(page.offset + page.runs.length);
   return `Runs ${first}–${last} of ${NUMBER_FORMAT.format(page.total)}`;
 }
 
@@ -79,11 +82,13 @@ interface DatasetRunsProps {
 // per run.
 export function DatasetRuns({ onImported }: DatasetRunsProps) {
   const theme = useMantineTheme();
+  // The page asked for. Previous and Next count from the page shown, which differs while the
+  // next page loads or after it failed.
   const [offset, setOffset] = useState(0);
   const [state, setState] = useState<PageState>({ status: "loading" });
   // The last page that loaded. It stays while the next one loads, so the popup keeps its size.
-  const [page, setPage] = useState<DatasetPage | null>(null);
-  // Bumped by "Try again" to load the page once more.
+  const [page, setPage] = useState<ShownPage | null>(null);
+  // Bumped to load a page once more: "Try again", or Next again after it failed.
   const [reloadKey, setReloadKey] = useState(0);
   const [imports, setImports] = useState<Record<number, RowImport>>({});
   // The row imported last, whose "Imported" takes the focus.
@@ -97,7 +102,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
     listDatasetRuns(offset, DATASET_PAGE_SIZE).then(
       (loaded) => {
         if (ignore) return;
-        setPage(loaded);
+        setPage({ ...loaded, offset });
         setState({ status: "ready" });
       },
       (error: unknown) => {
@@ -112,6 +117,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
   function goTo(newOffset: number) {
     setState({ status: "loading" });
     setOffset(newOffset);
+    setReloadKey((n) => n + 1);
   }
 
   function retry() {
@@ -154,7 +160,8 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
   }
 
   const loading = state.status === "loading";
-  const lastPage = page !== null && offset + DATASET_PAGE_SIZE >= page.total;
+  const lastPage =
+    page !== null && page.offset + DATASET_PAGE_SIZE >= page.total;
 
   return (
     <Stack gap="sm" aria-busy={loading}>
@@ -165,18 +172,18 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
         {/* Always in the page, so screen readers announce each new page (§1 live updates). */}
         <Text role="status" c="dimmed" style={TABULAR}>
           {loading && "Loading dataset runs …"}
-          {state.status === "ready" && page && describePage(offset, page)}
+          {state.status === "ready" && page && describePage(page)}
         </Text>
         <Box>
           <PreviousNextButtons
             onPrevious={
-              offset > 0 && !loading
-                ? () => goTo(offset - DATASET_PAGE_SIZE)
+              page && page.offset > 0 && !loading
+                ? () => goTo(page.offset - DATASET_PAGE_SIZE)
                 : null
             }
             onNext={
               page && !lastPage && !loading
-                ? () => goTo(offset + DATASET_PAGE_SIZE)
+                ? () => goTo(page.offset + DATASET_PAGE_SIZE)
                 : null
             }
           />

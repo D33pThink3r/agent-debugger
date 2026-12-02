@@ -69,7 +69,7 @@ export const theme = createTheme({
     // The app's one easing curve, also in CSS as --mosaic-easing.
     easing: "cubic-bezier(0.22, 1, 0.36, 1)",
     // How long something that moves takes, in ms: the popups and the filter's indicator
-    // read it here (useMotion in motion.ts). 0 when the user asks for reduced motion.
+    // read it here (useMotion in hooks.ts). 0 when the user asks for reduced motion.
     motionDuration: 200,
     // Hover colour changes are quicker, in CSS as --mosaic-hover-duration.
     hoverDuration: "150ms",
