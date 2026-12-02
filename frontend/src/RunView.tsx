@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Box, Center, Group, Stack, Text, UnstyledButton } from "@mantine/core";
-import { getAens, getAenTitle, type Aen } from "./aens";
+import { getAens, getAenTitle, isTask, type Aen } from "./aens";
 import type { Run } from "./api";
 import { getEditDiff } from "./editDiff";
 import { AenCard } from "./AenCard";
@@ -28,8 +28,11 @@ export function RunView({ run }: RunViewProps) {
   const current: Aen = aens[centre];
   const next: Aen | undefined = aens[centre + 1];
   // The task is first in the list, so a step's place in run.steps is one lower.
-  const diff =
-    current.kind === "user_input" ? null : getEditDiff(run.steps, centre - 1);
+  // Memoised, because it parses the outputs of every earlier step.
+  const diff = useMemo(
+    () => (isTask(current) ? null : getEditDiff(run.steps, centre - 1)),
+    [current, run.steps, centre],
+  );
 
   function goToPrevious() {
     setCentre(centre - 1);

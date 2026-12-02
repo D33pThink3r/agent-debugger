@@ -5,12 +5,12 @@ import {
   IconCircleCheck,
   type TablerIcon,
 } from "@tabler/icons-react";
-import { getAenTitle, getTaskSummary, type Aen } from "./aens";
+import { getAenTitle, getTaskSummary, isTask, type Aen } from "./aens";
 import type { StepResult } from "./api";
 import { AenContent, FullContentButton } from "./AenContent";
 import type { EditDiff } from "./editDiff";
-import { KIND_ICONS, KIND_LABELS } from "./stepKinds";
-import { READING_WIDTH } from "./theme";
+import { KINDS } from "./stepKinds";
+import { CARD_ICON, READING_WIDTH } from "./theme";
 
 interface ResultStyle {
   label: string;
@@ -40,6 +40,11 @@ function formatDuration(ms: number | null | undefined): string {
   return `${(ms / 1000).toFixed(1)} s`;
 }
 
+// Faded side cards use dimmed text; the centre card keeps the default colour.
+function getTextColor(faded: boolean) {
+  return faded ? "dimmed" : undefined;
+}
+
 interface AenFrameProps {
   aen: Aen;
   faded: boolean;
@@ -50,8 +55,8 @@ interface AenFrameProps {
 // The border and header every AEN shares. Each kind fills in its own content.
 function AenFrame({ aen, faded, resultColor, children }: AenFrameProps) {
   const theme = useMantineTheme();
-  const Icon = KIND_ICONS[aen.kind];
-  const textColor = faded ? "dimmed" : undefined;
+  const { icon: Icon, label } = KINDS[aen.kind];
+  const textColor = getTextColor(faded);
 
   return (
     <Paper
@@ -72,13 +77,12 @@ function AenFrame({ aen, faded, resultColor, children }: AenFrameProps) {
           </Text>
           <Group gap="xs" wrap="nowrap">
             <Icon
-              size={18}
-              stroke={1.5}
+              {...CARD_ICON}
               color={faded ? "var(--mantine-color-dimmed)" : undefined}
               aria-hidden
             />
             <Text fw={500} c={textColor}>
-              {KIND_LABELS[aen.kind]}
+              {label}
             </Text>
           </Group>
         </Group>
@@ -103,7 +107,7 @@ export function AenCard({
   onOpenFull,
   fullContentRef,
 }: AenCardProps) {
-  if (aen.kind === "user_input") {
+  if (isTask(aen)) {
     // The task has no result, so its border stays neutral and it has no Result row. The
     // heading, the user icon with its label and the normal font set it apart from steps.
     return (
@@ -126,7 +130,7 @@ export function AenCard({
   }
 
   const step = aen;
-  const textColor = faded ? "dimmed" : undefined;
+  const textColor = getTextColor(faded);
   // A missing result reads as unknown, as decided in #35.
   const result = RESULT_STYLES[step.result ?? "unknown"];
 
@@ -176,8 +180,7 @@ export function AenCard({
               <Group component="dd" gap="xs" m={0} wrap="nowrap">
                 {detail.icon && (
                   <detail.icon
-                    size={18}
-                    stroke={1.5}
+                    {...CARD_ICON}
                     color={result.color ?? undefined}
                     aria-hidden
                   />

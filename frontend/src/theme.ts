@@ -95,5 +95,7 @@ export const CODE_TEXT = { size: 13, lineHeight: "20px" } as const;
 export const ICON = { size: 16, stroke: 1.5 } as const;
 // The arrows and Previous/Next buttons use a slightly larger icon.
 export const NAV_ICON = { size: 18, stroke: 1.5 } as const;
+// The kind and result icons in an AEN card's header and details.
+export const CARD_ICON = { size: 18, stroke: 1.5 } as const;
 // The quiet 1 px line that separates regions (§2 Gestalt grouping).
 export const HAIRLINE = "1px solid var(--mosaic-color-hairline)";

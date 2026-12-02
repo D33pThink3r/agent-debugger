@@ -70,6 +70,7 @@ export type EditOrigin = "recorded" | "reconstructed" | "unknown";
 
 export interface EditSource {
   path: string | null;
+  pathGuessed: boolean; // the edit's own output shows no file, so the path is the last file shown before it
   oldLines: string[] | null; // null when not every old line is known
   origin: EditOrigin;
 }
@@ -121,23 +122,26 @@ function getEditSource(
   edit: EditCommand,
 ): EditSource {
   const step = steps[index];
-  const earlier = steps.slice(0, index).reverse(); // the nearest step first
+  // Each earlier step's last file view, the nearest step first. Parsed once.
+  const earlierViews = steps
+    .slice(0, index)
+    .reverse()
+    .map(getLastView)
+    .filter((view) => view !== undefined);
   const ownView = parseFileViews(step.output ?? "").at(0);
-  const path =
-    ownView?.path ??
-    earlier.map(getLastView).find((view) => view !== undefined)?.path ??
-    null;
+  const path = ownView?.path ?? earlierViews.at(0)?.path ?? null;
+  const pathGuessed = ownView === undefined && path !== null;
 
   const originalView = getOriginalView(step);
-  const view =
-    originalView ??
-    earlier.map(getLastView).find((v) => v !== undefined && v.path === path);
+  const view = originalView ?? earlierViews.find((v) => v.path === path);
 
   const oldLines = view === undefined ? null : pickLines(view, edit);
   // A partial list would look like a complete diff, so it counts as unknown.
-  if (oldLines === null) return { path, oldLines, origin: "unknown" };
+  if (oldLines === null)
+    return { path, pathGuessed, oldLines, origin: "unknown" };
   return {
     path,
+    pathGuessed,
     oldLines,
     origin: originalView ? "recorded" : "reconstructed",
   };
@@ -158,6 +162,7 @@ function diffLines(oldLines: string[], newLines: string[]): DiffLine[] {
 
 export interface EditDiff {
   path: string | null;
+  pathGuessed: boolean;
   origin: EditOrigin;
   start: number;
   end: number;
@@ -173,7 +178,11 @@ export function getEditDiff(steps: Step[], index: number): EditDiff | null {
   const edit = step.command == null ? null : parseEditCommand(step.command);
   if (edit === null) return null;
 
-  const { path, oldLines, origin } = getEditSource(steps, index, edit);
+  const { path, pathGuessed, oldLines, origin } = getEditSource(
+    steps,
+    index,
+    edit,
+  );
   // Without the old lines, every new line counts as added.
   const lines =
     oldLines === null
@@ -182,6 +191,7 @@ export function getEditDiff(steps: Step[], index: number): EditDiff | null {
 
   return {
     path,
+    pathGuessed,
     origin,
     start: edit.start,
     end: edit.end,
