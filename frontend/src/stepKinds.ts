@@ -8,19 +8,25 @@ import {
 } from "@tabler/icons-react";
 import type { AenKind } from "./aens";
 
-// Each AEN kind's name and icon, shared by the list, the cards and the popup.
-export const KIND_LABELS: Record<AenKind, string> = {
-  edit: "Edit",
-  function_call: "Function call",
-  command: "Command",
-  message: "Message",
-  user_input: "User input",
-};
+interface KindInfo {
+  label: string; // the card's kind label
+  contentLabel: string; // the popup's main section; a message has no command, so it shows its text
+  icon: TablerIcon;
+}
 
-export const KIND_ICONS: Record<AenKind, TablerIcon> = {
-  edit: IconPencil,
-  function_call: IconMathFunction,
-  command: IconTerminal2,
-  message: IconMessage,
-  user_input: IconUser,
+// Each AEN kind's names and icon in one place, shared by the list, the cards and the popup.
+export const KINDS: Record<AenKind, KindInfo> = {
+  edit: { label: "Edit", contentLabel: "Change", icon: IconPencil },
+  function_call: {
+    label: "Function call",
+    contentLabel: "Arguments",
+    icon: IconMathFunction,
+  },
+  command: { label: "Command", contentLabel: "Command", icon: IconTerminal2 },
+  message: { label: "Message", contentLabel: "Message", icon: IconMessage },
+  user_input: {
+    label: "User input",
+    contentLabel: "User input",
+    icon: IconUser,
+  },
 };

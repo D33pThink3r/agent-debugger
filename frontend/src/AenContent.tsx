@@ -54,20 +54,59 @@ export function FullContentButton({
   );
 }
 
+interface EditPathProps {
+  diff: EditDiff;
+  // The card cuts a long path to one line; the popup wraps it, because it has the room.
+  overflow: "truncate" | "wrap";
+}
+
+// The file an edit changed. A guessed path says so in words (§1 never colour alone).
+// Shared by the card and the popup.
+export function EditPath({ diff, overflow }: EditPathProps) {
+  if (diff.path === null) return <Text size="sm">File not recorded</Text>;
+
+  if (overflow === "wrap") {
+    return (
+      <Text ff="monospace" size="sm" style={WRAP}>
+        {diff.path}
+        {diff.pathGuessed && (
+          <Text span size="sm" c="dimmed" ff="text">
+            {" "}
+            (guessed)
+          </Text>
+        )}
+      </Text>
+    );
+  }
+  // Cut at the start, because the file name is at the end. <bdi> keeps the leading
+  // "/" in place, which truncate="start" would otherwise move. The note sits outside the
+  // cut text, because truncate="start" is right-to-left and would put it first or cut it.
+  return (
+    <Group gap={4} wrap="nowrap">
+      <Text
+        ff="monospace"
+        size="sm"
+        truncate="start"
+        ta="left"
+        style={{ minWidth: 0 }}
+      >
+        <bdi>{diff.path}</bdi>
+      </Text>
+      {diff.pathGuessed && (
+        <Text size="sm" c="dimmed" style={{ flexShrink: 0 }}>
+          (guessed)
+        </Text>
+      )}
+    </Group>
+  );
+}
+
 // Which file an edit changed and how much. The diff itself waits behind "Full content"
 // (§2 overview first, details on demand).
 function EditSummary({ diff }: { diff: EditDiff }) {
   return (
     <Stack gap={4}>
-      {diff.path === null ? (
-        <Text size="sm">File not recorded</Text>
-      ) : (
-        // Cut at the start, because the file name is at the end. <bdi> keeps the leading
-        // "/" in place, which truncate="start" would otherwise move.
-        <Text ff="monospace" size="sm" truncate="start" ta="left">
-          <bdi>{diff.path}</bdi>
-        </Text>
-      )}
+      <EditPath diff={diff} overflow="truncate" />
       <Text size="sm" c="dimmed">
         {getEditSummary(diff)}
       </Text>
