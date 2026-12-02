@@ -5,11 +5,12 @@ FOOTER = re.compile(
     r"\n?\(Open file: [^\n]*\)\s*\(Current directory: [^\n]*\)\s*bash-\$\s*$"
 )
 
-# The characters JavaScript's trim() removes. Python's str.strip() differs: it keeps "﻿"
+# The characters JavaScript's trim() removes. Python's str.strip() differs: it keeps "\ufeff"
 # (a byte order mark) and also removes "\x1c" to "\x1f" and "\x85".
 JS_WHITESPACE = (
-    "\t\n\v\f\r \xa0           "
-    "     　﻿"
+    "\t\n\v\f\r \xa0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000\ufeff"
 )
 
 FUNCTION_CALLS = {

@@ -10,12 +10,15 @@ import {
 import { Link, NavLink, Route, Routes } from "react-router";
 import AenList from "./AenList";
 import RunLibrary from "./RunLibrary";
+import { ROUTES } from "./routes";
+import { APP_NAME } from "./text";
+import { WEIGHT } from "./theme";
 import classes from "./App.module.css";
 
 function RunPage() {
   return (
     <>
-      <Title order={1}>Agent Run Debugger</Title>
+      <Title order={1}>{APP_NAME}</Title>
       <AenList />
     </>
   );
@@ -27,7 +30,7 @@ function NotFound() {
       <Title order={1}>Page not found</Title>
       <Text>
         This address doesn't exist. Go to the{" "}
-        <Anchor component={Link} to="/" underline="always">
+        <Anchor component={Link} to={ROUTES.run} underline="always">
           run page
         </Anchor>
         .
@@ -51,19 +54,19 @@ export default function App() {
         <Group component="nav" aria-label="Main" h="100%" gap="lg">
           <Anchor
             component={NavLink}
-            to="/"
+            to={ROUTES.run}
             end
             c="inherit"
             underline="hover"
-            fw={600}
+            fw={WEIGHT.strong}
             py="xs"
             className={classes.navLink}
           >
-            Agent Run Debugger
+            {APP_NAME}
           </Anchor>
           <Anchor
             component={NavLink}
-            to="/runs"
+            to={ROUTES.runs}
             c="inherit"
             underline="hover"
             py="xs"
@@ -77,7 +80,7 @@ export default function App() {
       <AppShell.Main>
         <Routes>
           <Route index element={<RunPage />} />
-          <Route path="runs" element={<RunLibrary />} />
+          <Route path={ROUTES.runs} element={<RunLibrary />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </AppShell.Main>

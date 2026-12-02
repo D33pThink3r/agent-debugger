@@ -436,7 +436,8 @@ export function FullContent({
       onExitTransitionEnd={() => returnFocusRef.current?.focus()}
       size={isPhone ? "100%" : 920}
       fullScreen={isPhone}
-      // The app's one motion duration and easing curve (theme.ts); no motion when the user asks.
+      // The motion duration and easing curve for things that move (theme.ts); no motion
+      // when the user asks.
       transitionProps={{
         duration: reduceMotion ? 0 : theme.other.motionDuration,
         timingFunction: theme.other.easing,

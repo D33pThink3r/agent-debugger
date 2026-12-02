@@ -43,6 +43,11 @@ const negative: MantineColorsTuple = [
   "#9c1238",
   "#7d0c2b",
 ];
+
+// Font weights for Mantine's fw prop and for styles: body text, a quiet emphasis such as a
+// table header or a result word, and a strong one such as the app name in the navbar.
+export const WEIGHT = { regular: 400, medium: 500, strong: 600 } as const;
+
 export const theme = createTheme({
   primaryColor: "coral",
   primaryShade: 8,
@@ -63,8 +68,9 @@ export const theme = createTheme({
     muted: "#5f5d58",
     // The app's one easing curve, also in CSS as --mosaic-easing.
     easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-    // How long something that moves takes, in ms: the popup, the filter's indicator.
-    // 0 when the user asks for reduced motion.
+    // How long something that moves takes, in ms, also in CSS as --mosaic-duration: the
+    // popup, the filter's indicator. 0 when the user asks for reduced motion. Hover colour
+    // changes on the run screen are quicker (150 ms, RunView.module.css).
     motionDuration: 200,
     // The gap between a navbar link and its underline, in CSS as --mosaic-underline-offset,
     // and the open page's thicker underline, in CSS as --mosaic-underline-thickness.
@@ -77,7 +83,9 @@ export const theme = createTheme({
     // Table headers are quieter than the values below them, so the two rows read apart
     // (§2 visual hierarchy).
     Table: Table.extend({
-      styles: { th: { fontWeight: 500, color: "var(--mantine-color-dimmed)" } },
+      styles: {
+        th: { fontWeight: WEIGHT.medium, color: "var(--mantine-color-dimmed)" },
+      },
     }),
   },
 });
@@ -85,6 +93,7 @@ export const theme = createTheme({
 export const resolver: CSSVariablesResolver = (theme) => ({
   variables: {
     "--mosaic-easing": theme.other.easing,
+    "--mosaic-duration": `${theme.other.motionDuration}ms`,
     "--mosaic-underline-offset": theme.other.underlineOffset,
     "--mosaic-underline-thickness": theme.other.underlineThickness,
   },
@@ -113,15 +122,19 @@ export const TABULAR = { fontVariantNumeric: "tabular-nums" } as const;
 export const READING_WIDTH = "64ch";
 // The widest a page's content gets, so a table row's values stay close together on wide
 // screens.
-export const PAGE_WIDTH = 1200;
+export const PAGE_WIDTH = "75rem";
 // Code meant for reading at length (the popup): 13/20 instead of Mantine's 12px.
 // The line height is also the row height of the popup's section headers.
 export const CODE_TEXT = { size: 13, lineHeight: "20px" } as const;
 // One icon size and stroke for small icons next to text.
 export const ICON = { size: 16, stroke: 1.5 } as const;
 // A small icon before text that may wrap, in a row aligned to flex-start: it keeps its size
-// and sits beside the first line instead of the middle of the text.
-export const ICON_AT_FIRST_LINE = { flexShrink: 0, marginTop: 2 } as const;
+// and sits centred on the first line instead of the middle of the text. 1lh is the line
+// height the icon inherits from its row, so this works for any text size.
+export const ICON_AT_FIRST_LINE = {
+  flexShrink: 0,
+  marginTop: `calc((1lh - ${ICON.size}px) / 2)`,
+} as const;
 // The arrows and Previous/Next buttons use a slightly larger icon.
 export const NAV_ICON = { size: 18, stroke: 1.5 } as const;
 // The kind and result icons in an AEN card's header and details.

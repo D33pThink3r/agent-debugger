@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import {
   Anchor,
   Button,
@@ -10,6 +10,7 @@ import {
   Text,
   Title,
   useMantineTheme,
+  VisuallyHidden,
 } from "@mantine/core";
 import { useReducedMotion } from "@mantine/hooks";
 import {
@@ -20,24 +21,21 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "react-router";
 import { listRuns, type RunSummary } from "./api";
+import { ROUTES } from "./routes";
+import { plural } from "./text";
 import {
   ICON,
   ICON_AT_FIRST_LINE,
   NOWRAP,
   PAGE_WIDTH,
   TABULAR,
+  WEIGHT,
   WRAP,
 } from "./theme";
 
 // The API says solved: true or false; the filter and the Result column use these words.
 type RunResult = "solved" | "failed";
 type Filter = "all" | RunResult;
-
-const FILTERS: { value: Filter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "solved", label: "Solved" },
-  { value: "failed", label: "Failed" },
-];
 
 type LoadState =
   | { status: "loading" }
@@ -63,7 +61,7 @@ function describeRuns(shown: number, total: number, filter: Filter): string {
   if (total === 0) return "No runs yet";
   const noun = filter === "all" ? "run" : `${filter} run`;
   if (shown === 0) return `No ${noun}s`;
-  return `${shown} ${noun}${shown === 1 ? "" : "s"}`;
+  return plural(shown, noun);
 }
 
 interface RunResultStyle {
@@ -86,12 +84,21 @@ const RUN_RESULT_STYLES: Record<RunResult, RunResultStyle> = {
   },
 };
 
+// "All", then one filter per result, with the same words as the Result column.
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" },
+  ...(Object.keys(RUN_RESULT_STYLES) as RunResult[]).map((value) => ({
+    value,
+    label: RUN_RESULT_STYLES[value].label,
+  })),
+];
+
 function RunResultLabel({ run }: { run: RunSummary }) {
   const { label, icon: Icon, color } = RUN_RESULT_STYLES[getRunResult(run)];
   return (
     <Group gap="xs" wrap="nowrap" c={color}>
       <Icon {...ICON} aria-hidden />
-      <Text span inherit fw={500}>
+      <Text span inherit fw={WEIGHT.medium}>
         {label}
       </Text>
     </Group>
@@ -132,14 +139,22 @@ function RunRegion({
 // Result, Steps and Imported stay on one line, so only the task title gets cut. Step counts
 // and dates also get digits of equal width, so they line up.
 const NUMBER_STYLE = { ...NOWRAP, ...TABULAR } as const;
+// The Task column never gets narrower than this, so a run's ID stays readable on a phone.
+const TASK_MIN_WIDTH = "16ch";
 
-function RunTable({ runs }: { runs: RunSummary[] }) {
+function RunTable({
+  runs,
+  labelledBy,
+}: {
+  runs: RunSummary[];
+  labelledBy: string;
+}) {
   const theme = useMantineTheme();
   return (
     <RunRegion>
       {/* The header's quieter weight and colour come from the theme (theme.ts). */}
       <Table
-        aria-labelledby="run-library-title"
+        aria-labelledby={labelledBy}
         verticalSpacing="sm"
         horizontalSpacing="md"
         borderColor={theme.other.hairline}
@@ -163,7 +178,7 @@ function RunTable({ runs }: { runs: RunSummary[] }) {
               {/* The Task column takes the space the others leave (width 100%), and maxWidth 0
                   stops a long title from widening it, so the title is cut instead. */}
               <Table.Td
-                style={{ width: "100%", maxWidth: 0, minWidth: "16ch" }}
+                style={{ width: "100%", maxWidth: 0, minWidth: TASK_MIN_WIDTH }}
               >
                 <Text inherit ff="monospace" style={WRAP}>
                   {run.instance_id}
@@ -185,7 +200,9 @@ function RunTable({ runs }: { runs: RunSummary[] }) {
                     No title
                   </Text>
                 )}
+                {/* The Imported header is hidden here, so screen readers get the word. */}
                 <Text size="xs" c="dimmed" hiddenFrom="sm" style={NUMBER_STYLE}>
+                  <VisuallyHidden component="span">Imported </VisuallyHidden>
                   <ImportDate run={run} />
                 </Text>
               </Table.Td>
@@ -213,6 +230,7 @@ export default function RunLibrary() {
   // Bumped by "Try again" to load the list once more.
   const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState<Filter>("all");
+  const titleId = useId();
 
   useEffect(() => {
     // A response that arrives after the page is left (or after a newer request) is dropped.
@@ -242,10 +260,10 @@ export default function RunLibrary() {
   const showFilter = state.status === "loading" || runs.length > 0;
 
   return (
-    // 24 px between the title and the run list, 12 px inside the list (§2 grouping).
+    // More space between the title and the run list than inside the list (§2 grouping).
     // The cap keeps the date close to its task on wide screens.
     <Stack gap="lg" maw={PAGE_WIDTH} aria-busy={state.status === "loading"}>
-      <Title order={1} id="run-library-title">
+      <Title order={1} id={titleId}>
         Runs
       </Title>
 
@@ -258,8 +276,8 @@ export default function RunLibrary() {
               value={filter}
               onChange={(value) => setFilter(value as Filter)}
               disabled={state.status === "loading"}
-              // The app's one motion (theme.ts), as on the run screen's popup; none when the
-              // user asks.
+              // The motion duration and easing for things that move (theme.ts), as on the
+              // run screen's popup; none when the user asks.
               transitionDuration={reduceMotion ? 0 : theme.other.motionDuration}
               transitionTimingFunction={theme.other.easing}
             />
@@ -277,7 +295,7 @@ export default function RunLibrary() {
           <RunRegion padded>
             <Text>
               Import a run on the{" "}
-              <Anchor component={Link} to="/" underline="always">
+              <Anchor component={Link} to={ROUTES.run} underline="always">
                 run page
               </Anchor>
               , and it shows up here.
@@ -323,7 +341,7 @@ export default function RunLibrary() {
           </Stack>
         )}
 
-        {shown.length > 0 && <RunTable runs={shown} />}
+        {shown.length > 0 && <RunTable runs={shown} labelledBy={titleId} />}
       </Stack>
     </Stack>
   );
