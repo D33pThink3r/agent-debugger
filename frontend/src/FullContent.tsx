@@ -32,7 +32,7 @@ import {
 import { EditPath } from "./AenContent";
 import { getAenTitle, isTask, type Aen } from "./aens";
 import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
-import { useCloseButtonSize, useIsPhone, useMotion } from "./hooks";
+import { usePopupSettings } from "./hooks";
 import { KINDS } from "./stepKinds";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
 import {
@@ -290,9 +290,7 @@ export function FullContent({
   onPrevious,
   onNext,
 }: FullContentProps) {
-  const isPhone = useIsPhone();
-  const closeButtonSize = useCloseButtonSize();
-  const motion = useMotion();
+  const { isPhone, closeButtonSize, motion } = usePopupSettings();
   // Only a step has a reason, a command, an output and a number.
   const step = isTask(aen) ? null : aen;
   const kind = KINDS[aen.kind];

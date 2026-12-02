@@ -14,16 +14,19 @@ export function useMotion() {
   };
 }
 
-// Below Mantine's sm breakpoint, where a popup fills the screen.
-export function useIsPhone() {
+// What every popup (the import popup and the full content) gives its Modal:
+// - isPhone: below Mantine's sm breakpoint, where the popup fills the screen.
+// - closeButtonSize: 44 px on a phone, where the close button is the only way out of the
+//   full-screen popup (§1 targets).
+// - motion: its transition (useMotion).
+export function usePopupSettings() {
   const theme = useMantineTheme();
-  return useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
-}
-
-// A popup's close button: 44 px on a phone, where it is the only way out of the full-screen
-// popup (§1 targets).
-export function useCloseButtonSize() {
-  return useIsPhone() ? "xl" : "md";
+  const isPhone = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
+  return {
+    isPhone,
+    closeButtonSize: isPhone ? "xl" : "md",
+    motion: useMotion(),
+  } as const;
 }
 
 // The newest request's status, and the data of the last request that worked. The data stays

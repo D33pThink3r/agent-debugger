@@ -19,9 +19,11 @@ import {
 type FileStatus =
   | { status: "importing" }
   | { status: "imported" }
-  // sendAgain: the whole request failed, not the file, so "Try again" sends it once more.
-  // A file the backend answered for (bad, or the database was down) isn't sent again: the
-  // files stored with it would be stored twice.
+  // sendAgain: the file wasn't stored, and sending it again may work, so "Try again" sends it
+  // once more. That is when the whole request failed, or when the backend says the database
+  // couldn't be reached ("retry"). Try again sends only these files, so a stored file is
+  // never stored twice. A bad file, or one the backend failed on otherwise, would fail the
+  // same way again, so it isn't sent again.
   | { status: "error"; message: string; sendAgain: boolean };
 
 // One chosen run file and its status. The key tells apart two files with the same name.
@@ -88,12 +90,12 @@ export function RunUpload({ onImported }: RunUploadProps) {
         const results = await importRunFiles(batch.map((item) => item.file));
         // One result per file, in the files' order.
         batch.forEach((item, j) => {
-          const { error } = results[j];
+          const { error, retry } = results[j];
           setStatus(
             item.key,
             error === null
               ? { status: "imported" }
-              : { status: "error", message: error, sendAgain: false },
+              : { status: "error", message: error, sendAgain: retry },
           );
         });
         if (results.some((result) => result.error === null)) onImported();

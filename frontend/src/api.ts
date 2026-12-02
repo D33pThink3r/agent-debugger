@@ -47,10 +47,11 @@ export interface DatasetPage {
   runs: DatasetRun[];
 }
 
-// What happened to one uploaded file: null if its run was imported, else why not. The
-// backend also sends the file's name and the new run's id, which the popup doesn't need.
+// What happened to one uploaded file. The backend also sends the file's name and the new
+// run's id, which the popup doesn't need.
 export interface UploadResult {
-  error: string | null;
+  error: string | null; // null if its run was imported, else why not
+  retry: boolean; // the database couldn't be reached, so sending the file again may work
 }
 
 // The most files one upload request may hold. Keep in sync with MAX_UPLOAD_FILES in

@@ -88,8 +88,9 @@ export const theme = createTheme({
     footerHeight: 64,
   },
   components: {
-    // The tables of runs (the run library and the import popup's dataset runs) look alike.
-    // Headers are quieter than the values below them, so the two rows read apart, and sit on
+    // The defaults of every table, not only the tables of runs: a new table gets them too.
+    // Today the only tables are the run library and the import popup's dataset runs, which
+    // look alike this way. Headers are quieter than the values below them, so the two rows read apart, and sit on
     // the page's canvas colour (§2 visual hierarchy).
     Table: Table.extend({
       defaultProps: {

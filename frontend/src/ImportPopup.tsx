@@ -1,7 +1,7 @@
 import { Modal, Tabs } from "@mantine/core";
 import { useWindowEvent } from "@mantine/hooks";
 import { DatasetRuns } from "./DatasetRuns";
-import { useCloseButtonSize, useIsPhone, useMotion } from "./hooks";
+import { usePopupSettings } from "./hooks";
 import { RunUpload } from "./RunUpload";
 
 interface ImportPopupProps {
@@ -13,9 +13,7 @@ interface ImportPopupProps {
 // Opened from the navbar on every page: Esc, a click outside or the close button returns to
 // the page, and Mantine gives the focus back to the "Import runs" button (§1 keyboard).
 export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
-  const isPhone = useIsPhone();
-  const closeButtonSize = useCloseButtonSize();
-  const motion = useMotion();
+  const { isPhone, closeButtonSize, motion } = usePopupSettings();
 
   // A file dropped anywhere but the dropzone would make the browser open it and leave the
   // app. While the popup is open, such a drop is refused: the cursor shows it, and nothing

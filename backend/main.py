@@ -1,3 +1,4 @@
+import logging
 import os
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
@@ -20,6 +21,8 @@ async def lifespan(app: FastAPI):
         db.create_tables()
     yield
 
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Mosaic API", lifespan=lifespan)
 
@@ -106,30 +109,42 @@ MAX_UPLOAD_FILE_MB = 5
 MAX_UPLOAD_FILE_BYTES = MAX_UPLOAD_FILE_MB * 1024 * 1024
 
 
+IMPORT_FAILED_MESSAGE = "The run could not be imported"
+
+
 @app.post("/api/runs/import/files")
 def import_run_files(files: list[UploadFile]):
-    # Each file is imported on its own, so one bad file doesn't stop the others. The results
-    # are in the order of the files. Uploading a file again stores its run again.
-    # A database error is one file's result too, not a 503 for the request: the files stored
-    # before it keep their ids, so the frontend doesn't send them (and store them) again.
+    # Each file is imported on its own, and the results are in the order of the files.
+    # Uploading a file again stores its run again. Once the file count is checked, every
+    # error while importing a file becomes that file's result, never an error for the
+    # request, so the files stored before it keep their ids and aren't sent (and stored)
+    # again:
+    # - too large, or a run we can't read: why, with "retry": false (it would fail again)
+    # - the database can't be reached: DATABASE_DOWN_MESSAGE, with "retry": true
+    # - anything else: IMPORT_FAILED_MESSAGE, with "retry": false; the error goes to the log
     if len(files) > MAX_UPLOAD_FILES:
         raise HTTPException(
             status_code=413, detail=f"Upload at most {MAX_UPLOAD_FILES} files at once"
         )
     results = []
     for file in files:
-        run_id, error = None, None
-        data = file.file.read(MAX_UPLOAD_FILE_BYTES + 1)
-        if len(data) > MAX_UPLOAD_FILE_BYTES:
-            error = f"The file is larger than {MAX_UPLOAD_FILE_MB} MB"
-        else:
-            try:
+        run_id, error, retry = None, None, False
+        try:
+            data = file.file.read(MAX_UPLOAD_FILE_BYTES + 1)
+            if len(data) > MAX_UPLOAD_FILE_BYTES:
+                error = f"The file is larger than {MAX_UPLOAD_FILE_MB} MB"
+            else:
                 run_id = import_run(read_run_file(data))
-            except NebiusError as e:
-                error = str(e)
-            except DATABASE_DOWN_ERRORS:
-                error = DATABASE_DOWN_MESSAGE
-        results.append({"filename": file.filename, "id": run_id, "error": error})
+        except NebiusError as e:
+            error = str(e)
+        except DATABASE_DOWN_ERRORS:
+            error, retry = DATABASE_DOWN_MESSAGE, True
+        except Exception:
+            logger.exception("Importing the uploaded file %r failed", file.filename)
+            error = IMPORT_FAILED_MESSAGE
+        results.append(
+            {"filename": file.filename, "id": run_id, "error": error, "retry": retry}
+        )
     return results
 
 
