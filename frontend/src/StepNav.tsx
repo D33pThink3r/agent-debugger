@@ -3,14 +3,18 @@ import { IconArrowLeft, IconArrowRight } from "@tabler/icons-react";
 import classes from "./RunView.module.css";
 import { NAV_ICON } from "./theme";
 
-interface PhoneNavProps {
-  onPrevious: (() => void) | null; // null on the first AEN
-  onNext: (() => void) | null; // null on the last AEN
+interface PreviousNextButtonsProps {
+  onPrevious: (() => void) | null; // null on the first AEN or page
+  onNext: (() => void) | null; // null on the last AEN or page
 }
 
-// Previous/Next on a phone, where there is no room for side arrows. Shared by the run
-// screen and the popup, so both look and behave the same (§2 Nielsen: consistency with standards).
-export function PhoneNav({ onPrevious, onNext }: PhoneNavProps) {
+// Previous/Next buttons: on a phone, where there is no room for side arrows, in the run screen
+// and the full content popup; and for the import popup's pages of dataset runs. Shared, so
+// they all look and behave the same (§2 Nielsen: consistency with standards).
+export function PreviousNextButtons({
+  onPrevious,
+  onNext,
+}: PreviousNextButtonsProps) {
   return (
     <Group grow>
       <Button

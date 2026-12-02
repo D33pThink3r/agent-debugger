@@ -5,7 +5,7 @@ import type { Run } from "./api";
 import { getEditDiff } from "./editDiff";
 import { AenCard } from "./AenCard";
 import { FullContent } from "./FullContent";
-import { PhoneNav, StepArrow } from "./StepNav";
+import { PreviousNextButtons, StepArrow } from "./StepNav";
 import classes from "./RunView.module.css";
 
 // The tallest closed centre card in the sample run (212 px, a rejected edit whose summary
@@ -103,7 +103,7 @@ export function RunView({ run }: RunViewProps) {
       {/* On a phone the buttons sit right under the card's fixed-height slot: near the
           content and in the same place on every step. */}
       <Box hiddenFrom="sm">
-        <PhoneNav
+        <PreviousNextButtons
           onPrevious={previous ? goToPrevious : null}
           onNext={next ? goToNext : null}
         />

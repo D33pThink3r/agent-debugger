@@ -12,6 +12,22 @@ _Avoid_: Trajectory, trace, session, attempt log
 The name of a run in the ATIF file format. Used only when talking about that format.
 _Avoid_: Using it for the run in the UI or in our own discussion
 
+**Import**:
+To store a run in our database, from a dataset run or a run file, so the app can show it.
+_Avoid_: Load, add, ingest
+
+**Dataset run**:
+A run in the nebius dataset (nebius/SWE-agent-trajectories on Hugging Face), numbered from 1 in the UI by its row. Importing a dataset run twice keeps one stored run.
+_Avoid_: Row (in the UI), remote run
+
+**Run file**:
+A `.json` file that holds one run, in the same shape as a dataset run. Uploading the same run file twice stores two runs.
+_Avoid_: Trajectory file, upload (for the file)
+
+**Import popup**:
+The popup that "Import runs" in the navbar opens, with two tabs: the dataset runs, one page at a time, and an upload for run files.
+_Avoid_: Import dialog, import modal
+
 **Step**:
 One thing the agent did during a run, together with its result.
 _Avoid_: Event, action, turn

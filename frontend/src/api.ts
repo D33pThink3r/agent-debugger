@@ -33,15 +33,46 @@ export type RunSummary = Pick<
   step_count: number;
 };
 
+// One run of the nebius dataset, as the import popup lists it.
+export interface DatasetRun {
+  row: number; // the dataset row, counted from 0
+  instance_id: string;
+  task_title: string | null; // as in RunSummary
+  solved: boolean;
+  run_id: number | null; // the stored run if this row was imported, else null
+}
+
+export interface DatasetPage {
+  total: number; // how many runs the dataset has
+  runs: DatasetRun[];
+}
+
+// What happened to one uploaded file: the new run's id, or why it wasn't imported.
+export type UploadResult =
+  { id: number; error: null } | { id: null; error: string };
+
+// The most files one upload request may hold. Keep in sync with MAX_UPLOAD_FILES in
+// backend/main.py.
+export const MAX_UPLOAD_FILES = 20;
+
+// The backend answered with an error. A 502 means it works, but Hugging Face didn't send
+// what it needed. A backend that can't be reached throws a TypeError instead.
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`Request failed with status ${status}`);
+    this.status = status;
+  }
+}
+
 const API_URL = import.meta.env.DEV
   ? "http://localhost:8000"
   : `https://be.${window.location.hostname}`;
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, options);
-  if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`);
-  }
+  if (!response.ok) throw new ApiError(response.status);
   return (await response.json()) as T;
 }
 
@@ -60,4 +91,26 @@ export function listRuns(): Promise<RunSummary[]> {
 
 export function getRun(id: number): Promise<Run> {
   return request<Run>(`/api/runs/${id}`);
+}
+
+// One page of the dataset's runs, from row `offset` on.
+export function listDatasetRuns(
+  offset: number,
+  limit: number,
+): Promise<DatasetPage> {
+  const params = new URLSearchParams({
+    offset: String(offset),
+    limit: String(limit),
+  });
+  return request<DatasetPage>(`/api/datasets/nebius/runs?${params}`);
+}
+
+// Up to MAX_UPLOAD_FILES run files in one request, with one result per file, in their order.
+export function importRunFiles(files: File[]): Promise<UploadResult[]> {
+  const body = new FormData();
+  for (const file of files) body.append("files", file);
+  return request<UploadResult[]>("/api/runs/import/files", {
+    method: "POST",
+    body,
+  });
 }

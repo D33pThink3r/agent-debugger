@@ -2,7 +2,7 @@
   display: block;
   width: 100%;
   border-radius: var(--mantine-radius-lg);
-  transition: background-color 150ms var(--mosaic-easing);
+  transition: background-color var(--mosaic-hover-duration) var(--mosaic-easing);
 }
 
 .outerStep:hover {
@@ -11,8 +11,8 @@
 
 .arrow {
   transition:
-    color 150ms var(--mosaic-easing),
-    background-color 150ms var(--mosaic-easing);
+    color var(--mosaic-hover-duration) var(--mosaic-easing),
+    background-color var(--mosaic-hover-duration) var(--mosaic-easing);
 }
 
 /* Mantine's disabled fill is a cool grey; the warm page colour at half opacity fits the theme. */

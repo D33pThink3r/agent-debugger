@@ -1,0 +1,46 @@
+/* At rest a quiet dashed hairline, so the zone reads as a place to drop, not a loud button.
+   The text is centred in a column (the spans are made blocks by the flex layout). */
+.zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  width: 100%;
+  padding: var(--mantine-spacing-xl) var(--mantine-spacing-md);
+  text-align: center;
+  border: var(--mosaic-border-width) dashed var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--mosaic-color-surface);
+  transition:
+    border-color var(--mosaic-hover-duration) var(--mosaic-easing),
+    background-color var(--mosaic-hover-duration) var(--mosaic-easing);
+}
+
+.icon {
+  color: var(--mantine-color-dimmed);
+  transition: color var(--mosaic-hover-duration) var(--mosaic-easing);
+}
+
+/* Hover, a drag over the zone, and keyboard focus all say "this takes your files" the
+   same way: a coral border and a light coral tint. Keyboard focus also keeps Mantine's
+   focus ring (UnstyledButton), so focus never relies on the tint alone (§1 keyboard).
+   The dimmed text stays above 4.5:1 on the tint (§1 contrast). */
+.zone:hover,
+.zone[data-dragging],
+.zone:focus-visible {
+  border-color: var(--mantine-primary-color-filled);
+  background-color: var(--mantine-color-coral-0);
+}
+
+.zone:hover .icon,
+.zone[data-dragging] .icon,
+.zone:focus-visible .icon {
+  color: var(--mantine-primary-color-filled);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zone,
+  .icon {
+    transition: none;
+  }
+}

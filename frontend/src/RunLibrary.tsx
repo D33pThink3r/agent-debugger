@@ -1,9 +1,7 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   Anchor,
-  Button,
   Group,
-  Paper,
   SegmentedControl,
   Stack,
   Table,
@@ -12,29 +10,22 @@ import {
   useMantineTheme,
   VisuallyHidden,
 } from "@mantine/core";
-import { useReducedMotion } from "@mantine/hooks";
-import {
-  IconAlertTriangle,
-  IconCircleCheck,
-  IconCircleX,
-  type TablerIcon,
-} from "@tabler/icons-react";
 import { Link } from "react-router";
 import { listRuns, type RunSummary } from "./api";
+import { ErrorMessage } from "./ErrorMessage";
+import { useMotion } from "./hooks";
 import { ROUTES } from "./routes";
-import { BACKEND_DOWN_HINT, plural } from "./text";
 import {
-  ICON,
-  ICON_AT_FIRST_LINE,
-  NOWRAP,
-  PAGE_WIDTH,
-  TABULAR,
-  WEIGHT,
-  WRAP,
-} from "./theme";
+  getRunResult,
+  RUN_RESULT_STYLES,
+  RunRegion,
+  RunResultLabel,
+  TaskCell,
+  type RunResult,
+} from "./RunTableParts";
+import { BACKEND_DOWN_HINT, plural } from "./text";
+import { NOWRAP, PAGE_WIDTH, TABULAR } from "./theme";
 
-// The API says solved: true or false; the filter and the Result column use these words.
-type RunResult = "solved" | "failed";
 type Filter = "all" | RunResult;
 
 type LoadState =
@@ -48,12 +39,8 @@ const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 
-function getRunResult(run: RunSummary): RunResult {
-  return run.solved ? "solved" : "failed";
-}
-
 function matchesFilter(run: RunSummary, filter: Filter): boolean {
-  return filter === "all" || getRunResult(run) === filter;
+  return filter === "all" || getRunResult(run.solved) === filter;
 }
 
 // The line above the table: "4 runs", "1 solved run", "No failed runs" or "No runs yet".
@@ -64,26 +51,6 @@ function describeRuns(shown: number, total: number, filter: Filter): string {
   return plural(shown, noun);
 }
 
-interface RunResultStyle {
-  label: string;
-  icon: TablerIcon;
-  color: string;
-}
-
-// Icon and word, so the result never depends on colour alone (§1).
-const RUN_RESULT_STYLES: Record<RunResult, RunResultStyle> = {
-  solved: {
-    label: "Solved",
-    icon: IconCircleCheck,
-    color: "var(--mantine-color-positive-7)",
-  },
-  failed: {
-    label: "Failed",
-    icon: IconCircleX,
-    color: "var(--mantine-color-negative-7)",
-  },
-};
-
 // "All", then one filter per result, with the same words as the Result column.
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
@@ -93,18 +60,6 @@ const FILTERS: { value: Filter; label: string }[] = [
   })),
 ];
 
-function RunResultLabel({ run }: { run: RunSummary }) {
-  const { label, icon: Icon, color } = RUN_RESULT_STYLES[getRunResult(run)];
-  return (
-    <Group gap="xs" wrap="nowrap" c={color}>
-      <Icon {...ICON} aria-hidden />
-      <Text span inherit fw={WEIGHT.medium}>
-        {label}
-      </Text>
-    </Group>
-  );
-}
-
 function ImportDate({ run }: { run: RunSummary }) {
   return (
     <time dateTime={run.imported_at}>
@@ -113,34 +68,9 @@ function ImportDate({ run }: { run: RunSummary }) {
   );
 }
 
-// The bordered region where the runs appear. The table and the empty states share it,
-// so the page keeps its shape when a filter matches nothing (§2 Gestalt grouping).
-function RunRegion({
-  padded,
-  children,
-}: {
-  padded?: boolean;
-  children: ReactNode;
-}) {
-  const theme = useMantineTheme();
-  return (
-    <Paper
-      withBorder
-      radius="lg"
-      p={padded ? "xl" : 0}
-      bg={theme.other.surface}
-      style={{ borderColor: theme.other.hairline, overflow: "hidden" }}
-    >
-      {children}
-    </Paper>
-  );
-}
-
 // Result, Steps and Imported stay on one line, so only the task title gets cut. Step counts
 // and dates also get digits of equal width, so they line up.
 const NUMBER_STYLE = { ...NOWRAP, ...TABULAR } as const;
-// The Task column never gets narrower than this, so a run's ID stays readable on a phone.
-const TASK_MIN_WIDTH = "16ch";
 
 function RunTable({
   runs,
@@ -175,39 +105,15 @@ function RunTable({
         <Table.Tbody>
           {runs.map((run) => (
             <Table.Tr key={run.id}>
-              {/* The Task column takes the space the others leave (width 100%), and maxWidth 0
-                  stops a long title from widening it, so the title is cut instead. */}
-              <Table.Td
-                style={{ width: "100%", maxWidth: 0, minWidth: TASK_MIN_WIDTH }}
-              >
-                <Text inherit ff="monospace" style={WRAP}>
-                  {run.instance_id}
-                </Text>
-                {/* Dimmed (theme.other.muted) on white is about 6.6:1 (§1 contrast). The title attribute
-                    shows the whole title on hover; screen readers read it in full anyway.
-                    "No title" keeps every row the same height. */}
-                {run.task_title ? (
-                  <Text
-                    size="sm"
-                    c="dimmed"
-                    truncate="end"
-                    title={run.task_title}
-                  >
-                    {run.task_title}
-                  </Text>
-                ) : (
-                  <Text size="sm" c="dimmed">
-                    No title
-                  </Text>
-                )}
+              <TaskCell instanceId={run.instance_id} title={run.task_title}>
                 {/* The Imported header is hidden here, so screen readers get the word. */}
                 <Text size="xs" c="dimmed" hiddenFrom="sm" style={NUMBER_STYLE}>
                   <VisuallyHidden component="span">Imported </VisuallyHidden>
                   <ImportDate run={run} />
                 </Text>
-              </Table.Td>
+              </TaskCell>
               <Table.Td style={NOWRAP}>
-                <RunResultLabel run={run} />
+                <RunResultLabel solved={run.solved} />
               </Table.Td>
               <Table.Td ta="right" style={NUMBER_STYLE}>
                 {run.step_count}
@@ -223,15 +129,20 @@ function RunTable({
   );
 }
 
-export default function RunLibrary() {
-  const theme = useMantineTheme();
-  const reduceMotion = useReducedMotion();
+interface RunLibraryProps {
+  // Goes up after each import in the import popup, so the list loads again.
+  importCount: number;
+}
+
+export default function RunLibrary({ importCount }: RunLibraryProps) {
+  const motion = useMotion();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   // Bumped by "Try again" to load the list once more.
   const [reloadKey, setReloadKey] = useState(0);
   const [filter, setFilter] = useState<Filter>("all");
   const titleId = useId();
 
+  // After an import, the table stays until the new list replaces it, so nothing jumps.
   useEffect(() => {
     // A response that arrives after the page is left (or after a newer request) is dropped.
     let ignore = false;
@@ -246,7 +157,7 @@ export default function RunLibrary() {
     return () => {
       ignore = true;
     };
-  }, [reloadKey]);
+  }, [reloadKey, importCount]);
 
   function retry() {
     setState({ status: "loading" });
@@ -276,10 +187,8 @@ export default function RunLibrary() {
               value={filter}
               onChange={(value) => setFilter(value as Filter)}
               disabled={state.status === "loading"}
-              // The motion duration and easing for things that move (theme.ts), as on the
-              // run screen's popup; none when the user asks.
-              transitionDuration={reduceMotion ? 0 : theme.other.motionDuration}
-              transitionTimingFunction={theme.other.easing}
+              transitionDuration={motion.duration}
+              transitionTimingFunction={motion.timingFunction}
             />
           )}
 
@@ -319,25 +228,9 @@ export default function RunLibrary() {
         )}
 
         {state.status === "error" && (
-          <Stack gap="sm" align="flex-start">
-            {/* Icon and words, as on the run cards' error state (§1). */}
-            <Group
-              gap="xs"
-              wrap="nowrap"
-              align="flex-start"
-              c="var(--mantine-color-error)"
-            >
-              <IconAlertTriangle
-                {...ICON}
-                aria-hidden
-                style={ICON_AT_FIRST_LINE}
-              />
-              <Text role="alert" inherit>
-                The runs could not be loaded. {BACKEND_DOWN_HINT}
-              </Text>
-            </Group>
-            <Button onClick={retry}>Try again</Button>
-          </Stack>
+          <ErrorMessage onRetry={retry}>
+            The runs could not be loaded. {BACKEND_DOWN_HINT}
+          </ErrorMessage>
         )}
 
         {shown.length > 0 && <RunTable runs={shown} labelledBy={titleId} />}
