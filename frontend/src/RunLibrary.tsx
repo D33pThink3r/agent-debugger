@@ -22,7 +22,7 @@ import {
 import { Link } from "react-router";
 import { listRuns, type RunSummary } from "./api";
 import { ROUTES } from "./routes";
-import { plural } from "./text";
+import { BACKEND_DOWN_HINT, plural } from "./text";
 import {
   ICON,
   ICON_AT_FIRST_LINE,
@@ -228,7 +228,7 @@ export default function RunLibrary() {
   const reduceMotion = useReducedMotion();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   // Bumped by "Try again" to load the list once more.
-  const [attempt, setAttempt] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
   const [filter, setFilter] = useState<Filter>("all");
   const titleId = useId();
 
@@ -246,11 +246,11 @@ export default function RunLibrary() {
     return () => {
       ignore = true;
     };
-  }, [attempt]);
+  }, [reloadKey]);
 
   function retry() {
     setState({ status: "loading" });
-    setAttempt((n) => n + 1);
+    setReloadKey((n) => n + 1);
   }
 
   const runs = state.status === "ready" ? state.runs : [];
@@ -333,8 +333,7 @@ export default function RunLibrary() {
                 style={ICON_AT_FIRST_LINE}
               />
               <Text role="alert" inherit>
-                The runs could not be loaded. Check that the backend is running,
-                then try again.
+                The runs could not be loaded. {BACKEND_DOWN_HINT}
               </Text>
             </Group>
             <Button onClick={retry}>Try again</Button>

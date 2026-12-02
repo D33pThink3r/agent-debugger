@@ -68,9 +68,9 @@ export const theme = createTheme({
     muted: "#5f5d58",
     // The app's one easing curve, also in CSS as --mosaic-easing.
     easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-    // How long something that moves takes, in ms, also in CSS as --mosaic-duration: the
-    // popup, the filter's indicator. 0 when the user asks for reduced motion. Hover colour
-    // changes on the run screen are quicker (150 ms, RunView.module.css).
+    // How long something that moves takes, in ms: the popup and the filter's indicator
+    // read it here. 0 when the user asks for reduced motion. Hover colour changes on the
+    // run screen are quicker (150 ms, RunView.module.css).
     motionDuration: 200,
     // The gap between a navbar link and its underline, in CSS as --mosaic-underline-offset,
     // and the open page's thicker underline, in CSS as --mosaic-underline-thickness.
@@ -93,7 +93,6 @@ export const theme = createTheme({
 export const resolver: CSSVariablesResolver = (theme) => ({
   variables: {
     "--mosaic-easing": theme.other.easing,
-    "--mosaic-duration": `${theme.other.motionDuration}ms`,
     "--mosaic-underline-offset": theme.other.underlineOffset,
     "--mosaic-underline-thickness": theme.other.underlineThickness,
   },

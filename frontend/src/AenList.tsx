@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, Stack, Text, Title } from "@mantine/core";
 import { getRun, importNebiusRun, type Run } from "./api";
 import { RunView } from "./RunView";
+import { BACKEND_DOWN_HINT } from "./text";
 
 // The dataset row to import. Choosing a run comes with #5.
 const ROW = 0;
@@ -38,8 +39,7 @@ export default function AenList() {
 
       {failed && (
         <Text role="alert" c="var(--mantine-color-error)">
-          The run could not be imported. Check that the backend is running, then
-          try again.
+          The run could not be imported. {BACKEND_DOWN_HINT}
         </Text>
       )}
 
