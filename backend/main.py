@@ -173,12 +173,19 @@ class DatasetRun(NamedTuple):
     solved: bool
 
 
+class DatasetPage(NamedTuple):
+    """One page of dataset runs, and the dataset's number of runs (as fetch_rows)."""
+
+    runs: tuple[DatasetRun, ...]
+    total: int
+
+
 # The cache is per backend process and has no expiry, because the dataset's rows don't
 # change. lru_cache doesn't keep errors, so a page Hugging Face failed is fetched again.
 @lru_cache(maxsize=DATASET_PAGE_CACHE_SIZE)
-def get_dataset_page(offset: int, limit: int) -> tuple[tuple[DatasetRun, ...], int]:
-    """Return up to `limit` dataset runs from row `offset` on, with the dataset's number of
-    runs (as fetch_rows), fetched from Hugging Face the first time and then kept in memory.
+def get_dataset_page(offset: int, limit: int) -> DatasetPage:
+    """Return the page of up to `limit` dataset runs from row `offset` on, fetched from
+    Hugging Face the first time and then kept in memory.
 
     Raises like fetch_rows, and NebiusError if a run can't be read (check_run).
     """
@@ -194,7 +201,7 @@ def get_dataset_page(offset: int, limit: int) -> tuple[tuple[DatasetRun, ...], i
         )
         for row in rows
     )
-    return runs, total
+    return DatasetPage(runs, total)
 
 
 @app.get("/api/datasets/nebius/runs")
@@ -203,17 +210,17 @@ def list_dataset_runs(
     limit: int = Query(ge=1, le=MAX_DATASET_PAGE),
 ):
     with hugging_face_errors():
-        runs, total = get_dataset_page(offset, limit)
+        page = get_dataset_page(offset, limit)
     # Not cached: read on every request, so a row imported a moment ago shows its run id.
     with database_errors():
-        run_ids = db.find_nebius_runs([run.row for run in runs])
+        run_ids = db.find_nebius_runs([run.row for run in page.runs])
     # The browser gets only what the import popup lists.
     return {
-        "total": total,
+        "total": page.total,
         "runs": [
             # run_id is null until this row is imported.
             {**run._asdict(), "run_id": run_ids.get(run.row)}
-            for run in runs
+            for run in page.runs
         ],
     }
 

@@ -5,7 +5,7 @@ import pytest
 
 import db
 import main
-from conftest import client, nebius_run
+from conftest import TASK, client, nebius_run
 
 # The number of runs in the fake dataset.
 DATASET_RUNS = 1000
@@ -72,7 +72,7 @@ def test_a_page_already_fetched_is_not_fetched_again(hugging_face, imported):
     assert first["runs"][2] == {
         "row": 2,
         "instance_id": "task-2",
-        "task_title": "Fix the bug",
+        "task_title": TASK,
         "solved": True,
         "run_id": None,
     }
@@ -107,12 +107,19 @@ def test_a_row_imported_after_its_page_was_fetched_shows_its_run_id(
 
 def test_a_full_cache_drops_the_page_used_longest_ago(hugging_face, imported):
     calls, _ = hugging_face
-    for offset in range(main.DATASET_PAGE_CACHE_SIZE + 1):
+    size = main.DATASET_PAGE_CACHE_SIZE
+    for offset in range(size):
         get_page(offset, 1)
-    assert len(calls) == main.DATASET_PAGE_CACHE_SIZE + 1
+    assert len(calls) == size
 
-    # The newest page is still kept, but the first one was dropped to make room.
-    get_page(main.DATASET_PAGE_CACHE_SIZE, 1)
-    assert len(calls) == main.DATASET_PAGE_CACHE_SIZE + 1
+    # Page 0 is read again, so page 1 is now the page used longest ago.
     get_page(0, 1)
-    assert len(calls) == main.DATASET_PAGE_CACHE_SIZE + 2
+    assert len(calls) == size
+
+    # One more page overflows the cache and drops page 1, not page 0.
+    get_page(size, 1)
+    assert len(calls) == size + 1
+    get_page(0, 1)
+    assert len(calls) == size + 1
+    get_page(1, 1)
+    assert len(calls) == size + 2
