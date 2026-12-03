@@ -212,6 +212,21 @@ function FunctionCallSummary({ command }: { command: string }) {
   );
 }
 
+// The most lines of a message the card shows before it cuts the rest (Message decisions
+// #11, decision 2). Counted as rendered, so it holds at any card width.
+const MESSAGE_LINES = 3;
+
+// What the agent wrote, as prose in the reading font: a message is for people, not code
+// (#11, decision 1). Line breaks stay, so a list keeps its lines. Long text is cut after
+// MESSAGE_LINES with "…"; the whole text is in Full content (§2 overview first).
+function MessageText({ text }: { text: string }) {
+  return (
+    <Text size="sm" lineClamp={MESSAGE_LINES} style={WRAP}>
+      {text.trim()}
+    </Text>
+  );
+}
+
 interface AenContentProps {
   step: Step;
   diff: EditDiff | null; // null when the step isn't an edit we can read
@@ -246,6 +261,8 @@ export function AenContent({
         <EditSummary diff={diff} />
       ) : step.kind === "function_call" && step.command != null ? (
         <FunctionCallSummary command={step.command} />
+      ) : step.kind === "message" ? (
+        <MessageText text={step.text} />
       ) : (
         <Text ff="monospace" size="sm" truncate="end">
           {summary}
