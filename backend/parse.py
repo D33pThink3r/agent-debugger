@@ -13,6 +13,9 @@ JS_WHITESPACE = (
     "\u2028\u2029\u202f\u205f\u3000\ufeff"
 )
 
+# The kind of a step without a command: the AI only printed text.
+MESSAGE_KIND = "message"
+
 # Keep in sync with PARAMS in frontend/src/functionCall.ts: the popup names each tool's arguments.
 FUNCTION_CALLS = {
     "open",
@@ -38,7 +41,7 @@ def get_command(text: str) -> str | None:
 def get_kind(command: str | None) -> str:
     """Choose the step kind from the first word of the command."""
     if command is None:
-        return "message"
+        return MESSAGE_KIND
     words = command.split()
     if words and words[0] == "edit":
         return "edit"

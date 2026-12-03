@@ -1,0 +1,102 @@
+import re
+import shlex
+from difflib import SequenceMatcher
+from itertools import zip_longest
+from typing import NamedTuple
+
+from parse import MESSAGE_KIND
+
+# A step label is shown next to its step and compared whole, so a very long one is cut.
+MAX_STEP_LABEL_LENGTH = 80
+# A line number or a line range, such as "300" in "goto 300" or "1:4" in "edit 1:4".
+LINE_NUMBERS = re.compile(r"\d+(?::\d+)?")
+# The quotes cut off the ends of words when shlex can't split a line (split_words).
+QUOTES = "\"'"
+
+
+def split_words(line: str) -> list[str]:
+    """Split a command line like a shell, without quotes. An unclosed quote, which shlex
+    can't split, falls back to splitting at spaces."""
+    try:
+        return shlex.split(line)
+    except ValueError:
+        return [word.strip(QUOTES) for word in line.split()]
+
+
+def get_step_label(command: str | None) -> str:
+    """Return the step label of a step with this command: the command word and its first
+    argument that is neither an option ("-n") nor a line number or range, so that steps
+    of two runs that did the same thing get the same label. Other arguments are dropped."""
+    if command is None:
+        return MESSAGE_KIND
+    first_line = command.strip().split("\n")[0]
+    words = split_words(first_line)
+    arguments = [
+        word
+        for word in words[1:]
+        if not word.startswith("-") and not LINE_NUMBERS.fullmatch(word)
+    ]
+    label = " ".join(words[:1] + arguments[:1])
+    return label[:MAX_STEP_LABEL_LENGTH]
+
+
+class LabelledStep(NamedTuple):
+    position: int
+    label: str
+
+
+def label_steps(steps: list[dict]) -> list[LabelledStep]:
+    """A run's steps (as db.get_run returns them) with their positions and step labels."""
+    return [LabelledStep(s["position"], get_step_label(s["command"])) for s in steps]
+
+
+def make_pair(a: LabelledStep | None, b: LabelledStep | None, match: str) -> dict:
+    """One row of the comparison: a step of run a and one of run b, or only one of them."""
+    return {
+        "a": a.position if a else None,
+        "b": b.position if b else None,
+        "label_a": a.label if a else None,
+        "label_b": b.label if b else None,
+        "match": match,
+    }
+
+
+def compare_steps(steps_a: list[dict], steps_b: list[dict]) -> dict:
+    """Align the steps of two runs by their step labels (see GET /api/runs/compare).
+
+    Returns the pairs in order and the first divergence: the index of the first pair whose
+    match isn't "same", or None if the runs' step labels are all the same.
+    """
+    a, b = label_steps(steps_a), label_steps(steps_b)
+    # The steps both runs share at the start pair up as "same" first. difflib pairs the
+    # longest shared stretch first, and when a run repeats a step label it can pick a later
+    # step, so the runs would seem to differ from step 0 although they start the same.
+    shared = 0
+    while shared < min(len(a), len(b)) and a[shared].label == b[shared].label:
+        shared += 1
+    pairs = [
+        make_pair(step_a, step_b, "same") for step_a, step_b in zip(a[:shared], b[:shared])
+    ]
+    a, b = a[shared:], b[shared:]
+    # autojunk=False: by default, in a run of 200 or more steps, difflib ignores a label
+    # that fills more than 1% of it, such as "edit", and those steps would never match.
+    matcher = SequenceMatcher(
+        None, [s.label for s in a], [s.label for s in b], autojunk=False
+    )
+    # Each opcode covers a[i1:i2] and b[j1:j2]: equal parts pair up as "same". A replaced
+    # part pairs its steps up as "different" while both sides have one, and the rest of
+    # the longer side is "only_a" or "only_b"; a deleted or inserted part is all the rest.
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        for step_a, step_b in zip_longest(a[i1:i2], b[j1:j2]):
+            if tag == "equal":
+                match = "same"
+            elif step_a and step_b:
+                match = "different"
+            else:
+                match = "only_a" if step_a else "only_b"
+            pairs.append(make_pair(step_a, step_b, match))
+
+    first_divergence = next(
+        (i for i, p in enumerate(pairs) if p["match"] != "same"), None
+    )
+    return {"pairs": pairs, "first_divergence": first_divergence}

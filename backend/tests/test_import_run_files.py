@@ -4,13 +4,10 @@ import json
 
 import psycopg
 import pytest
-from fastapi.testclient import TestClient
 
 import db
 import main
-
-# Without "with", TestClient doesn't run the app's lifespan, so no database is needed.
-client = TestClient(main.app)
+from conftest import client
 
 
 def run_file(instance_id: str) -> bytes:

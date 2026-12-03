@@ -2,6 +2,7 @@ import logging
 import os
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
+from typing import Annotated
 
 import httpx
 import psycopg
@@ -9,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Path, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 import db
+from align import compare_steps
 from nebius import NebiusError, check_run, fetch_rows, fetch_run, read_run_file
 from parse import get_task, get_task_title, parse_steps
 from result import get_result
@@ -43,6 +45,8 @@ def healthz():
 # The errors that mean "the database can't be reached" (RuntimeError: DATABASE_URL isn't set).
 DATABASE_DOWN_ERRORS = (psycopg.OperationalError, RuntimeError)
 DATABASE_DOWN_MESSAGE = "Database is not available"
+# The 404 for a run that isn't stored, or a nebius row the dataset doesn't have.
+RUN_NOT_FOUND_MESSAGE = "Run not found"
 
 
 @contextmanager
@@ -93,7 +97,7 @@ def import_nebius_run(response: Response, row: int = Path(ge=0)):
     with hugging_face_errors():
         run = fetch_run(row)
         if run is None:
-            raise HTTPException(status_code=404, detail="Run not found")
+            raise HTTPException(status_code=404, detail=RUN_NOT_FOUND_MESSAGE)
         with database_errors():
             try:
                 run_id = import_run(run, nebius_row=row)
@@ -191,12 +195,56 @@ def list_runs():
     return runs
 
 
-@app.get("/api/runs/{run_id}")
-def get_run(run_id: int = Path(ge=1, le=2147483647)):
+# The largest run id: runs.id is a PostgreSQL INTEGER. A larger one would be a database error.
+MAX_RUN_ID = 2147483647
+# A run id in the query (?a=1) and in the path (/api/runs/1): from 1 to MAX_RUN_ID.
+RunIdQuery = Annotated[int, Query(ge=1, le=MAX_RUN_ID)]
+RunIdPath = Annotated[int, Path(ge=1, le=MAX_RUN_ID)]
+# The 422 of GET /api/runs/compare for two runs of different tasks.
+DIFFERENT_TASKS_MESSAGE = "Only runs of the same task can be compared"
+
+
+def find_run(run_id: int) -> dict:
+    """Return a stored run with its steps (db.get_run), or answer 404 if there is none."""
     with database_errors():
         run = db.get_run(run_id)
     if run is None:
-        raise HTTPException(status_code=404, detail="Run not found")
+        raise HTTPException(status_code=404, detail=RUN_NOT_FOUND_MESSAGE)
+    return run
+
+
+# Declared before GET /api/runs/{run_id}, which would otherwise take "compare" as a run id.
+@app.get("/api/runs/compare")
+def compare_runs(a: RunIdQuery, b: RunIdQuery):
+    """Align the steps of runs a and b, two runs of the same task, by their step labels.
+
+    Answers {"pairs": [...], "first_divergence": index or null}. Each pair is one row of
+    the comparison, in order, and every step of both runs is in exactly one pair:
+
+    - "a", "b": the step's position in run a and in run b (steps.position, from 0), or
+      null on the side that has no step in this row.
+    - "label_a", "label_b": those steps' step labels, such as "edit" or
+      "open src/widget.py" (see get_step_label in align.py), null where "a" or "b" is.
+    - "match": "same" (both steps have the same step label), "different" (both runs have a
+      step here, with different step labels), "only_a" or "only_b" (a step only one run
+      has).
+
+    "first_divergence" is the index in "pairs" of the first pair that isn't "same", or null
+    if the runs' step labels are all the same.
+
+    404 if either run doesn't exist, 422 if they are runs of different tasks (instance_id).
+    Any two runs of one task can be compared, solved or failed, even a run with itself.
+    """
+    run_a, run_b = find_run(a), find_run(b)
+    if run_a["instance_id"] != run_b["instance_id"]:
+        raise HTTPException(status_code=422, detail=DIFFERENT_TASKS_MESSAGE)
+    # Step labels aren't stored, so their rule can change without importing runs again.
+    return compare_steps(run_a["steps"], run_b["steps"])
+
+
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: RunIdPath):
+    run = find_run(run_id)
     # The result isn't stored, so its rules can change without importing runs again.
     for step in run["steps"]:
         step["result"] = get_result(step["kind"], step["output"])
