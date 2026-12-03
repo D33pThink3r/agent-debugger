@@ -1,0 +1,17 @@
+/* On a phone the popup fills the screen (usePopupSettings, the same breakpoint), and the list
+   of dataset runs fills what the title, the tabs and the status line leave, so the list
+   scrolls by itself instead of the whole popup. Each box from the popup down to the list
+   passes its height on: the popup's content is a column, and every box below it fills it. */
+@media (max-width: $mantine-breakpoint-sm) {
+  .column {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fill {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+}

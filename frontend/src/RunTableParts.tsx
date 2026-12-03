@@ -70,16 +70,20 @@ export function RunResultLabel({
 
 // The bordered region where the runs appear. The table and the empty states share it,
 // so the page keeps its shape when a filter matches nothing (§2 Gestalt grouping).
+// className: for the page's layout, such as the dataset runs filling a phone's screen.
 export function RunRegion({
   padded,
+  className,
   children,
 }: {
   padded?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   const theme = useMantineTheme();
   return (
     <Paper
+      className={className}
       withBorder
       radius="lg"
       p={padded ? "xl" : 0}

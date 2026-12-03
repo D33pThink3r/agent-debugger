@@ -132,6 +132,11 @@ export const theme = createTheme({
     underlineOffset: "6px",
     underlineThickness: "2px",
     headerHeight: 64,
+    // The import popup's list of dataset runs scrolls inside a box this tall, so the popup
+    // keeps one size while more runs load (§4 CLS): about seven runs, but never more than
+    // the popup has room for on a short screen. In CSS as --mosaic-dataset-list-height. On a
+    // phone the list fills the screen instead (DatasetRuns.module.css).
+    datasetListHeight: "min(32rem, 60dvh)",
   },
   components: {
     // A progress track on the warm hairline, not Mantine's cool grey.
@@ -179,6 +184,7 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mosaic-underline-offset": theme.other.underlineOffset,
     "--mosaic-underline-thickness": theme.other.underlineThickness,
     "--mosaic-disabled-opacity": String(theme.other.disabledOpacity),
+    "--mosaic-dataset-list-height": theme.other.datasetListHeight,
   },
   light: {
     "--mantine-color-body": theme.other.canvas,
@@ -254,6 +260,10 @@ export const HAIRLINE =
   "var(--mosaic-border-width) solid var(--mosaic-color-hairline)";
 // The smallest target for a pointer or a finger, in px (§1 Targets, WCAG 2.2).
 export const TARGET_SIZE = 24;
+// A dataset run's row in the import popup before it is measured, in px: the task's name and
+// its title, between the table's sm spacing, on the 4 px grid. Rows that wrap or show an
+// error are taller; the list measures each row it renders (§4 long lists).
+export const DATASET_ROW_ESTIMATE = 72;
 // The run screen's AEN band, in px: its least height is the tallest closed centre card in
 // the sample run (212 px, a rejected edit whose summary wraps at 360 px), on the 4 px
 // grid. On a taller screen the band grows to fill it (#13).
