@@ -1,42 +1,22 @@
 import type { ReactNode, Ref } from "react";
-import { Group, Paper, Stack, Text, useMantineTheme } from "@mantine/core";
-import {
-  IconAlertTriangle,
-  IconCircleCheck,
-  type TablerIcon,
-} from "@tabler/icons-react";
+import { Box, Group, Paper, Stack, Text, useMantineTheme } from "@mantine/core";
 import { getAenTitle, getTaskSummary, isTask, type Aen } from "./aens";
-import type { StepResult } from "./api";
 import { AenContent, FullContentButton } from "./AenContent";
 import type { EditDiff } from "./editDiff";
+import { ResultLabel } from "./ResultLabel";
 import { KINDS } from "./stepKinds";
-import { CARD_ICON, READING_WIDTH, RESULT_COLOR, TABULAR } from "./theme";
+import { getResult, RESULT_STYLES } from "./stepResults";
+import {
+  CARD_BORDER,
+  CARD_ICON,
+  DETAIL_LABEL_WIDTH,
+  MUTED_COLOR,
+  READING_WIDTH,
+  TABULAR,
+  WEIGHT,
+} from "./theme";
 
-interface ResultStyle {
-  label: string;
-  icon: TablerIcon | null;
-  color: string | null;
-}
-
-// Only success and error get a colour and an icon; unknown stays neutral.
-const RESULT_STYLES: Record<StepResult, ResultStyle> = {
-  success: {
-    label: "Success",
-    icon: IconCircleCheck,
-    color: RESULT_COLOR.success,
-  },
-  error: {
-    label: "Error",
-    icon: IconAlertTriangle,
-    color: RESULT_COLOR.error,
-  },
-  unknown: { label: "Unknown", icon: null, color: null },
-};
-
-const NOT_RECORDED = "Not recorded";
-
-function formatDuration(ms: number | null | undefined): string {
-  if (ms == null) return NOT_RECORDED;
+function formatDuration(ms: number): string {
   return `${(ms / 1000).toFixed(1)} s`;
 }
 
@@ -65,23 +45,27 @@ function AenFrame({ aen, faded, resultColor, children }: AenFrameProps) {
       p="md"
       bg={faded ? "transparent" : theme.other.surface}
       shadow={faded ? undefined : "sm"}
+      // A column, so a card stretched to fill the band can keep its actions at the bottom.
       style={{
         borderColor: resultColor ?? theme.other.hairline,
-        borderWidth: resultColor == null ? 1 : 2,
+        borderWidth:
+          resultColor == null ? CARD_BORDER.neutral : CARD_BORDER.result,
+        display: "flex",
+        flexDirection: "column",
       }}
     >
-      <Stack gap="sm">
+      <Stack gap="sm" flex={1}>
         <Group justify="space-between" wrap="wrap" gap="xs">
-          <Text fw={600} size="lg" c={textColor}>
+          <Text fw={WEIGHT.strong} size="lg" c={textColor}>
             {getAenTitle(aen)}
           </Text>
           <Group gap="xs" wrap="nowrap">
             <Icon
               {...CARD_ICON}
-              color={faded ? "var(--mantine-color-dimmed)" : undefined}
+              color={faded ? MUTED_COLOR : undefined}
               aria-hidden
             />
-            <Text fw={500} c={textColor}>
+            <Text fw={WEIGHT.medium} c={textColor}>
               {label}
             </Text>
           </Group>
@@ -117,8 +101,9 @@ export function AenCard({
             {getTaskSummary(aen.text)}
           </Text>
         )}
+        {/* mt="auto" keeps the action at the bottom of a card stretched to the band. */}
         {onOpenFull && (
-          <Group>
+          <Group mt="auto">
             <FullContentButton
               onOpenFull={onOpenFull}
               fullContentRef={fullContentRef}
@@ -131,27 +116,37 @@ export function AenCard({
 
   const step = aen;
   const textColor = getTextColor(faded);
-  // A missing result reads as unknown, as decided in #35.
-  const result = RESULT_STYLES[step.result ?? "unknown"];
+  const result = RESULT_STYLES[getResult(step)];
 
-  const details = [
+  // A recorded number, in mono with digits of equal width.
+  const asNumber = (text: string) => (
+    <Text
+      span
+      size="sm"
+      fw={WEIGHT.regular}
+      c={textColor}
+      ff="monospace"
+      style={TABULAR}
+    >
+      {text}
+    </Text>
+  );
+  // Each row's content, or null when the log has no value for it.
+  const details: { label: string; content: ReactNode }[] = [
     {
       label: "Duration",
-      value: formatDuration(step.duration_ms),
-      isNumber: step.duration_ms != null,
-      icon: null,
+      content:
+        step.duration_ms == null
+          ? null
+          : asNumber(formatDuration(step.duration_ms)),
     },
     {
       label: "Result",
-      value: result.label,
-      isNumber: false,
-      icon: result.icon,
+      content: <ResultLabel result={result} icon={CARD_ICON} c={textColor} />,
     },
     {
       label: "Exit code",
-      value: step.exit_code == null ? NOT_RECORDED : String(step.exit_code),
-      isNumber: step.exit_code != null,
-      icon: null,
+      content: step.exit_code == null ? null : asNumber(String(step.exit_code)),
     },
   ];
 
@@ -159,43 +154,27 @@ export function AenCard({
     <AenFrame aen={step} faded={faded} resultColor={result.color}>
       <Stack
         component="dl"
-        gap={4}
+        gap="xxs"
         m={0}
         visibleFrom={faded ? "md" : undefined}
       >
         {/* A row the log has no value for is hidden: less to read, nothing lost. */}
         {details
-          .filter((detail) => detail.value !== NOT_RECORDED)
+          .filter((detail) => detail.content !== null)
           .map((detail) => (
             <Group key={detail.label} gap="xs" wrap="nowrap">
               <Text
                 component="dt"
                 size="sm"
-                w={72}
+                w={DETAIL_LABEL_WIDTH}
                 c="dimmed"
                 style={{ flexShrink: 0 }}
               >
                 {detail.label}
               </Text>
-              <Group component="dd" gap="xs" m={0} wrap="nowrap">
-                {detail.icon && (
-                  <detail.icon
-                    {...CARD_ICON}
-                    color={result.color ?? undefined}
-                    aria-hidden
-                  />
-                )}
-                <Text
-                  span
-                  size="sm"
-                  fw={400}
-                  c={textColor}
-                  ff={detail.isNumber ? "monospace" : undefined}
-                  style={detail.isNumber ? TABULAR : undefined}
-                >
-                  {detail.value}
-                </Text>
-              </Group>
+              <Box component="dd" m={0}>
+                {detail.content}
+              </Box>
             </Group>
           ))}
       </Stack>

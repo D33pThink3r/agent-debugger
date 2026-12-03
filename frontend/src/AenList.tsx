@@ -27,7 +27,8 @@ export default function AenList() {
   }
 
   return (
-    <Stack align="flex-start" gap="md" mt="md" aria-busy={loading}>
+    // flex={1} down to RunView lets the card band fill the screen's height (#13).
+    <Stack align="flex-start" gap="md" mt="md" flex={1} aria-busy={loading}>
       <Button onClick={handleImport} loading={loading}>
         Import run
       </Button>
@@ -45,8 +46,8 @@ export default function AenList() {
       )}
 
       {run && (
-        <Stack gap="xl" w="100%">
-          <Stack component="section" gap="sm">
+        <Stack gap="xl" w="100%" flex={1}>
+          <Stack component="section" gap="sm" flex={1}>
             <Title
               order={2}
               ff="monospace"

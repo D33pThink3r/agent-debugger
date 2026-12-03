@@ -1,0 +1,182 @@
+/* The timeline bar (#13). The --timeline-* values come from theme.ts, set in Timeline.tsx.
+   The wave and the strip are drawn in an SVG behind Slider, which places the playhead and
+   the step numbers and takes the clicks, drags and keys. */
+
+/* The visible part. The padding keeps the playhead's grip inside it. */
+.viewport {
+  overflow: hidden;
+  padding-top: calc(var(--timeline-grip) / 2);
+}
+
+/* A window fades out at an edge where more steps are hidden. The mask's colour only sets
+   how opaque the content is. */
+.viewport[data-windowed] {
+  --fade-start: 0px;
+  --fade-end: 0px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade-start),
+    black calc(100% - var(--fade-end)),
+    transparent
+  );
+}
+
+.viewport[data-more-start] {
+  --fade-start: var(--timeline-fade);
+}
+
+.viewport[data-more-end] {
+  --fade-end: var(--timeline-fade);
+}
+
+/* In a window a sideways drag pans the wave (Timeline.tsx), and an up or down swipe still
+   scrolls the page. Slider would block both. */
+.viewport[data-windowed],
+.viewport[data-windowed] .root {
+  touch-action: pan-y;
+}
+
+/* The whole run. In a window it is wider than the viewport and slides under the playhead;
+   the playhead moves with it at the same pace, so it stays in the middle. */
+.content {
+  position: relative;
+  transition: translate var(--mosaic-duration-motion) var(--mosaic-easing);
+}
+
+/* The axis the wave is mirrored around. */
+.content::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--timeline-wave-height) / 2);
+  inset-inline: var(--timeline-inset);
+  border-top: var(--timeline-axis);
+}
+
+.drawing {
+  position: absolute;
+  top: 0;
+  inset-inline-start: var(--timeline-inset);
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Bars before the playhead are ink, the rest faint, so the run's progress reads at once.
+   A bar's height is its scale (from the Gaussian), so it glides without a layout change. */
+.waveBar {
+  fill: var(--mosaic-color-faint);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    scale var(--mosaic-duration-motion) var(--mosaic-easing),
+    fill var(--mosaic-duration-motion) var(--mosaic-easing);
+}
+
+.waveBar[data-played] {
+  fill: var(--mantine-color-dimmed);
+}
+
+/* Where a click would land, while the pointer is over the timeline. */
+.hoverMark {
+  fill: var(--mantine-color-dimmed);
+}
+
+/* Slider: the wave and the strip are the control, with the step numbers in a row under
+   them. The padding keeps the playhead's grip inside the bar at either end. */
+.root {
+  height: calc(var(--timeline-drawing-height) + var(--timeline-axis-height));
+  padding-inline: var(--timeline-inset);
+}
+
+.trackContainer {
+  height: var(--timeline-drawing-height);
+  align-items: flex-start;
+}
+
+/* The track has no size of its own: it is the axis, drawn by .content::before. */
+.track {
+  height: 0;
+  margin-top: calc(var(--timeline-wave-height) / 2);
+}
+
+.track::before,
+.fill,
+.mark {
+  display: none;
+}
+
+.markWrapper {
+  inset-inline-start: var(--mark-offset);
+}
+
+.markLabel {
+  position: absolute;
+  top: calc(var(--timeline-drawing-height) - var(--timeline-wave-height) / 2);
+  line-height: var(--timeline-axis-height);
+  transform: translateX(-50%);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--mantine-color-dimmed);
+}
+
+/* The name of the step under the pointer, or of the playhead's step while a keyboard has
+   it focused, in the row of step numbers (§1: timeline markers show a label on hover and
+   focus). It covers the numbers under it, which Slider puts at z-index 2. */
+.stepName {
+  position: absolute;
+  z-index: 3;
+  top: var(--timeline-drawing-height);
+  padding-inline: var(--mantine-spacing-xxs);
+  line-height: var(--timeline-axis-height);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: var(--timeline-name-weight);
+  white-space: nowrap;
+  color: var(--mantine-color-text);
+  background-color: var(--mantine-color-body);
+  pointer-events: none;
+}
+
+/* The playhead: a coral line through the wave, with a round grip on top. It glides to a
+   new AEN, but follows the pointer at once while dragging. */
+.playhead {
+  width: var(--timeline-playhead-width);
+  height: var(--timeline-wave-height);
+  border: 0;
+  border-radius: var(--timeline-playhead-width);
+  background-color: var(--slider-color);
+  transition-property: left, box-shadow, transform;
+  transition-duration: var(--mosaic-duration-motion);
+  transition-timing-function: var(--mosaic-easing);
+}
+
+.playhead::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--timeline-grip) / -2);
+  left: 50%;
+  translate: -50% 0;
+  width: var(--timeline-grip);
+  height: var(--timeline-grip);
+  border-radius: 50%;
+  background-color: var(--slider-color);
+}
+
+/* While dragging the playhead, or panning the wave in a window, everything follows the
+   pointer at once. */
+.playhead[data-dragging],
+.viewport[data-panning] .playhead {
+  transition-property: box-shadow, transform;
+}
+
+.viewport[data-panning] .content {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content,
+  .waveBar,
+  .playhead {
+    transition: none;
+  }
+}

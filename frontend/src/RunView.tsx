@@ -5,12 +5,11 @@ import type { Run } from "./api";
 import { getEditDiff } from "./editDiff";
 import { AenCard } from "./AenCard";
 import { FullContent } from "./FullContent";
+import { RunOverview } from "./RunOverview";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
+import { Timeline } from "./Timeline";
+import { BAND_HEIGHT } from "./theme";
 import classes from "./RunView.module.css";
-
-// The tallest closed centre card in the sample run (212 px, a rejected edit whose summary
-// wraps at 360 px), on the 4 px grid.
-const BAND_HEIGHT = 212;
 
 interface RunViewProps {
   run: Run;
@@ -19,6 +18,8 @@ interface RunViewProps {
 export function RunView({ run }: RunViewProps) {
   const [centre, setCentre] = useState(0);
   const [fullOpen, setFullOpen] = useState(false);
+  // The AEN under the pointer on the timeline, named in the run overview before a click.
+  const [hovered, setHovered] = useState<number | null>(null);
   // The centre card's "Full content" button. After Previous or Next in the popup, the
   // button that opened it is gone, so focus returns to the current one instead.
   const fullContentRef = useRef<HTMLButtonElement>(null);
@@ -43,15 +44,18 @@ export function RunView({ run }: RunViewProps) {
   }
 
   return (
-    <Stack gap="sm" w="100%">
-      {/* Cards and arrows are centred in a band of fixed height, so the arrows stay put
-          while stepping through (§2 Nielsen: consistency with standards; controls don't move). A centre card taller
-          than the band (an open badge or reason) grows downward. */}
+    <Stack gap="sm" w="100%" flex={1}>
+      {/* Cards and arrows sit in a band whose height depends only on the screen, so the
+          arrows stay put while stepping through (§2 Nielsen: consistency with standards;
+          controls don't move). The band fills the room the screen has, and the centre
+          card fills the band. A centre card taller than that (an open badge or reason)
+          grows downward. */}
       <Group
         wrap="nowrap"
-        align="flex-start"
+        align="stretch"
         gap="xs"
         w="100%"
+        className={classes.row}
         style={{ "--band-height": `${BAND_HEIGHT}px` }}
       >
         <Box visibleFrom="sm" className={classes.band} style={{ flex: 2 }}>
@@ -66,14 +70,14 @@ export function RunView({ run }: RunViewProps) {
           )}
         </Box>
 
-        <Center visibleFrom="sm" h={BAND_HEIGHT}>
+        <Center visibleFrom="sm">
           <StepArrow
             direction="previous"
             onClick={previous ? goToPrevious : null}
           />
         </Center>
 
-        <Box className={classes.band} style={{ flex: 3 }}>
+        <Box className={classes.band} mod="fill" style={{ flex: 3 }}>
           <AenCard
             aen={current}
             faded={false}
@@ -83,7 +87,7 @@ export function RunView({ run }: RunViewProps) {
           />
         </Box>
 
-        <Center visibleFrom="sm" h={BAND_HEIGHT}>
+        <Center visibleFrom="sm">
           <StepArrow direction="next" onClick={next ? goToNext : null} />
         </Center>
 
@@ -108,6 +112,24 @@ export function RunView({ run }: RunViewProps) {
           onNext={next ? goToNext : null}
         />
       </Box>
+
+      {/* Under the AENs, and on a phone under Previous and Next, so neither moves (#13).
+          With only the task there is nothing to move between. */}
+      {aens.length > 1 && (
+        <>
+          <Timeline
+            aens={aens}
+            centre={centre}
+            hovered={hovered}
+            onChange={setCentre}
+            onHover={setHovered}
+          />
+          {/* sm on top of the Stack's sm: the overview is a group of its own (§2 Gestalt). */}
+          <Box mt="sm">
+            <RunOverview aens={aens} centre={centre} hovered={hovered} />
+          </Box>
+        </>
+      )}
 
       {run.steps.length === 0 && <Text>This run has no steps</Text>}
 

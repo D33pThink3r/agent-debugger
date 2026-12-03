@@ -1,5 +1,6 @@
 import {
   createTheme,
+  Progress,
   Table,
   Tabs,
   type MantineColorsTuple,
@@ -54,12 +55,27 @@ export const WEIGHT = { regular: 400, medium: 500, strong: 600 } as const;
 const CANVAS = "#faf9f5";
 const HAIRLINE_COLOR = "rgba(20, 20, 19, 0.12)";
 
+// Theme colours as CSS, for props that take a colour, so no component types a variable
+// name by hand. Each comes from the resolver below.
+// The hairline as a fill, such as the task's segment on the timeline.
+export const HAIRLINE_INK = "var(--mosaic-color-hairline)";
+// Icons and marks that support text, such as a kind's icon in the run overview.
+export const MUTED_COLOR = "var(--mantine-color-dimmed)";
+// The default text colour, for a prop whose own default isn't the text colour.
+export const TEXT_COLOR = "var(--mantine-color-text)";
+// An unknown result: its ink in a chart, and its badge's background.
+export const UNKNOWN_INK = "var(--mosaic-color-unknown)";
+export const UNKNOWN_TINT = "var(--mosaic-color-unknown-tint)";
+
 export const theme = createTheme({
   primaryColor: "coral",
   primaryShade: 8,
   black: "#141413",
   colors: { coral, positive, negative },
   spacing: {
+    // 4 px: between lines that belong together, such as a card's detail rows, or a file
+    // path and its note.
+    xxs: "0.25rem",
     xs: "0.5rem",
     sm: "0.75rem",
     md: "1rem",
@@ -76,12 +92,28 @@ export const theme = createTheme({
     // read as a place to drop (§2 Gestalt grouping).
     dropBorder: "rgba(20, 20, 19, 0.28)",
     muted: "#5f5d58",
+    // Ink for marks that are there but not in focus, such as the timeline's bars after the
+    // playhead. In CSS as --mosaic-color-faint.
+    faint: "rgba(20, 20, 19, 0.24)",
+    // A neutral that still carries meaning, such as an unknown result in a chart: 3.4:1 on
+    // the canvas, so it meets the 3:1 for graphics (§1). In CSS as --mosaic-color-unknown.
+    unknownInk: "#8a8882",
+    // The background of an unknown result's badge: as light as the hover tint, but its own
+    // token, so changing the hover doesn't change the badge. In CSS as
+    // --mosaic-color-unknown-tint.
+    unknownTint: "rgba(20, 20, 19, 0.04)",
+    // A control that can't be used right now, such as Previous on the first step. In CSS
+    // as --mosaic-disabled-opacity.
+    disabledOpacity: 0.5,
     // The app's one easing curve, also in CSS as --mosaic-easing.
     easing: "cubic-bezier(0.22, 1, 0.36, 1)",
     // How long something that moves takes, in ms: the popups and the filter's indicator
-    // read it here (useMotion in hooks.ts). 0 when the user asks for reduced motion.
+    // read it here (useMotion in hooks.ts), and the timeline's playhead and bars in CSS as
+    // --mosaic-duration-motion. 0 (in JS) or no transition (in CSS) when the user asks for
+    // reduced motion.
     motionDuration: 200,
-    // Hover colour changes are quicker, in CSS as --mosaic-hover-duration.
+    // Hover colour changes are quicker, in CSS as --mosaic-hover-duration. Each CSS rule
+    // that uses it turns it off under reduced motion.
     hoverDuration: "150ms",
     // The width of the app's own borders (the hairline, the dropzone), in CSS as
     // --mosaic-border-width.
@@ -91,9 +123,12 @@ export const theme = createTheme({
     underlineOffset: "6px",
     underlineThickness: "2px",
     headerHeight: 64,
-    footerHeight: 64,
   },
   components: {
+    // A progress track on the warm hairline, not Mantine's cool grey.
+    Progress: Progress.extend({
+      styles: { root: { backgroundColor: HAIRLINE_INK } },
+    }),
     // The defaults of every table, not only the tables of runs: a new table gets them too.
     // Today the only tables are the run library and the import popup's dataset runs, which
     // look alike this way. Headers are quieter than the values below them, so the two rows read apart, and sit on
@@ -123,9 +158,11 @@ export const resolver: CSSVariablesResolver = (theme) => ({
   variables: {
     "--mosaic-easing": theme.other.easing,
     "--mosaic-hover-duration": theme.other.hoverDuration,
+    "--mosaic-duration-motion": `${theme.other.motionDuration}ms`,
     "--mosaic-border-width": theme.other.borderWidth,
     "--mosaic-underline-offset": theme.other.underlineOffset,
     "--mosaic-underline-thickness": theme.other.underlineThickness,
+    "--mosaic-disabled-opacity": String(theme.other.disabledOpacity),
   },
   light: {
     "--mantine-color-body": theme.other.canvas,
@@ -133,6 +170,9 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mantine-color-error": "var(--mantine-color-negative-8)",
     "--mosaic-color-hover": theme.other.hoverTint,
     "--mosaic-color-hairline": theme.other.hairline,
+    "--mosaic-color-faint": theme.other.faint,
+    "--mosaic-color-unknown": theme.other.unknownInk,
+    "--mosaic-color-unknown-tint": theme.other.unknownTint,
     "--mosaic-color-surface": theme.other.surface,
     "--mosaic-color-drop-border": theme.other.dropBorder,
   },
@@ -182,6 +222,58 @@ export const RESULT_COLOR = {
 } as const;
 // Error messages and their icons: negative.8 (the resolver's --mantine-color-error).
 export const ERROR_TEXT_COLOR = "var(--mantine-color-error)";
+// Text in a success colour, such as an added diff line: positive.8, for the same contrast.
+export const SUCCESS_TEXT_COLOR = "var(--mantine-color-positive-8)";
+// The light background of a result's badge (Mantine's light variant).
+export const RESULT_TINT = {
+  success: "var(--mantine-color-positive-light)",
+  error: "var(--mantine-color-negative-light)",
+} as const;
+// The paler background of a whole line of code in a result's colour, such as a key line or
+// a changed diff line, so the code on it stays easy to read.
+export const RESULT_WASH = {
+  success: "var(--mantine-color-positive-0)",
+  error: "var(--mantine-color-negative-0)",
+} as const;
 // The quiet 1 px line that separates regions (§2 Gestalt grouping).
 export const HAIRLINE =
   "var(--mosaic-border-width) solid var(--mosaic-color-hairline)";
+// The smallest target for a pointer or a finger, in px (§1 Targets, WCAG 2.2).
+export const TARGET_SIZE = 24;
+// The run screen's AEN band, in px: its least height is the tallest closed centre card in
+// the sample run (212 px, a rejected edit whose summary wraps at 360 px), on the 4 px
+// grid. On a taller screen the band grows to fill it (#13).
+export const BAND_HEIGHT = 212;
+// An AEN card's border, in px: thin and neutral without a result, thicker in the result's
+// colour (§1: the colour is paired with an icon and a word).
+export const CARD_BORDER = { neutral: 1, result: 2 } as const;
+// The label column of an AEN card's details, in px, so the values line up.
+export const DETAIL_LABEL_WIDTH = 72;
+// The timeline bar (#13), in px. A wave of thin bars mirrored around an axis: their heights
+// are a Gaussian that peaks at the playhead (the centre AEN). Under it, a strip with one
+// segment per AEN (each step in its result's colour, the task in the hairline's), and a
+// notch under each error.
+export const TIMELINE = {
+  // The wave is the control you click or drag, far taller than TARGET_SIZE.
+  waveHeight: 80,
+  axisHeight: TARGET_SIZE, // the row of step numbers under the strip
+  barPitch: 5, // from one bar to the next
+  barWidth: 2,
+  barMin: 4, // a bar far from the playhead
+  sigma: 20, // the Gaussian's σ: how wide the peak is
+  playheadWidth: 3,
+  grip: 10, // the round grip on top of the playhead
+  stripGap: 6, // between the wave and the strip
+  stripHeight: 10,
+  segmentGap: 2, // between two segments of the strip
+  notch: 5, // the notch under an error segment: its height and half its width
+  // Each step gets at least this much room, so a step's own target is 24 px wide (§1
+  // Targets). When a run doesn't fit, the timeline becomes a window that slides to keep
+  // the playhead in the middle.
+  stepMin: TARGET_SIZE,
+  fade: 32, // the faded edge of the window, where more steps are hidden
+  tickSpacing: 48, // the least room between two step numbers
+  // About half the width of a step's name ("Step 140") in the row of numbers: closer to
+  // an edge than this, the name lines up with the edge instead of centring.
+  nameRoom: 32,
+} as const;

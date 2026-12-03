@@ -37,12 +37,17 @@ import { KINDS } from "./stepKinds";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
 import {
   CODE_TEXT,
+  ERROR_TEXT_COLOR,
   HAIRLINE,
   ICON,
   ICON_AT_FIRST_LINE,
+  MUTED_COLOR,
   READING_WIDTH,
   RESULT_COLOR,
+  RESULT_WASH,
+  SUCCESS_TEXT_COLOR,
   TABULAR,
+  WEIGHT,
   WRAP,
 } from "./theme";
 
@@ -84,8 +89,8 @@ function Section({
       }}
     >
       <Group gap="xs" px="sm" py="xs" style={{ borderBottom: HAIRLINE }}>
-        <Icon {...ICON} color="var(--mantine-color-dimmed)" aria-hidden />
-        <Text component="h3" size="sm" fw={500} lh={lineHeight} m={0}>
+        <Icon {...ICON} color={MUTED_COLOR} aria-hidden />
+        <Text component="h3" size="sm" fw={WEIGHT.medium} lh={lineHeight} m={0}>
           {label}
         </Text>
         {meta && <Box ml="auto">{meta}</Box>}
@@ -149,7 +154,7 @@ function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
         gap: "var(--mantine-spacing-xs)",
         alignItems: "flex-start",
         padding: "2px var(--mantine-spacing-xs)",
-        backgroundColor: "var(--mantine-color-negative-0)",
+        backgroundColor: RESULT_WASH.error,
         boxShadow: `inset 3px 0 0 ${RESULT_COLOR.error}`,
       }}
     />
@@ -163,12 +168,12 @@ const DIFF_STYLES: Record<
   { background?: string; color?: string; word?: string }
 > = {
   "+": {
-    background: "var(--mantine-color-positive-0)",
-    color: "var(--mantine-color-positive-8)",
+    background: RESULT_WASH.success,
+    color: SUCCESS_TEXT_COLOR,
   },
   "-": {
-    background: "var(--mantine-color-negative-0)",
-    color: "var(--mantine-color-negative-8)",
+    background: RESULT_WASH.error,
+    color: ERROR_TEXT_COLOR,
     word: "Removed: ",
   },
   " ": {},
@@ -201,19 +206,19 @@ function DiffContent({ diff }: { diff: EditDiff }) {
   const fromEarlierStep = diff.pathGuessed || diff.origin === "reconstructed";
   return (
     <Stack gap="sm">
-      <Stack gap={4}>
+      <Stack gap="xxs">
         <EditPath diff={diff} overflow="wrap" />
         {/* The loudest note: without it, the tinted rows look like a real change
             (§2 visual hierarchy, §2 icons with text). */}
         {diff.applied === "no" && (
-          <Group gap={4} wrap="nowrap">
+          <Group gap="xxs" wrap="nowrap">
             <IconAlertTriangle
               {...ICON}
               color={RESULT_COLOR.error}
               style={{ flexShrink: 0 }}
               aria-hidden
             />
-            <Text size="sm" fw={500}>
+            <Text size="sm" fw={WEIGHT.medium}>
               The edit was rejected, so the file didn't change
             </Text>
           </Group>
@@ -253,13 +258,9 @@ function KeyLineSummary({ counts }: { counts: Map<KeyLineKind, number> }) {
   return (
     <Group gap="sm" wrap="nowrap">
       {KEY_LINE_KINDS.filter((k) => counts.has(k.kind)).map((badge) => (
-        <Group key={badge.kind} gap={4} wrap="nowrap">
-          <badge.icon
-            {...ICON}
-            color="var(--mantine-color-negative-8)"
-            aria-hidden
-          />
-          <Text size="xs" lh={lineHeight} c="negative.8">
+        <Group key={badge.kind} gap="xxs" wrap="nowrap">
+          <badge.icon {...ICON} color={ERROR_TEXT_COLOR} aria-hidden />
+          <Text size="xs" lh={lineHeight} c={ERROR_TEXT_COLOR}>
             {badge.badge(counts.get(badge.kind) ?? 0)}
           </Text>
         </Group>
@@ -339,7 +340,7 @@ export function FullContent({
         py="sm"
         style={{ borderBottom: HAIRLINE }}
       >
-        <Modal.Title fw={600}>{title}</Modal.Title>
+        <Modal.Title fw={WEIGHT.strong}>{title}</Modal.Title>
         <Modal.CloseButton
           size={closeButtonSize}
           aria-label="Close full content"

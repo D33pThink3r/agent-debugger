@@ -20,16 +20,16 @@ import {
   type KeyLineKind,
 } from "./aenDetails";
 import { getEditSummary, type EditDiff } from "./editDiff";
-import { HAIRLINE, ICON, WRAP } from "./theme";
+import { HAIRLINE, ICON, MUTED_COLOR, WEIGHT, WRAP } from "./theme";
 
 // Secondary buttons: a raised surface with a hairline reads as clickable (§2 Nielsen: consistency with standards),
 // while the red badges stay the loudest thing on the card. Icons take the muted role.
 const SECONDARY_BUTTON = {
   variant: "default",
   size: "compact-sm",
-  fw: 500,
+  fw: WEIGHT.medium,
 } as const;
-const MUTED_ICON = { ...ICON, color: "var(--mantine-color-dimmed)" } as const;
+const MUTED_ICON = { ...ICON, color: MUTED_COLOR } as const;
 
 interface FullContentButtonProps {
   onOpenFull: () => void;
@@ -82,7 +82,7 @@ export function EditPath({ diff, overflow }: EditPathProps) {
   // "/" in place, which truncate="start" would otherwise move. The note sits outside the
   // cut text, because truncate="start" is right-to-left and would put it first or cut it.
   return (
-    <Group gap={4} wrap="nowrap">
+    <Group gap="xxs" wrap="nowrap">
       <Text
         ff="monospace"
         size="sm"
@@ -105,7 +105,7 @@ export function EditPath({ diff, overflow }: EditPathProps) {
 // (§2 overview first, details on demand).
 function EditSummary({ diff }: { diff: EditDiff }) {
   return (
-    <Stack gap={4}>
+    <Stack gap="xxs">
       <EditPath diff={diff} overflow="truncate" />
       <Text size="sm" c="dimmed">
         {getEditSummary(diff)}
@@ -141,7 +141,9 @@ export function AenContent({
   const { lines, byLine, counts } = getOutputKeyLines(step);
 
   return (
-    <Stack gap="sm">
+    // flex={1} with mt="auto" on the actions keeps them at the bottom of a card stretched
+    // to fill the band.
+    <Stack gap="sm" flex={1}>
       {diff ? (
         <EditSummary diff={diff} />
       ) : (
@@ -199,7 +201,7 @@ export function AenContent({
         </Stack>
       )}
       {/* The card's actions in one row; the reason opens below the row, not between them. */}
-      <Stack gap="xs">
+      <Stack gap="xs" mt="auto">
         <Group gap="xs">
           {reason && (
             <Button
