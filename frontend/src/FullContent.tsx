@@ -514,7 +514,7 @@ export function FullContent({
               meta={<KeyLineSummary counts={output.counts} />}
             >
               {step.output === "" ? (
-                <Text c="dimmed">No output</Text>
+                <Text c="dimmed">{kind.emptyOutput ?? "No output"}</Text>
               ) : (
                 // A new OutputLines per step, so Previous or Next starts it collapsed again.
                 <OutputLines

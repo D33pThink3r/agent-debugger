@@ -12,6 +12,7 @@ interface KindInfo {
   label: string; // the card's kind label
   contentLabel: string; // the popup's main section; a message has no command, so it shows its text
   outputLabel?: string; // the popup's output section, when it isn't "Output"
+  emptyOutput?: string; // what that section says when it's empty, when it isn't "No output"
   icon: TablerIcon;
 }
 
@@ -24,6 +25,7 @@ export const KINDS: Record<AenKind, KindInfo> = {
     contentLabel: "Tool and arguments",
     // What a tool gives back is a value, not a program's output (#10).
     outputLabel: "Returned value",
+    emptyOutput: "Nothing returned",
     icon: IconMathFunction,
   },
   command: { label: "Command", contentLabel: "Command", icon: IconTerminal2 },
