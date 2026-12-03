@@ -1,4 +1,11 @@
-import { Fragment, useId, useState, type Ref } from "react";
+import {
+  Fragment,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import {
   Box,
   Button,
@@ -216,12 +223,42 @@ function FunctionCallSummary({ command }: { command: string }) {
 // #11, decision 2). Counted as rendered, so it holds at any card width.
 const MESSAGE_LINES = 3;
 
+interface MessageTextProps {
+  text: string;
+  open: boolean; // the whole text shows, after "Show more"
+  id: string; // for the toggle's aria-controls
+  onCutChange: (cut: boolean) => void; // whether the closed text is cut, so the toggle shows
+}
+
 // What the agent wrote, as prose in the reading font: a message is for people, not code
 // (#11, decision 1). Line breaks stay, so a list keeps its lines. Long text is cut after
-// MESSAGE_LINES with "…"; the whole text is in Full content (§2 overview first).
-function MessageText({ text }: { text: string }) {
+// MESSAGE_LINES with "…" until "Show more" opens it (§2 overview first, details on demand).
+function MessageText({ text, open, id, onCutChange }: MessageTextProps) {
+  const ref = useRef<HTMLParagraphElement>(null);
+
+  // Whether the clamp hides anything, measured, not guessed from the text: it depends on
+  // the card's width and the font. Checked again when the card resizes and when the web
+  // font has loaded. While open, the last answer stands, so "Show less" stays.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || open) return;
+    const check = () =>
+      onCutChange(element.scrollHeight > element.clientHeight + 1);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    void document.fonts.ready.then(check);
+    return () => observer.disconnect();
+  }, [open, text, onCutChange]);
+
   return (
-    <Text size="sm" lineClamp={MESSAGE_LINES} style={WRAP}>
+    <Text
+      ref={ref}
+      id={id}
+      size="sm"
+      lineClamp={open ? undefined : MESSAGE_LINES}
+      style={WRAP}
+    >
       {text.trim()}
     </Text>
   );
@@ -249,6 +286,11 @@ export function AenContent({
   const reasonId = useId();
   // The same chevrons as the badges: one disclosure convention on the card.
   const ReasonChevron = reasonOpen ? IconChevronUp : IconChevronDown;
+  // A message's "Show more": open, and whether the closed text is cut (#11, decisions 3, 4).
+  const [messageOpen, setMessageOpen] = useState(false);
+  const [messageCut, setMessageCut] = useState(false);
+  const messageId = useId();
+  const MessageChevron = messageOpen ? IconChevronUp : IconChevronDown;
   const theme = useMantineTheme();
 
   const { lines, byLine, counts } = getOutputKeyLines(step);
@@ -262,7 +304,12 @@ export function AenContent({
       ) : step.kind === "function_call" && step.command != null ? (
         <FunctionCallSummary command={step.command} />
       ) : step.kind === "message" ? (
-        <MessageText text={step.text} />
+        <MessageText
+          text={step.text}
+          open={messageOpen}
+          id={messageId}
+          onCutChange={setMessageCut}
+        />
       ) : (
         <Text ff="monospace" size="sm" truncate="end">
           {summary}
@@ -329,6 +376,20 @@ export function AenContent({
               onClick={() => setReasonOpen(!reasonOpen)}
             >
               Reason
+            </Button>
+          )}
+          {/* Only when the text is cut: a button that changes nothing is noise (#11,
+              decision 4). The Reason toggle's look and chevrons: one disclosure
+              convention on the card (§2 consistency); aria-expanded says the state (§1). */}
+          {step.kind === "message" && messageCut && (
+            <Button
+              {...SECONDARY_BUTTON}
+              aria-expanded={messageOpen}
+              aria-controls={messageId}
+              leftSection={<MessageChevron {...MUTED_ICON} aria-hidden />}
+              onClick={() => setMessageOpen(!messageOpen)}
+            >
+              {messageOpen ? "Show less" : "Show more"}
             </Button>
           )}
           <FullContentButton
