@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Path, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 import db
+from align import compare_steps
 from nebius import NebiusError, check_run, fetch_rows, fetch_run, read_run_file
 from parse import get_task, get_task_title, parse_steps
 from result import get_result
@@ -191,12 +192,55 @@ def list_runs():
     return runs
 
 
-@app.get("/api/runs/{run_id}")
-def get_run(run_id: int = Path(ge=1, le=2147483647)):
+# The largest run id: runs.id is a PostgreSQL INTEGER. A larger one would be a database error.
+MAX_RUN_ID = 2147483647
+
+
+def find_run(run_id: int) -> dict:
+    """Return a stored run with its steps (db.get_run), or answer 404 if there is none."""
     with database_errors():
         run = db.get_run(run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
+    return run
+
+
+# Declared before GET /api/runs/{run_id}, which would otherwise take "compare" as a run id.
+@app.get("/api/runs/compare")
+def compare_runs(
+    a: int = Query(ge=1, le=MAX_RUN_ID), b: int = Query(ge=1, le=MAX_RUN_ID)
+):
+    """Align the steps of runs a and b, two runs of the same task, by their step labels.
+
+    Answers {"pairs": [...], "first_divergence": index or null}. Each pair is one row of
+    the comparison, in order, and every step of both runs is in exactly one pair:
+
+    - "a", "b": the step's position in run a and in run b (steps.position, from 0), or
+      null on the side that has no step in this row.
+    - "label_a", "label_b": those steps' step labels, such as "edit" or
+      "open src/widget.py" (see get_step_label in align.py), null where "a" or "b" is.
+    - "match": "same" (both steps have the same step label), "different" (both runs have a
+      step here, with different step labels), "only_a" or "only_b" (a step only one run
+      has).
+
+    "first_divergence" is the index in "pairs" of the first pair that isn't "same", or null
+    if the runs' step labels are all the same.
+
+    404 if either run doesn't exist, 422 if they are runs of different tasks (instance_id).
+    Any two runs of one task can be compared, solved or failed, even a run with itself.
+    """
+    run_a, run_b = find_run(a), find_run(b)
+    if run_a["instance_id"] != run_b["instance_id"]:
+        raise HTTPException(
+            status_code=422, detail="Only runs of the same task can be compared"
+        )
+    # Step labels aren't stored, so their rule can change without importing runs again.
+    return compare_steps(run_a["steps"], run_b["steps"])
+
+
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: int = Path(ge=1, le=MAX_RUN_ID)):
+    run = find_run(run_id)
     # The result isn't stored, so its rules can change without importing runs again.
     for step in run["steps"]:
         step["result"] = get_result(step["kind"], step["output"])

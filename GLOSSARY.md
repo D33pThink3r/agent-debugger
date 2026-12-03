@@ -32,6 +32,14 @@ _Avoid_: Import dialog, import modal
 One thing the agent did during a run, together with its result.
 _Avoid_: Event, action, turn
 
+**Step label**:
+A short name for what a step did, made from its command: the command word and its first argument, without options, line numbers or quotes (`open src/widget.py 120` becomes `open src/widget.py`, `edit 1:4` becomes `edit`). A step without a command is labelled `message`. When the steps of two runs are aligned, steps with the same step label count as the same action.
+_Avoid_: Step name, signature, key
+
+**First divergence**:
+The first place where two aligned runs of the same task stop doing the same thing: the first pair of steps whose step labels differ, or a step only one of the runs has.
+_Avoid_: Fork point, split, first difference
+
 **AEN (agent execution node)**:
 The on-screen card for one step, or any other piece of a run we need to show as its own unit: a message, function call, command, edit, agent output, or user input. The unit of display in the run and comparison views.
 _Avoid_: Node (alone), card (alone), block
