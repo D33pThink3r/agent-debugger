@@ -68,12 +68,21 @@ def compare_steps(steps_a: list[dict], steps_b: list[dict]) -> dict:
     match isn't "same", or None if the runs' step labels are all the same.
     """
     a, b = label_steps(steps_a), label_steps(steps_b)
+    # The steps both runs share at the start pair up as "same" first. difflib pairs the
+    # longest shared stretch first, and when a run repeats a step label it can pick a later
+    # step, so the runs would seem to differ from step 0 although they start the same.
+    shared = 0
+    while shared < min(len(a), len(b)) and a[shared].label == b[shared].label:
+        shared += 1
+    pairs = [
+        make_pair(step_a, step_b, "same") for step_a, step_b in zip(a[:shared], b[:shared])
+    ]
+    a, b = a[shared:], b[shared:]
     # autojunk=False: by default, in a run of 200 or more steps, difflib ignores a label
     # that fills more than 1% of it, such as "edit", and those steps would never match.
     matcher = SequenceMatcher(
         None, [s.label for s in a], [s.label for s in b], autojunk=False
     )
-    pairs = []
     # Each opcode covers a[i1:i2] and b[j1:j2]: equal parts pair up as "same". A replaced
     # part pairs its steps up as "different" while both sides have one, and the rest of
     # the longer side is "only_a" or "only_b"; a deleted or inserted part is all the rest.

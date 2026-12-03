@@ -16,6 +16,8 @@ def steps(*commands: str | None) -> list[dict]:
     return [{"position": i, "command": c} for i, c in enumerate(commands)]
 
 
-def pair(a: int | None, b: int | None, label_a, label_b, match: str) -> dict:
+def pair(
+    a: int | None, b: int | None, label_a: str | None, label_b: str | None, match: str
+) -> dict:
     """One pair of GET /api/runs/compare (make_pair in align.py)."""
     return {"a": a, "b": b, "label_a": label_a, "label_b": label_b, "match": match}

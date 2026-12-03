@@ -104,7 +104,7 @@ def test_replaced_step_is_different():
     ]
 
 
-def test_replaced_steps_pair_up_and_the_rest_is_one_sided():
+def test_replaced_steps_pair_up_and_the_rest_of_run_a_is_only_a():
     a = steps("create reproduce.py", "goto 300", "scroll_up", "submit")
     b = steps("create reproduce.py", "scroll_down", "submit")
 
@@ -126,6 +126,18 @@ def test_replaced_steps_pair_up_and_the_rest_of_run_b_is_only_b():
         pair(None, 2, None, "scroll_up", "only_b"),
         pair(2, 3, "submit", "submit", "same"),
     ]
+
+
+def test_steps_both_runs_start_with_are_same_even_if_repeated_later():
+    # difflib alone would pair b's "ls" with a's second "ls", the start of the longest
+    # shared stretch, and mark a's first "ls" as only_a: a first divergence at 0.
+    a = steps("ls", "find_file x", "ls", "open a.py", "edit 1:2", "submit")
+    b = steps("ls", "open a.py", "edit 3:4", "submit")
+
+    result = compare_steps(a, b)
+
+    assert result["pairs"][0] == pair(0, 0, "ls", "ls", "same")
+    assert result["first_divergence"] == 1
 
 
 def test_runs_without_steps():

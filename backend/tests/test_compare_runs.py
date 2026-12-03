@@ -28,7 +28,7 @@ def stored_run(run_id: int, instance_id: str, *commands: str | None) -> dict:
 
 @pytest.fixture
 def runs(monkeypatch: pytest.MonkeyPatch) -> dict[int, dict]:
-    """Stand in for db.get_run: the runs stored by id. Tests add theirs."""
+    """Stand in for db.get_run: the runs stored by id. Tests store theirs."""
     stored: dict[int, dict] = {}
 
     def fake_get_run(run_id: int) -> dict | None:
@@ -40,15 +40,16 @@ def runs(monkeypatch: pytest.MonkeyPatch) -> dict[int, dict]:
     return stored
 
 
-def compare(a: int, b: int):
-    return client.get("/api/runs/compare", params={"a": a, "b": b})
+def compare(**params):
+    """GET /api/runs/compare with these query parameters, such as a=1, b=2."""
+    return client.get("/api/runs/compare", params=params)
 
 
 def test_answer_has_the_pairs_and_the_first_divergence(runs):
     runs[1] = stored_run(1, "task-1", "create reproduce.py", "python reproduce.py", "submit")
     runs[2] = stored_run(2, "task-1", "create reproduce.py", None, "submit")
 
-    response = compare(1, 2)
+    response = compare(a=1, b=2)
 
     assert response.status_code == 200
     assert response.json() == {
@@ -65,7 +66,7 @@ def test_compare_is_not_read_as_a_run_id(runs):
     # If GET /api/runs/{run_id} came first, "compare" would be a run id that isn't a number.
     runs[1] = stored_run(1, "task-1", "submit")
 
-    response = compare(1, 1)
+    response = compare(a=1, b=1)
 
     assert response.status_code == 200
     assert response.json() == {
@@ -78,7 +79,7 @@ def test_compare_is_not_read_as_a_run_id(runs):
 def test_missing_run_is_404(runs, a, b):
     runs[1] = stored_run(1, "task-1", "submit")
 
-    response = compare(a, b)
+    response = compare(a=a, b=b)
 
     assert response.status_code == 404
     assert response.json() == {"detail": main.RUN_NOT_FOUND_MESSAGE}
@@ -88,7 +89,7 @@ def test_runs_of_different_tasks_are_422(runs):
     runs[1] = stored_run(1, "task-1", "submit")
     runs[2] = stored_run(2, "task-2", "submit")
 
-    response = compare(1, 2)
+    response = compare(a=1, b=2)
 
     assert response.status_code == 422
     assert response.json() == {"detail": main.DIFFERENT_TASKS_MESSAGE}
@@ -101,13 +102,15 @@ def test_runs_of_different_tasks_are_422(runs):
         {"a": 1},  # b is missing
         {"a": "x", "b": 1},  # not a number
         {"a": 0, "b": 1},  # run ids start at 1
-        {"a": 1, "b": main.MAX_RUN_ID + 1},
+        {"a": 1, "b": 0},
+        {"a": 1, "b": main.MAX_RUN_ID + 1},  # above the largest run id
+        {"a": main.MAX_RUN_ID + 1, "b": 1},
     ],
 )
 def test_bad_run_ids_are_422(runs, params):
     runs[1] = stored_run(1, "task-1", "submit")
 
-    response = client.get("/api/runs/compare", params=params)
+    response = compare(**params)
 
     assert response.status_code == 422
     # FastAPI's list of what is wrong with the query, not the 422 for different tasks.
@@ -120,7 +123,7 @@ def test_database_down_is_503(monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr(db, "get_run", get_run_without_database)
 
-    response = compare(1, 2)
+    response = compare(a=1, b=2)
 
     assert response.status_code == 503
     assert response.json() == {"detail": main.DATABASE_DOWN_MESSAGE}
