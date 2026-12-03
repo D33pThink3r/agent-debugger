@@ -66,6 +66,17 @@ export const KEY_LINE_KINDS: {
       /^make(?:\[\d+\])?: \*\*\* /,
       // "bash: foo: command not found"
       /: command not found$/,
+      // SWE-agent's tool errors (#10), so a function call whose result is "Error" also
+      // marks the line that says why. Keep in sync with FUNCTION_CALL_ERROR in
+      // backend/result.py, which sets that result from the same lines.
+      // "File a.py not found", "Directory src not found"
+      /^(?:File|Directory) .*not found$/,
+      // "awk: cannot open a.py (No such file or directory)"
+      /No such file or directory/,
+      // "Usage: open <file> [<line_number>]", after a call with wrong arguments
+      /^Usage: /,
+      // "No matches found for "x" in src", from search_dir, search_file and find_file
+      /^No matches found/,
     ],
     icon: IconAlertTriangle,
     badge: (n) => plural(n, "error"),

@@ -4,6 +4,8 @@ SYNTAX_ERROR = "Your proposed edit has introduced new syntax error(s)"
 
 # With MULTILINE, ^ and $ match at the start and end of every line. "not found" only
 # counts in such a line, because search results can contain those words in code.
+# Keep in sync with the error patterns in KEY_LINE_KINDS in frontend/src/aenDetails.ts:
+# they mark the line that made a function call an error.
 FUNCTION_CALL_ERROR = re.compile(
     r"^Usage: |^Error: |^No matches found"
     r"|^(?:File|Directory) .*not found$"

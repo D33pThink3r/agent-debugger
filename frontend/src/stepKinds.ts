@@ -11,6 +11,7 @@ import type { AenKind } from "./aens";
 interface KindInfo {
   label: string; // the card's kind label
   contentLabel: string; // the popup's main section; a message has no command, so it shows its text
+  outputLabel?: string; // the popup's output section, when it isn't "Output"
   icon: TablerIcon;
 }
 
@@ -20,7 +21,9 @@ export const KINDS: Record<AenKind, KindInfo> = {
   edit: { label: "Edit", contentLabel: "Change", icon: IconPencil },
   function_call: {
     label: "Function call",
-    contentLabel: "Arguments",
+    contentLabel: "Tool and arguments",
+    // What a tool gives back is a value, not a program's output (#10).
+    outputLabel: "Returned value",
     icon: IconMathFunction,
   },
   command: { label: "Command", contentLabel: "Command", icon: IconTerminal2 },

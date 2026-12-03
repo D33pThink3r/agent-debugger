@@ -20,6 +20,7 @@ import {
   type KeyLineKind,
 } from "./aenDetails";
 import { getEditSummary, type EditDiff } from "./editDiff";
+import { getArgLabel, parseFunctionCall } from "./functionCall";
 import { HAIRLINE, ICON, MUTED_COLOR, WEIGHT, WRAP } from "./theme";
 
 // Secondary buttons: a raised surface with a hairline reads as clickable (§2 Nielsen: consistency with standards),
@@ -114,6 +115,62 @@ function EditSummary({ diff }: { diff: EditDiff }) {
   );
 }
 
+// Which tool a function call used and with what, in two lines like an edit's summary (#9),
+// so the cards read the same way (§2 consistency). The returned value waits behind
+// "Full content" (§2 overview first, details on demand).
+function FunctionCallSummary({ command }: { command: string }) {
+  const call = parseFunctionCall(command);
+  // On a narrow card only the longest value gives way, usually a path. It is cut at the start
+  // like EditPath, so the file name and short values like a line number stay readable.
+  const longest = call.args.reduce(
+    (best, arg, i) =>
+      arg.value.length > call.args[best].value.length ? i : best,
+    0,
+  );
+  return (
+    <Stack gap="xxs">
+      <Text ff="monospace" size="sm" truncate="end">
+        {call.name}
+      </Text>
+      {call.args.length === 0 ? (
+        <Text size="sm" c="dimmed">
+          No arguments
+        </Text>
+      ) : (
+        // Each value keeps its name, so "120" reads as a line number (#10: readable text).
+        // Names dimmed and values in full ink: the values are what the reader looks for (§2).
+        <Group gap="xs" wrap="nowrap">
+          {call.args.map((arg, i) => {
+            const shrinks = i === longest;
+            return (
+              <Group
+                key={i}
+                gap="xxs"
+                wrap="nowrap"
+                style={{ flexShrink: shrinks ? 1 : 0, minWidth: 0 }}
+              >
+                <Text size="sm" c="dimmed" style={{ flexShrink: 0 }}>
+                  {i > 0 && "· "}
+                  {getArgLabel(arg.name)}
+                </Text>
+                <Text
+                  ff="monospace"
+                  size="sm"
+                  truncate={shrinks ? "start" : undefined}
+                  ta="left"
+                  style={{ minWidth: 0 }}
+                >
+                  <bdi>{arg.value}</bdi>
+                </Text>
+              </Group>
+            );
+          })}
+        </Group>
+      )}
+    </Stack>
+  );
+}
+
 interface AenContentProps {
   step: Step;
   diff: EditDiff | null; // null when the step isn't an edit we can read
@@ -146,6 +203,8 @@ export function AenContent({
     <Stack gap="sm" flex={1}>
       {diff ? (
         <EditSummary diff={diff} />
+      ) : step.kind === "function_call" && step.command != null ? (
+        <FunctionCallSummary command={step.command} />
       ) : (
         <Text ff="monospace" size="sm" truncate="end">
           {summary}
