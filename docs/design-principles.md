@@ -122,6 +122,20 @@ Decided by Can, 2026-12-03. Each decision can be reopened: change it here and sa
 
 **For later tickets:** a rejected edit's syntax error lines (`- E999 SyntaxError: …`) aren't key lines yet, so 15 edit steps in run 1 are Error with nothing marked. That belongs to the edit card (#9) and needs its own ticket.
 
+### Message decisions (#11)
+
+Decided by Can, 2026-12-03. Each decision can be reopened: change it here and say why in the ticket that changes it.
+
+| # | Question | Decision | Why | Rejected options |
+|---|---|---|---|---|
+| 1 | What does the card show? | **The message text as prose**, in the normal reading font, not monospace | A message is what the agent wrote for people to read, not code (§2 visual hierarchy: the type fits the content) | The first line in monospace, as the fallback showed before (the wrong font, and most of the message hidden) |
+| 2 | When is a message "long"? | **More than 3 lines as rendered on the card**, cut with "…" by Mantine's `lineClamp` | Counted on screen, so it holds at any card width; three lines say what the message is about and keep the card's actions in place (§2 overview first, details on demand) | A character count (right at one card width, wrong at the next); a count of lines in the data (one long paragraph would never collapse); 5 lines (a taller card that pushes the actions down) |
+| 3 | How does a long message expand on the card? | **A "Show more" / "Show less" toggle** in the card's actions, with a chevron and `aria-expanded`, styled like the Reason toggle | One disclosure convention on the card (§2 consistency), and screen readers hear whether the text is open (§1) | Only "Full content" (a popup just to read five lines) |
+| 4 | When is the toggle shown? | **Only when the text is actually cut** | A button that changes nothing is noise (§2 Nielsen: minimalist design) | Always shown (simpler, but useless on short messages) |
+| 5 | How does the popup show a message? | **Whole, never collapsed, at `READING_WIDTH`**, like the task | The popup is the details on demand (§2), and long prose needs a readable line length | The full popup width (long lines are hard to read); collapsed there too (hides text where the user asked for it) |
+
+**Already met before #11:** the icon and its text label ("Message", `IconMessage` in `KINDS.message` in `stepKinds.ts`), drawn in the card's header by `AenFrame`, and the result as the border colour together with `ResultLabel` (an icon and a word), so colour is never the only cue.
+
 ## Sources
 
 Lecture slides in `lecture-slides/`: accessibility (9), UI and UX design (10), visualization concepts (11), browser and user management (7). The UI and UX lecture cites Nielsen Norman Group, Fitts (1954), and Bringhurst; the accessibility lecture cites WCAG 2.1 and 2.2.
