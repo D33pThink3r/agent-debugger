@@ -40,12 +40,19 @@ export type LoadState<T> =
 // deps keeps the status as it is (a list that loads again stays "ready" until the new one
 // replaces it). reload() shows "loading" at once and loads again, even with the same deps:
 // "Try again", or Next again after it failed.
+// pending is true until the request for the current deps has answered, so a page can tell
+// that the status and data it shows are still about the deps from before. It is worked out
+// while rendering, so it is already true in the first render after the deps change.
 export function useLoad<T>(load: () => Promise<T>, deps: DependencyList) {
   const [state, setState] = useState<LoadState<T>>({
     status: "loading",
     data: null,
   });
   const [reloadKey, setReloadKey] = useState(0);
+  const requested = [...deps, reloadKey];
+  // The deps (and reload) of the request whose answer `state` holds; null before the first.
+  const [answered, setAnswered] = useState<DependencyList | null>(null);
+  const pending = answered === null || !sameDeps(answered, requested);
 
   useEffect(() => {
     // A response that arrives after a newer request, or after the component is gone, is
@@ -53,28 +60,35 @@ export function useLoad<T>(load: () => Promise<T>, deps: DependencyList) {
     let ignore = false;
     load().then(
       (data) => {
-        if (!ignore) setState({ status: "ready", data });
+        if (ignore) return;
+        setState({ status: "ready", data });
+        setAnswered(requested);
       },
       (error: unknown) => {
-        if (!ignore) {
-          setState((current) => ({
-            status: "error",
-            error,
-            data: current.data,
-          }));
-        }
+        if (ignore) return;
+        setState((current) => ({
+          status: "error",
+          error,
+          data: current.data,
+        }));
+        setAnswered(requested);
       },
     );
     return () => {
       ignore = true;
     };
     // load is a new function on every render; deps say when it would load something else.
-  }, [...deps, reloadKey]);
+  }, requested);
 
   function reload() {
     setState((current) => ({ status: "loading", data: current.data }));
     setReloadKey((n) => n + 1);
   }
 
-  return { state, reload };
+  return { state, pending, reload };
+}
+
+// The same values in the same order, compared as React compares deps.
+function sameDeps(a: DependencyList, b: DependencyList): boolean {
+  return a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
 }

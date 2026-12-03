@@ -1,0 +1,69 @@
+/* The toggle in the navbar: a quiet icon button, in the muted ink until the pointer is on
+   it. */
+.toggle {
+  composes: hoverSurface from "./hover.module.css";
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--mantine-radius-md);
+  color: var(--mantine-color-dimmed);
+}
+
+.toggle:hover {
+  color: var(--mantine-color-text);
+}
+
+/* The list of runs scrolls inside the sidebar, under its title. */
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The title and the states (loading, an error, no runs) start where the runs' names do. */
+.inset {
+  padding-inline: var(--mantine-spacing-sm);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+}
+
+/* One run: its name, then its result and step count. */
+.item {
+  composes: hoverSurface from "./hover.module.css";
+  position: relative;
+  display: block;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-md);
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Mantine's focus ring, drawn just inside the item instead of 2 px outside it, because the
+   scrolling list would cut it off at the sides. */
+.item:focus-visible {
+  outline-offset: calc(-0.125rem * var(--mantine-scale));
+}
+
+/* The open run: a darker tint, and the coral mark the navbar uses for the open page, so it
+   doesn't rely on the tint alone (§1). */
+.item[aria-current="page"] {
+  background-color: var(--mosaic-color-selected);
+}
+
+.item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--mantine-spacing-xs);
+  inset-inline-start: 0;
+  width: var(--mosaic-underline-thickness);
+  border-radius: var(--mosaic-underline-thickness);
+  background-color: var(--mantine-primary-color-filled);
+}

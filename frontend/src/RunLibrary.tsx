@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import {
   Anchor,
+  Button,
   Group,
   SegmentedControl,
   Stack,
@@ -9,20 +10,29 @@ import {
   Title,
   VisuallyHidden,
 } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { listRuns, type RunSummary } from "./api";
 import { ErrorMessage } from "./ErrorMessage";
 import { useLoad, useMotion } from "./hooks";
+import { ImportPopup } from "./ImportPopup";
 import {
   getRunResult,
   RUN_RESULT_STYLES,
   RunRegion,
   RunResultLabel,
+  RunRow,
   TaskCell,
   type RunResult,
 } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
-import { BACKEND_DOWN_HINT, plural } from "./text";
-import { NOWRAP, PAGE_WIDTH, TABULAR } from "./theme";
+import {
+  IMPORT_RUNS,
+  LOADING_RUNS,
+  plural,
+  RUNS,
+  RUNS_NOT_LOADED,
+} from "./text";
+import { NOWRAP, TABULAR } from "./theme";
 
 type Filter = "all" | RunResult;
 
@@ -91,8 +101,12 @@ function RunTable({
         </Table.Thead>
         <Table.Tbody>
           {runs.map((run) => (
-            <Table.Tr key={run.id}>
-              <TaskCell instanceId={run.instance_id} title={run.task_title}>
+            <RunRow key={run.id}>
+              <TaskCell
+                instanceId={run.instance_id}
+                title={run.task_title}
+                runId={run.id}
+              >
                 {/* The Imported header is hidden here, so screen readers get the word. */}
                 <Text size="xs" c="dimmed" hiddenFrom="sm" style={NUMBER_STYLE}>
                   <VisuallyHidden component="span">Imported </VisuallyHidden>
@@ -108,7 +122,7 @@ function RunTable({
               <Table.Td visibleFrom="sm" c="dimmed" style={NUMBER_STYLE}>
                 <ImportDate run={run} />
               </Table.Td>
-            </Table.Tr>
+            </RunRow>
           ))}
         </Table.Tbody>
       </Table>
@@ -116,13 +130,11 @@ function RunTable({
   );
 }
 
-interface RunLibraryProps {
-  // Goes up after each import in the import popup, so the list loads again.
-  importCount: number;
-}
-
-export default function RunLibrary({ importCount }: RunLibraryProps) {
+export default function RunLibrary() {
   const motion = useMotion();
+  const [importOpened, importPopup] = useDisclosure(false);
+  // Goes up after each import in the popup, so the list loads again without a reload.
+  const [importCount, setImportCount] = useState(0);
   // After an import, the table stays until the new list replaces it, so nothing jumps.
   const { state, reload } = useLoad(listRuns, [importCount]);
   const [filter, setFilter] = useState<Filter>("all");
@@ -136,11 +148,22 @@ export default function RunLibrary({ importCount }: RunLibraryProps) {
 
   return (
     // More space between the title and the run list than inside the list (§2 grouping).
-    // The cap keeps the date close to its task on wide screens.
-    <Stack gap="lg" maw={PAGE_WIDTH} aria-busy={state.status === "loading"}>
-      <Title order={1} id={titleId}>
-        Runs
-      </Title>
+    // The table uses the page's whole width: the Task column takes what the others leave.
+    <Stack gap="lg" aria-busy={state.status === "loading"}>
+      {/* Importing adds to this list, so its button sits with the list's title, the page's
+          one primary action (§2 visual hierarchy). */}
+      <Group justify="space-between" gap="md">
+        <Title order={1} id={titleId}>
+          {RUNS}
+        </Title>
+        <Button onClick={importPopup.open}>{IMPORT_RUNS}</Button>
+      </Group>
+
+      <ImportPopup
+        opened={importOpened}
+        onClose={importPopup.close}
+        onImported={() => setImportCount((n) => n + 1)}
+      />
 
       <Stack gap="sm">
         <Group gap="md">
@@ -157,7 +180,7 @@ export default function RunLibrary({ importCount }: RunLibraryProps) {
           )}
 
           <StatusLine>
-            {state.status === "loading" && "Loading runs …"}
+            {state.status === "loading" && LOADING_RUNS}
             {state.status === "ready" &&
               describeRuns(shown.length, runs.length, filter)}
           </StatusLine>
@@ -165,11 +188,9 @@ export default function RunLibrary({ importCount }: RunLibraryProps) {
 
         {state.status === "ready" && runs.length === 0 && (
           <RunRegion padded>
-            {/* "Import" is the start of the button's words at every width: on a phone it
-                says only "Import" (App.tsx). */}
             <Text>
-              Import runs with the Import button at the top right, and they show
-              up here.
+              Import runs with the {IMPORT_RUNS} button above, and they show up
+              here.
             </Text>
           </RunRegion>
         )}
@@ -190,9 +211,7 @@ export default function RunLibrary({ importCount }: RunLibraryProps) {
         )}
 
         {state.status === "error" && (
-          <ErrorMessage onRetry={reload}>
-            The runs could not be loaded. {BACKEND_DOWN_HINT}
-          </ErrorMessage>
+          <ErrorMessage onRetry={reload}>{RUNS_NOT_LOADED}</ErrorMessage>
         )}
 
         {shown.length > 0 && <RunTable runs={shown} labelledBy={titleId} />}

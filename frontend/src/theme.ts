@@ -1,4 +1,5 @@
 import {
+  AppShell,
   createTheme,
   Progress,
   Table,
@@ -66,6 +67,9 @@ export const TEXT_COLOR = "var(--mantine-color-text)";
 // An unknown result: its ink in a chart, and its badge's background.
 export const UNKNOWN_INK = "var(--mosaic-color-unknown)";
 export const UNKNOWN_TINT = "var(--mosaic-color-unknown-tint)";
+// Something that can't be used right now, such as the run page's old run while the next
+// one loads.
+export const DISABLED_OPACITY = "var(--mosaic-disabled-opacity)";
 
 export const theme = createTheme({
   primaryColor: "coral",
@@ -87,6 +91,9 @@ export const theme = createTheme({
     surface: "#ffffff",
     hairline: HAIRLINE_COLOR,
     hoverTint: "rgba(20, 20, 19, 0.04)",
+    // The open item in a list you navigate by, such as the run sidebar's open run: one step
+    // darker than the hover tint, so the two read apart. In CSS as --mosaic-color-selected.
+    selectedTint: "rgba(20, 20, 19, 0.07)",
     // The dropzone's dashed border at rest, in CSS as --mosaic-color-drop-border. Darker
     // than the hairline, because a dashed line shows only half its ink and the zone must
     // read as a place to drop (§2 Gestalt grouping).
@@ -118,8 +125,10 @@ export const theme = createTheme({
     // The width of the app's own borders (the hairline, the dropzone), in CSS as
     // --mosaic-border-width.
     borderWidth: "1px",
-    // The gap between a navbar link and its underline, in CSS as --mosaic-underline-offset,
-    // and the open page's thicker underline, in CSS as --mosaic-underline-thickness.
+    // The gap between a link and its underline (the navbar, a run's name in the run
+    // library), in CSS as --mosaic-underline-offset. The coral mark of the open page, in CSS
+    // as --mosaic-underline-thickness: the navbar link's thicker underline, and the bar
+    // beside the open run in the run sidebar.
     underlineOffset: "6px",
     underlineThickness: "2px",
     headerHeight: 64,
@@ -151,6 +160,13 @@ export const theme = createTheme({
         list: { "--tab-border-color": HAIRLINE_COLOR } as CSSProperties,
       },
     }),
+    // The same for the header's line and the run sidebar's edge: Mantine sets
+    // --app-shell-border-color on the AppShell's root.
+    AppShell: AppShell.extend({
+      styles: {
+        root: { "--app-shell-border-color": HAIRLINE_COLOR } as CSSProperties,
+      },
+    }),
   },
 });
 
@@ -169,6 +185,7 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mantine-color-dimmed": theme.other.muted,
     "--mantine-color-error": "var(--mantine-color-negative-8)",
     "--mosaic-color-hover": theme.other.hoverTint,
+    "--mosaic-color-selected": theme.other.selectedTint,
     "--mosaic-color-hairline": theme.other.hairline,
     "--mosaic-color-faint": theme.other.faint,
     "--mosaic-color-unknown": theme.other.unknownInk,
@@ -192,9 +209,6 @@ export const TABULAR = { fontVariantNumeric: "tabular-nums" } as const;
 // Long prose stops here (#12: readable line length). About 80 characters, because 1ch is
 // wider than an average letter.
 export const READING_WIDTH = "64ch";
-// The widest a page's content gets, so a table row's values stay close together on wide
-// screens.
-export const PAGE_WIDTH = "75rem";
 // Code meant for reading at length (the popup): 13/20 instead of Mantine's 12px.
 // The line height is also the row height of the popup's section headers.
 export const CODE_TEXT = { size: 13, lineHeight: "20px" } as const;
@@ -277,3 +291,14 @@ export const TIMELINE = {
   // an edge than this, the name lines up with the edge instead of centring.
   nameRoom: 32,
 } as const;
+// The run sidebar (#14): its width in px, wide enough for most run names in monospace, and
+// its toggle in the navbar, far over TARGET_SIZE. Below the breakpoint (a phone) the open
+// sidebar covers the page instead.
+export const SIDEBAR = {
+  width: 280,
+  toggle: 40,
+  breakpoint: "sm",
+} as const;
+// How long the pointer rests on an icon button before its tooltip shows its words, in ms,
+// so the tooltip doesn't flash while the pointer passes by.
+export const TOOLTIP_DELAY = 300;
