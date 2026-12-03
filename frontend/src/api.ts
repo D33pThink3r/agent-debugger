@@ -48,19 +48,19 @@ export interface DatasetPage {
   runs: DatasetRun[];
 }
 
-// What happened to one uploaded file. The backend also sends the file's name and the new
-// run's id, which the popup doesn't need.
-export interface UploadResult {
-  error: string | null; // null if its run was imported, else why not
-  retry: boolean; // the database couldn't be reached, so sending the file again may work
-}
+// What happened to one uploaded file: either its run was imported, with the new run's id, or
+// it wasn't, and error says why. retry: the database couldn't be reached, so sending the file
+// again may work. The backend also sends the file's name, which the popup doesn't need.
+export type UploadResult =
+  | { id: number; error: null; retry: false }
+  | { id: null; error: string; retry: boolean };
 
 // The most files one upload request may hold. Keep in sync with MAX_UPLOAD_FILES in
 // backend/main.py.
 export const MAX_UPLOAD_FILES = 20;
 
-// The backend answered with an error. A 502 means it works, but Hugging Face didn't send
-// what it needed. A backend that can't be reached throws a TypeError instead.
+// The backend answered with an error (STATUS below names the ones the frontend tells apart).
+// A backend that can't be reached throws a TypeError instead.
 export class ApiError extends Error {
   readonly status: number;
 
@@ -68,6 +68,27 @@ export class ApiError extends Error {
     super(`Request failed with status ${status}`);
     this.status = status;
   }
+}
+
+// The status codes the frontend tells apart, as backend/main.py sends them.
+const STATUS = {
+  notFound: 404, // no run with this id
+  invalid: 422, // an id the backend doesn't accept, such as one too large
+  huggingFace: 502, // Hugging Face couldn't be reached or sent something unexpected
+} as const;
+
+function hasStatus(error: unknown, ...statuses: number[]): boolean {
+  return error instanceof ApiError && statuses.includes(error.status);
+}
+
+// The backend has no run with the asked id: it doesn't exist, or isn't a valid id.
+export function isMissingRun(error: unknown): boolean {
+  return hasStatus(error, STATUS.notFound, STATUS.invalid);
+}
+
+// The backend works, but Hugging Face didn't send what it needed.
+export function isHuggingFaceError(error: unknown): boolean {
+  return hasStatus(error, STATUS.huggingFace);
 }
 
 const API_URL = import.meta.env.DEV

@@ -1,18 +1,12 @@
 .outerStep {
+  composes: hoverSurface from "./hover.module.css";
   display: block;
   width: 100%;
   border-radius: var(--mantine-radius-lg);
-  transition: background-color var(--mosaic-hover-duration) var(--mosaic-easing);
-}
-
-.outerStep:hover {
-  background-color: var(--mosaic-color-hover);
 }
 
 .arrow {
-  transition:
-    color var(--mosaic-hover-duration) var(--mosaic-easing),
-    background-color var(--mosaic-hover-duration) var(--mosaic-easing);
+  composes: hoverTransition from "./hover.module.css";
 }
 
 /* Mantine's disabled fill is a cool grey; the warm page colour at half opacity fits the theme. */
@@ -25,13 +19,6 @@
 .arrow:not(:disabled):hover {
   color: var(--mantine-color-coral-8);
   background-color: var(--mantine-color-coral-0);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .outerStep,
-  .arrow {
-    transition: none;
-  }
 }
 
 /* The AEN row fills the room the screen leaves, and is at least --band-height tall (set in

@@ -16,7 +16,12 @@ import {
 } from "./api";
 import { ErrorMessage } from "./ErrorMessage";
 import { useLoad } from "./hooks";
-import { RunRegion, RunResultLabel, TaskCell } from "./RunTableParts";
+import {
+  OpenRunLink,
+  RunRegion,
+  RunResultLabel,
+  TaskCell,
+} from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
 import { PreviousNextButtons } from "./StepNav";
 import { failureHint } from "./text";
@@ -28,10 +33,11 @@ const DATASET_PAGE_SIZE = 20;
 // Counts in the reader's own format, for example "80,036".
 const NUMBER_FORMAT = new Intl.NumberFormat();
 
-// A row's import in this popup. A row imported before has a run_id from the backend instead.
+// A row's import in this popup, with the stored run's id once it is imported. A row imported
+// before has a run_id from the backend instead.
 type RowImport =
   | { status: "importing" }
-  | { status: "imported" }
+  | { status: "imported"; runId: number }
   | { status: "error"; error: unknown };
 
 // People count from 1: dataset row 0 is run 1.
@@ -50,28 +56,34 @@ function describePage(page: ShownPage): string {
   return `Runs ${first}–${last} of ${NUMBER_FORMAT.format(page.total)}`;
 }
 
-// Shown in place of the Import button. After an import in this popup it takes the focus,
-// because the button it replaces is gone and the focus would fall back to the page (§1 keyboard).
-// It doesn't take it from anything else the reader moved on to.
-function ImportedLabel({ focus }: { focus: boolean }) {
-  const ref = useRef<HTMLSpanElement>(null);
+// Shown in place of the Import button: the row's state, "Imported", and a link to the run's
+// run page (§2 states). Below sm only the link, so the task keeps the width. After an
+// import in this popup the link takes the focus, because the button it replaces is gone and
+// the focus would fall back to the page (§1 keyboard). It doesn't take it from anything else
+// the reader moved on to.
+function ImportedLink({
+  runId,
+  hiddenLabel,
+  focus,
+}: {
+  runId: number;
+  hiddenLabel: string;
+  focus: boolean;
+}) {
+  const ref = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     if (focus && document.activeElement === document.body) {
       ref.current?.focus();
     }
   }, [focus]);
   return (
-    <Text
-      ref={ref}
-      component="span"
-      c="dimmed"
-      // The row's text size, as the result and the task's title (theme: Table).
-      inherit
-      tabIndex={focus ? -1 : undefined}
-      style={NOWRAP}
-    >
-      Imported
-    </Text>
+    <Group gap="sm" wrap="nowrap" justify="flex-end">
+      {/* The row's text size, as the result and the task's title (theme: Table). */}
+      <Text span inherit c="dimmed" visibleFrom="sm" style={NOWRAP}>
+        Imported
+      </Text>
+      <OpenRunLink ref={ref} runId={runId} hiddenLabel={hiddenLabel} />
+    </Group>
   );
 }
 
@@ -115,9 +127,10 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
     setRowImport(run.row, { status: "importing" });
     setAnnouncement(`Importing run ${runNumber(run)} …`);
     try {
-      await importNebiusRun(run.row);
-      // The row now shows "Imported", as it would after loading the page again.
-      setRowImport(run.row, { status: "imported" });
+      const runId = await importNebiusRun(run.row);
+      // The row now shows "Imported" and its "Open" link, as it would after loading the
+      // page again.
+      setRowImport(run.row, { status: "imported", runId });
       setLastImported(run.row);
       setAnnouncement(`Run ${runNumber(run)} imported`);
       onImported();
@@ -186,8 +199,13 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
             <Table.Tbody>
               {page.runs.map((run) => {
                 const rowImport = imports[run.row];
-                const imported =
-                  run.run_id !== null || rowImport?.status === "imported";
+                const runId =
+                  rowImport?.status === "imported"
+                    ? rowImport.runId
+                    : run.run_id;
+                // For screen readers, after "Import" or "Open": tells rows with the same
+                // task apart.
+                const hiddenLabel = `run ${runNumber(run)}`;
                 return (
                   <Table.Tr key={run.row}>
                     <TaskCell
@@ -211,11 +229,15 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
                       <RunResultLabel solved={run.solved} />
                     </Table.Td>
                     <Table.Td ta="right">
-                      {imported ? (
-                        <ImportedLabel focus={lastImported === run.row} />
+                      {runId !== null ? (
+                        <ImportedLink
+                          hiddenLabel={hiddenLabel}
+                          runId={runId}
+                          focus={lastImported === run.row}
+                        />
                       ) : (
                         // Quiet, so twenty of them don't outshout the runs (§2 visual
-                        // hierarchy). The hidden words tell rows with the same task apart.
+                        // hierarchy).
                         <Button
                           variant="default"
                           size="xs"
@@ -224,7 +246,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
                         >
                           Import
                           <VisuallyHidden component="span">
-                            {` run ${runNumber(run)}`}
+                            {` ${hiddenLabel}`}
                           </VisuallyHidden>
                         </Button>
                       )}

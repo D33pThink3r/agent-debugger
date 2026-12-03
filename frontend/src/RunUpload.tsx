@@ -4,7 +4,7 @@ import { IconCheck } from "@tabler/icons-react";
 import { importRunFiles, MAX_UPLOAD_FILES } from "./api";
 import { ErrorIcon, ErrorMessage } from "./ErrorMessage";
 import { FileDropZone } from "./FileDropZone";
-import { RunRegion } from "./RunTableParts";
+import { OpenRunLink, RunRegion } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
 import { BACKEND_DOWN_HINT, plural } from "./text";
 import {
@@ -18,7 +18,7 @@ import {
 
 type FileStatus =
   | { status: "importing" }
-  | { status: "imported" }
+  | { status: "imported"; runId: number }
   // sendAgain: the file wasn't stored, and sending it again may work, so "Try again" sends it
   // once more. That is when the whole request failed, or when the backend says the database
   // couldn't be reached ("retry"). Try again sends only these files, so a stored file is
@@ -92,12 +92,16 @@ export function RunUpload({ onImported }: RunUploadProps) {
         const results = await importRunFiles(batch.map((item) => item.file));
         // One result per file, in the files' order.
         batch.forEach((item, j) => {
-          const { error, retry } = results[j];
+          const result = results[j];
           setStatus(
             item.key,
-            error === null
-              ? { status: "imported" }
-              : { status: "error", message: error, sendAgain: retry },
+            result.error === null
+              ? { status: "imported", runId: result.id }
+              : {
+                  status: "error",
+                  message: result.error,
+                  sendAgain: result.retry,
+                },
           );
         });
         if (results.some((result) => result.error === null)) onImported();
@@ -171,6 +175,12 @@ export function RunUpload({ onImported }: RunUploadProps) {
                     >
                       <StatusIcon item={item} />
                       <Text inherit>{statusText(item)}</Text>
+                      {item.status === "imported" && (
+                        <OpenRunLink
+                          runId={item.runId}
+                          hiddenLabel={item.file.name}
+                        />
+                      )}
                     </Group>
                   </List.Item>
                 ))}

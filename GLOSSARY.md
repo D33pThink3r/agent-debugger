@@ -25,7 +25,7 @@ A `.json` file that holds one run, in the same shape as a dataset run. Uploading
 _Avoid_: Trajectory file, upload (for the file)
 
 **Import popup**:
-The popup that "Import runs" in the navbar opens, with two tabs: the dataset runs, one page at a time, and an upload for run files.
+The popup that "Import runs" in the run library opens, with two tabs: the dataset runs, one page at a time, and an upload for run files.
 _Avoid_: Import dialog, import modal
 
 **Step**:
@@ -87,6 +87,10 @@ _Avoid_: Thumb, cursor, handle
 **Run overview**:
 The three panels under the timeline: the current step (or the one under the pointer), the run's steps counted by result, and its AENs counted by kind.
 _Avoid_: Run summary, stats, dashboard
+
+**Run sidebar**:
+The panel left of the run screen that lists every imported run, newest first, and marks the open one. Choosing a run opens it in place. Its toggle sits at the far left of the navbar; closed, the sidebar takes no room. The run library has none, since it lists the runs itself.
+_Avoid_: Navbar, drawer, run list (for the panel)
 
 **Solved run**:
 A run whose task was completed successfully.
