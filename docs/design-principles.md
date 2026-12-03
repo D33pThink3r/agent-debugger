@@ -78,6 +78,20 @@ Sketch: `Views_Components.pdf` (run screen and comparison).
   - Each new step is announced in an `aria-live="polite"` region.
 - **Timeline bar:** placement (footer, under the AENs or above them) is still open and is decided in its own ticket (#13).
 
+### Command AEN decisions (#8)
+
+Decided by Can, 2026-12-03. Each decision can be reopened: change it here and say why in the ticket that changes it.
+
+| # | Question | Decision | Why | Rejected options |
+|---|---|---|---|---|
+| 1 | When is an output "long"? | Over **50 lines** | The longest output in a nebius run so far is 22 lines, so normal steps never collapse | 30 lines (would collapse normal steps), 100 (too much scrolling) |
+| 2 | Which part stays visible? | The **first 20 and last 20 lines**; the middle collapses behind a button | The start says what the command did, and errors and tracebacks come at the end | Start only (hides the error), end only (hides what ran) |
+| 3 | A key line in the hidden part | The button says so: `Show 260 more lines (1 error)`. The Output header already counts every key line | The user always knows how much is hidden and whether it matters (§2, system status) | Keep hidden key lines visible (harder to build and to follow) |
+| 4 | stderr | An optional `stderr` field on a step. The popup shows a "stderr" section, with an icon and a text label, only when the data has it. Never guessed from the output | Agents record stdout and stderr merged, and many tools write errors to stdout, so a guess would be shown as a fact | Leave it out; derive it with NLP or rules |
+| 5 | Exit code 0 means Result "Success"? | Not in #8: needs its own ticket, because it changes how the importer derives a result (#38) | #8 only changes the command AEN | Change it in #8 |
+
+**For later tickets:** the backend doesn't store `stderr` or `exit_code` yet. Nebius has neither. The first source that has them, the direct agent connection (#31) or possibly SWE-chat (#17), adds both columns to `steps` in `backend/schema.sql` and to `backend/db.py`. The frontend then shows them without changes. Capturing stdout and stderr separately loses their order; #31 decides whether to keep it.
+
 ## Sources
 
 Lecture slides in `lecture-slides/`: accessibility (9), UI and UX design (10), visualization concepts (11), browser and user management (7). The UI and UX lecture cites Nielsen Norman Group, Fitts (1954), and Bringhurst; the accessibility lecture cites WCAG 2.1 and 2.2.
