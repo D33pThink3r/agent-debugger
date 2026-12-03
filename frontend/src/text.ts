@@ -18,7 +18,8 @@ export function failureHint(error: unknown): string {
   return BACKEND_DOWN_HINT;
 }
 
-// "1 error", "3 errors": the count and the word, with an "s" unless the count is 1.
+// "1 error", "3 errors", "1,234 steps": the count with thousands separators and the word,
+// with an "s" unless the count is 1.
 export function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
+  return `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
 }

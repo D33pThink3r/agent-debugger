@@ -8,22 +8,24 @@ import {
 } from "react";
 import {
   Box,
-  Button,
   Code,
   Group,
   Modal,
   Paper,
   Stack,
   Text,
+  UnstyledButton,
   VisuallyHidden,
   useMantineTheme,
 } from "@mantine/core";
 import { useWindowEvent } from "@mantine/hooks";
 import {
-  IconAlertCircle,
   IconAlertTriangle,
   IconBulb,
+  IconChevronDown,
+  IconChevronUp,
   IconCornerDownRight,
+  IconCornerDownRightDouble,
   type TablerIcon,
 } from "@tabler/icons-react";
 import {
@@ -37,6 +39,7 @@ import {
 import { EditPath } from "./AenContent";
 import { getAenTitle, isTask, type Aen } from "./aens";
 import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
+import classes from "./FullContent.module.css";
 import { usePopupSettings } from "./hooks";
 import { KINDS } from "./stepKinds";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
@@ -162,7 +165,7 @@ function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
   );
 }
 
-// Long output collapses its middle behind a disclosure button (Command AEN decisions #8).
+// Long output collapses its middle behind a fold row (Command AEN decisions #8).
 // It starts expanded when the middle has a key line, so the popup still opens on it.
 function OutputLines({
   lines,
@@ -185,23 +188,26 @@ function OutputLines({
   if (hidden == null) return <Code {...CODE_PROPS}>{lines.map(row)}</Code>;
 
   const count = hidden.end - hidden.start;
-  // Below the button: the hidden middle and the end, or only the end.
+  // Below the fold: the hidden middle and the end, or only the end.
   const restFrom = expanded ? hidden.start : hidden.end;
+  const Chevron = expanded ? IconChevronUp : IconChevronDown;
   return (
-    <Stack gap="xs">
+    // The fold row's hairlines group the lines, so the gap stays small (§2, not spacing alone).
+    <Stack gap={4}>
       <Code {...CODE_PROPS}>{lines.slice(0, hidden.start).map(row)}</Code>
       {/* Stays in place when clicked, so keyboard focus doesn't jump (WCAG 2.4.3). */}
-      <Button
-        variant="subtle"
-        size="xs"
+      <UnstyledButton
+        className={classes.fold}
         aria-expanded={expanded}
         onClick={() => setExpanded((e) => !e)}
-        style={{ alignSelf: "flex-start" }}
       >
-        {expanded
-          ? `Hide ${plural(count, "line")}`
-          : `Show ${plural(count, "more line")}`}
-      </Button>
+        <Chevron {...ICON} aria-hidden />
+        <span>
+          {expanded
+            ? `Hide ${plural(count, "line")}`
+            : `Show ${plural(count, "more line")}`}
+        </span>
+      </UnstyledButton>
       <Code {...CODE_PROPS}>
         {lines.slice(restFrom).map((line, i) => row(line, restFrom + i))}
       </Code>
@@ -456,11 +462,12 @@ export function FullContent({
             </Section>
           )}
           {/* Only when the source recorded stderr (decision 4); never guessed from the output.
-              Its own icon, because the alert triangle already marks error lines. */}
+              Named as a stream, not a result: many tools write normal progress to stderr.
+              The red key-line summary in the header points out real errors. */}
           {step && stderr && (
             <Section
-              label="Error output (stderr)"
-              icon={IconAlertCircle}
+              label="Standard error (stderr)"
+              icon={IconCornerDownRightDouble}
               meta={<KeyLineSummary counts={stderr.counts} />}
             >
               <OutputLines

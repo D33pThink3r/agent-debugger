@@ -1,0 +1,29 @@
+/* The fold in a long output: a full-width row where lines are left out, like hidden lines
+   in a diff. Canvas colour and a muted label, so key lines stay the only colour (§2). */
+.fold {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  height: 32px; /* above the 24px minimum target (§1) */
+  /* Spans the section edge to edge; the padding lines the icon up with the code. */
+  margin-inline: calc(-1 * var(--mantine-spacing-sm));
+  padding-inline: var(--mantine-spacing-sm);
+  border-block: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  background-color: var(--mantine-color-body);
+  /* About 6.3:1 on the canvas (§1 contrast). */
+  color: var(--mantine-color-dimmed);
+  font-size: 13px; /* CODE_TEXT.size, so it reads as part of the output */
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--mosaic-hover-duration) var(--mosaic-easing);
+}
+
+.fold:hover {
+  background-color: var(--mosaic-color-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold {
+    transition: none;
+  }
+}
