@@ -264,6 +264,14 @@ export const TARGET_SIZE = 24;
 // its title, between the table's sm spacing, on the 4 px grid. Rows that wrap or show an
 // error are taller; the list measures each row it renders (§4 long lists).
 export const DATASET_ROW_ESTIMATE = 72;
+// The least content width of the import popup's columns, in px, so the columns don't shift
+// as rows of either kind scroll into view (§4 CLS). The table gives the Task column all the
+// width it can, so a width on a cell is ignored; a header cell's content holds the column
+// open instead, and the cells' padding adds 32. The last column: the Import button (68 px),
+// and from sm "Imported" and "Open" (103 px). The Result column, from sm: the wider result,
+// "Solved" (67 px).
+export const IMPORT_COLUMN_WIDTH = { base: 68, sm: 104 } as const;
+export const RESULT_COLUMN_WIDTH = 68;
 // The run screen's AEN band, in px: its least height is the tallest closed centre card in
 // the sample run (212 px, a rejected edit whose summary wraps at 360 px), on the 4 px
 // grid. On a taller screen the band grows to fill it (#13).

@@ -5,10 +5,18 @@
   overflow-y: auto;
 }
 
-/* The box takes the keyboard focus, so the arrow keys and Page Down scroll it (§1 keyboard).
-   Mantine's focus ring, drawn just inside the box, because the region around it clips it. */
+/* The box takes the keyboard focus, so the arrow keys and Page Down scroll it. Mantine's
+   focus ring (2 px wide, 2 px out) is drawn around the whole region instead: inside the box
+   the sticky header would cover its top and the region's corners would cut it, and the
+   focus outline must stay visible on all four sides (§1 keyboard). */
 .list:focus-visible {
-  outline-offset: calc(-0.125rem * var(--mantine-scale));
+  outline: none;
+}
+
+.region:has(.list:focus-visible) {
+  outline: calc(0.125rem * var(--mantine-scale)) solid
+    var(--mantine-primary-color-filled);
+  outline-offset: calc(0.125rem * var(--mantine-scale));
 }
 
 /* On a phone the list takes the height that is left instead. */

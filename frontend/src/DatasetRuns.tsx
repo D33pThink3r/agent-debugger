@@ -39,7 +39,14 @@ import {
 } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
 import { failureHint } from "./text";
-import { DATASET_ROW_ESTIMATE, HAIRLINE, NOWRAP } from "./theme";
+import {
+  DATASET_ROW_ESTIMATE,
+  HAIRLINE,
+  IMPORT_COLUMN_WIDTH,
+  NOWRAP,
+  READING_WIDTH,
+  RESULT_COLUMN_WIDTH,
+} from "./theme";
 import classes from "./DatasetRuns.module.css";
 import phoneFill from "./phoneFill.module.css";
 
@@ -213,10 +220,14 @@ function ListEnd({
   let content: ReactNode = null;
   if (nextPage.status === "error") {
     content = (
-      <ErrorMessage size="sm" onRetry={onLoad}>
-        {runs.length === 0 ? "The dataset runs" : "More dataset runs"} could not
-        be loaded. {failureHint(nextPage.error)}
-      </ErrorMessage>
+      // Wraps at the reading width, so the message stays readable across the popup's width
+      // (§2 error messages, #12 readable line length).
+      <Box maw={READING_WIDTH}>
+        <ErrorMessage size="sm" onRetry={onLoad}>
+          {runs.length === 0 ? "The dataset runs" : "More dataset runs"} could
+          not be loaded. {failureHint(nextPage.error)}
+        </ErrorMessage>
+      </Box>
     );
   } else if (nextPage.status === "loading") {
     if (runs.length > 0) {
@@ -379,12 +390,13 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
       <VisuallyHidden role="status">{announcement}</VisuallyHidden>
       <StatusLine>{describeRuns(datasetRuns)}</StatusLine>
 
-      <RunRegion className={phoneFill.fill}>
+      {/* The region draws the list's focus ring (DatasetRuns.module.css, §1 keyboard). */}
+      <RunRegion className={`${phoneFill.fill} ${classes.region}`}>
         {/* Focusable and named, so the keyboard can scroll it and screen readers say what
-            it is (§1 keyboard). Mantine's focus ring (mantine-focus-auto). */}
+            it is (§1 keyboard). */}
         <Box
           ref={scrollRef}
-          className={`mantine-focus-auto ${classes.list}`}
+          className={classes.list}
           tabIndex={0}
           role="region"
           aria-label="Dataset runs"
@@ -400,13 +412,18 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
               <Table.Tr aria-rowindex={1}>
                 <Table.Th>Task</Table.Th>
                 {/* Below the sm breakpoint the result moves under the task, so the task gets
-                    the width (as the run library's date). */}
+                    the width (as the run library's date). The Box holds the column as wide as
+                    "Solved", so it doesn't change as solved rows scroll in (§4 CLS). */}
                 <Table.Th visibleFrom="sm" style={NOWRAP}>
-                  Result
+                  <Box miw={RESULT_COLUMN_WIDTH}>Result</Box>
                 </Table.Th>
-                {/* The buttons say what the column holds; screen readers get a header too. */}
+                {/* The buttons say what the column holds; screen readers get a header too. The
+                    Box holds the column as wide as its widest content, so the columns don't
+                    shift as rows scroll in (§4 CLS). */}
                 <Table.Th>
-                  <VisuallyHidden>Import</VisuallyHidden>
+                  <Box miw={IMPORT_COLUMN_WIDTH}>
+                    <VisuallyHidden>Import</VisuallyHidden>
+                  </Box>
                 </Table.Th>
               </Table.Tr>
             </Table.Thead>
