@@ -1,14 +1,40 @@
-"""What the backend tests share: the test client, and steps and pairs as the code passes them.
+"""What the backend tests share: the test client, a run, and steps and pairs as the code
+passes them. Also a fixture that runs before every test, in every file, and clears the
+dataset pages that get_dataset_page keeps.
 
 pytest loads this file first. The tests import from it, as `from conftest import ...`.
 """
 
+import pytest
 from fastapi.testclient import TestClient
 
 import main
 
 # Without "with", TestClient doesn't run the app's lifespan, so no database is needed.
 client = TestClient(main.app)
+
+# The task of nebius_run. It is one line, so it is also the run's task title.
+TASK = "Fix the bug"
+
+
+@pytest.fixture(autouse=True)
+def clear_dataset_page_cache():
+    """Start every test without dataset pages cached, so no test gets another's pages."""
+    main.get_dataset_page.cache_clear()
+
+
+def nebius_run(instance_id: str) -> dict:
+    """A run in nebius's shape with the fewest fields check_run accepts."""
+    return {
+        "instance_id": instance_id,
+        "model_name": "test-model",
+        "target": True,
+        "exit_status": "submitted",
+        "trajectory": [
+            {"role": "system", "text": None},
+            {"role": "user", "text": TASK},
+        ],
+    }
 
 
 def steps(*commands: str | None) -> list[dict]:
