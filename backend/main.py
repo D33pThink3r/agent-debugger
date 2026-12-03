@@ -44,6 +44,8 @@ def healthz():
 # The errors that mean "the database can't be reached" (RuntimeError: DATABASE_URL isn't set).
 DATABASE_DOWN_ERRORS = (psycopg.OperationalError, RuntimeError)
 DATABASE_DOWN_MESSAGE = "Database is not available"
+# The 404 for a run that isn't stored, or a nebius row the dataset doesn't have.
+RUN_NOT_FOUND_MESSAGE = "Run not found"
 
 
 @contextmanager
@@ -94,7 +96,7 @@ def import_nebius_run(response: Response, row: int = Path(ge=0)):
     with hugging_face_errors():
         run = fetch_run(row)
         if run is None:
-            raise HTTPException(status_code=404, detail="Run not found")
+            raise HTTPException(status_code=404, detail=RUN_NOT_FOUND_MESSAGE)
         with database_errors():
             try:
                 run_id = import_run(run, nebius_row=row)
@@ -194,6 +196,8 @@ def list_runs():
 
 # The largest run id: runs.id is a PostgreSQL INTEGER. A larger one would be a database error.
 MAX_RUN_ID = 2147483647
+# The 422 of GET /api/runs/compare for two runs of different tasks.
+DIFFERENT_TASKS_MESSAGE = "Only runs of the same task can be compared"
 
 
 def find_run(run_id: int) -> dict:
@@ -201,7 +205,7 @@ def find_run(run_id: int) -> dict:
     with database_errors():
         run = db.get_run(run_id)
     if run is None:
-        raise HTTPException(status_code=404, detail="Run not found")
+        raise HTTPException(status_code=404, detail=RUN_NOT_FOUND_MESSAGE)
     return run
 
 
@@ -231,9 +235,7 @@ def compare_runs(
     """
     run_a, run_b = find_run(a), find_run(b)
     if run_a["instance_id"] != run_b["instance_id"]:
-        raise HTTPException(
-            status_code=422, detail="Only runs of the same task can be compared"
-        )
+        raise HTTPException(status_code=422, detail=DIFFERENT_TASKS_MESSAGE)
     # Step labels aren't stored, so their rule can change without importing runs again.
     return compare_steps(run_a["steps"], run_b["steps"])
 

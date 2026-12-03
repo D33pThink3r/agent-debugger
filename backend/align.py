@@ -10,6 +10,7 @@ from parse import MESSAGE_KIND
 MAX_STEP_LABEL_LENGTH = 80
 # A line number or a line range, such as "300" in "goto 300" or "1:4" in "edit 1:4".
 LINE_NUMBERS = re.compile(r"\d+(?::\d+)?")
+# The quotes cut off the ends of words when shlex can't split a line (split_words).
 QUOTES = "\"'"
 
 
@@ -24,8 +25,8 @@ def split_words(line: str) -> list[str]:
 
 def get_step_label(command: str | None) -> str:
     """Return the step label of a step with this command: the command word and its first
-    argument that is neither an option ("-n") nor a line number or range, so that the same
-    action in two runs gets the same label. Other arguments are dropped."""
+    argument that is neither an option ("-n") nor a line number or range, so that steps
+    of two runs that did the same thing get the same label. Other arguments are dropped."""
     if command is None:
         return MESSAGE_KIND
     first_line = command.strip().split("\n")[0]
@@ -42,6 +43,11 @@ def get_step_label(command: str | None) -> str:
 class LabelledStep(NamedTuple):
     position: int
     label: str
+
+
+def label_steps(steps: list[dict]) -> list[LabelledStep]:
+    """A run's steps (as db.get_run returns them) with their positions and step labels."""
+    return [LabelledStep(s["position"], get_step_label(s["command"])) for s in steps]
 
 
 def make_pair(a: LabelledStep | None, b: LabelledStep | None, match: str) -> dict:
@@ -61,8 +67,7 @@ def compare_steps(steps_a: list[dict], steps_b: list[dict]) -> dict:
     Returns the pairs in order and the first divergence: the index of the first pair whose
     match isn't "same", or None if the runs' step labels are all the same.
     """
-    a = [LabelledStep(s["position"], get_step_label(s["command"])) for s in steps_a]
-    b = [LabelledStep(s["position"], get_step_label(s["command"])) for s in steps_b]
+    a, b = label_steps(steps_a), label_steps(steps_b)
     # autojunk=False: by default, in a run of 200 or more steps, difflib ignores a label
     # that fills more than 1% of it, such as "edit", and those steps would never match.
     matcher = SequenceMatcher(

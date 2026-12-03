@@ -2,14 +2,11 @@
 
 import psycopg
 import pytest
-from fastapi.testclient import TestClient
 
 import db
 import main
+from conftest import client, pair, steps
 from parse import get_kind
-
-# Without "with", TestClient doesn't run the app's lifespan, so no database is needed.
-client = TestClient(main.app)
 
 
 def stored_run(run_id: int, instance_id: str, *commands: str | None) -> dict:
@@ -23,14 +20,8 @@ def stored_run(run_id: int, instance_id: str, *commands: str | None) -> dict:
         "exit_status": "submitted",
         "imported_at": "2026-12-03T12:00:00+00:00",
         "steps": [
-            {
-                "position": i,
-                "kind": get_kind(command),
-                "text": "",
-                "command": command,
-                "output": None,
-            }
-            for i, command in enumerate(commands)
+            {**step, "kind": get_kind(step["command"]), "text": "", "output": None}
+            for step in steps(*commands)
         ],
     }
 
@@ -62,27 +53,9 @@ def test_answer_has_the_pairs_and_the_first_divergence(runs):
     assert response.status_code == 200
     assert response.json() == {
         "pairs": [
-            {
-                "a": 0,
-                "b": 0,
-                "label_a": "create reproduce.py",
-                "label_b": "create reproduce.py",
-                "match": "same",
-            },
-            {
-                "a": 1,
-                "b": 1,
-                "label_a": "python reproduce.py",
-                "label_b": "message",
-                "match": "different",
-            },
-            {
-                "a": 2,
-                "b": 2,
-                "label_a": "submit",
-                "label_b": "submit",
-                "match": "same",
-            },
+            pair(0, 0, "create reproduce.py", "create reproduce.py", "same"),
+            pair(1, 1, "python reproduce.py", "message", "different"),
+            pair(2, 2, "submit", "submit", "same"),
         ],
         "first_divergence": 1,
     }
@@ -96,9 +69,7 @@ def test_compare_is_not_read_as_a_run_id(runs):
 
     assert response.status_code == 200
     assert response.json() == {
-        "pairs": [
-            {"a": 0, "b": 0, "label_a": "submit", "label_b": "submit", "match": "same"}
-        ],
+        "pairs": [pair(0, 0, "submit", "submit", "same")],
         "first_divergence": None,
     }
 
@@ -110,7 +81,7 @@ def test_missing_run_is_404(runs, a, b):
     response = compare(a, b)
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "Run not found"}
+    assert response.json() == {"detail": main.RUN_NOT_FOUND_MESSAGE}
 
 
 def test_runs_of_different_tasks_are_422(runs):
@@ -120,7 +91,27 @@ def test_runs_of_different_tasks_are_422(runs):
     response = compare(1, 2)
 
     assert response.status_code == 422
-    assert response.json() == {"detail": "Only runs of the same task can be compared"}
+    assert response.json() == {"detail": main.DIFFERENT_TASKS_MESSAGE}
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"b": 1},  # a is missing
+        {"a": 1},  # b is missing
+        {"a": "x", "b": 1},  # not a number
+        {"a": 0, "b": 1},  # run ids start at 1
+        {"a": 1, "b": main.MAX_RUN_ID + 1},
+    ],
+)
+def test_bad_run_ids_are_422(runs, params):
+    runs[1] = stored_run(1, "task-1", "submit")
+
+    response = client.get("/api/runs/compare", params=params)
+
+    assert response.status_code == 422
+    # FastAPI's list of what is wrong with the query, not the 422 for different tasks.
+    assert isinstance(response.json()["detail"], list)
 
 
 def test_database_down_is_503(monkeypatch: pytest.MonkeyPatch):

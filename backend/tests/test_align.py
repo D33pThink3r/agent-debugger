@@ -6,17 +6,9 @@ from pathlib import Path
 import pytest
 
 from align import MAX_STEP_LABEL_LENGTH, compare_steps, get_step_label
+from conftest import pair, steps
 
 FIXTURES = Path(__file__).parent / "fixtures"
-
-
-def steps(*commands: str | None) -> list[dict]:
-    """A run's steps with these commands, as db.get_run returns them (other fields left out)."""
-    return [{"position": i, "command": c} for i, c in enumerate(commands)]
-
-
-def pair(a: int | None, b: int | None, label_a, label_b, match: str) -> dict:
-    return {"a": a, "b": b, "label_a": label_a, "label_b": label_b, "match": match}
 
 
 @pytest.mark.parametrize(
@@ -121,6 +113,18 @@ def test_replaced_steps_pair_up_and_the_rest_is_one_sided():
         pair(1, 1, "goto", "scroll_down", "different"),
         pair(2, None, "scroll_up", None, "only_a"),
         pair(3, 2, "submit", "submit", "same"),
+    ]
+
+
+def test_replaced_steps_pair_up_and_the_rest_of_run_b_is_only_b():
+    a = steps("create reproduce.py", "goto 300", "submit")
+    b = steps("create reproduce.py", "scroll_down", "scroll_up", "submit")
+
+    assert compare_steps(a, b)["pairs"] == [
+        pair(0, 0, "create reproduce.py", "create reproduce.py", "same"),
+        pair(1, 1, "goto", "scroll_down", "different"),
+        pair(None, 2, None, "scroll_up", "only_b"),
+        pair(2, 3, "submit", "submit", "same"),
     ]
 
 

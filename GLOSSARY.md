@@ -33,7 +33,7 @@ One thing the agent did during a run, together with its result.
 _Avoid_: Event, action, turn
 
 **Step label**:
-A short name for what a step did, made from its command: the command word and its first argument, without options, line numbers or quotes (`open src/widget.py 120` becomes `open src/widget.py`, `edit 1:4` becomes `edit`). A step without a command is labelled `message`. When the steps of two runs are aligned, steps with the same step label count as the same action.
+A short name for what a step did, made from its command: the command word and its first argument, without options, line numbers or quotes (`open src/widget.py 120` becomes `open src/widget.py`, `edit 1:4` becomes `edit`). A step without a command is labelled `message`. When the steps of two runs are aligned, steps with the same step label count as having done the same thing.
 _Avoid_: Step name, signature, key
 
 **First divergence**:
