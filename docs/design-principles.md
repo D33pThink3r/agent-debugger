@@ -106,7 +106,7 @@ Proposed by Can, 2026-12-03; waiting for Demir's agreement in #8. Each decision 
 
 ### Function call decisions (#10)
 
-Proposed by Can, 2026-12-03; waiting for Demir's agreement in #10. Each decision can be reopened: change it here and say why in the ticket that changes it.
+Decided by Can, 2026-12-03. Each decision can be reopened: change it here and say why in the ticket that changes it.
 
 | # | Question | Decision | Why | Rejected options |
 |---|---|---|---|---|
