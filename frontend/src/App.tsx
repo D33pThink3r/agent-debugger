@@ -51,7 +51,6 @@ export default function App() {
   return (
     <AppShell
       header={{ height: theme.other.headerHeight }}
-      footer={{ height: theme.other.footerHeight }}
       padding={{ base: "md", sm: "lg" }}
     >
       <AppShell.Header px={{ base: "md", sm: "lg" }}>
@@ -100,7 +99,8 @@ export default function App() {
         onImported={() => setImportCount((n) => n + 1)}
       />
 
-      <AppShell.Main>
+      {/* A column, so the run page can fill the screen's height (#13). */}
+      <AppShell.Main className={classes.main}>
         <Routes>
           <Route index element={<RunPage />} />
           <Route
@@ -110,10 +110,6 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </AppShell.Main>
-
-      <AppShell.Footer>
-        {/* Empty until #13 decides where the timeline bar goes. */}
-      </AppShell.Footer>
     </AppShell>
   );
 }

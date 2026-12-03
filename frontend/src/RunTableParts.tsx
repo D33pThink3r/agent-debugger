@@ -1,12 +1,10 @@
 // What the tables of runs share: the run library and the import popup's dataset runs.
 import type { ReactNode } from "react";
-import { Group, Paper, Table, Text, useMantineTheme } from "@mantine/core";
-import {
-  IconCircleCheck,
-  IconCircleX,
-  type TablerIcon,
-} from "@tabler/icons-react";
-import { ICON, RESULT_COLOR, WEIGHT, WRAP } from "./theme";
+import { Paper, Table, Text, useMantineTheme } from "@mantine/core";
+import { IconCircleX, type TablerIcon } from "@tabler/icons-react";
+import { ResultLabel } from "./ResultLabel";
+import { RESULT_STYLES, type ResultLabelStyle } from "./stepResults";
+import { WEIGHT, WRAP } from "./theme";
 
 // The API says solved: true or false; filters and Result columns use these words.
 export type RunResult = "solved" | "failed";
@@ -15,36 +13,27 @@ export function getRunResult(solved: boolean): RunResult {
   return solved ? "solved" : "failed";
 }
 
-interface RunResultStyle {
-  label: string;
-  icon: TablerIcon;
-  color: string;
-}
+// A step result's shape, but a run's result always has an icon and a colour.
+type RunResultStyle = ResultLabelStyle & { icon: TablerIcon; color: string };
 
-// Icon and word, so the result never depends on colour alone (§1).
+// Icon and word, so the result never depends on colour alone (§1). The colours and the
+// check come from the step results; a failed run gets its own icon.
 export const RUN_RESULT_STYLES: Record<RunResult, RunResultStyle> = {
   solved: {
     label: "Solved",
-    icon: IconCircleCheck,
-    color: RESULT_COLOR.success,
+    icon: RESULT_STYLES.success.icon,
+    color: RESULT_STYLES.success.color,
   },
   failed: {
     label: "Failed",
     icon: IconCircleX,
-    color: RESULT_COLOR.error,
+    color: RESULT_STYLES.error.color,
   },
 };
 
 export function RunResultLabel({ solved }: { solved: boolean }) {
-  const { label, icon: Icon, color } = RUN_RESULT_STYLES[getRunResult(solved)];
-  return (
-    <Group gap="xs" wrap="nowrap" c={color}>
-      <Icon {...ICON} aria-hidden />
-      <Text span inherit fw={WEIGHT.medium}>
-        {label}
-      </Text>
-    </Group>
-  );
+  const result = RUN_RESULT_STYLES[getRunResult(solved)];
+  return <ResultLabel result={result} c={result.color} fw={WEIGHT.medium} />;
 }
 
 // The bordered region where the runs appear. The table and the empty states share it,

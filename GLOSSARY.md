@@ -64,6 +64,22 @@ _Avoid_: Highlight (for the line itself), error line (when it can be a failing t
 Everything a step holds (reason, command or arguments, output), shown in a popup opened from the centre AEN.
 _Avoid_: Details, expanded view
 
+**Task**:
+What the agent was asked to do in a run: the problem statement it starts from. On the run screen it is the first AEN, before step 1, shown with the user input kind.
+_Avoid_: Prompt, issue (for the task itself)
+
+**Timeline**:
+The bar under the AENs on the run screen: a wave with one segment per AEN, the task's first, and each step's in its result's colour. Clicking or dragging it moves the centre AEN.
+_Avoid_: Scrubber, progress bar, slider (in the UI)
+
+**Playhead**:
+The timeline's position marker, a coral line with a grip, always on the centre AEN. With keyboard focus, the arrow keys move it.
+_Avoid_: Thumb, cursor, handle
+
+**Run overview**:
+The three panels under the timeline: the current step (or the one under the pointer), the run's steps counted by result, and its AENs counted by kind.
+_Avoid_: Run summary, stats, dashboard
+
 **Solved run**:
 A run whose task was completed successfully.
 _Avoid_: Passing run, success

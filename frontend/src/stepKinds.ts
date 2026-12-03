@@ -14,7 +14,8 @@ interface KindInfo {
   icon: TablerIcon;
 }
 
-// Each AEN kind's names and icon in one place, shared by the list, the cards and the popup.
+// Each AEN kind's names and icon in one place, shared by the list, the cards, the popup
+// and the run overview.
 export const KINDS: Record<AenKind, KindInfo> = {
   edit: { label: "Edit", contentLabel: "Change", icon: IconPencil },
   function_call: {
@@ -30,3 +31,13 @@ export const KINDS: Record<AenKind, KindInfo> = {
     icon: IconUser,
   },
 };
+
+// Every kind, in the order the run overview lists them: the steps' kinds first, then the
+// task's user input.
+export const KIND_ORDER: AenKind[] = [
+  "edit",
+  "command",
+  "function_call",
+  "message",
+  "user_input",
+];
