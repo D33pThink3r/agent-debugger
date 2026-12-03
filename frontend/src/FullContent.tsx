@@ -1,6 +1,8 @@
 import {
   useEffect,
+  useId,
   useRef,
+  useState,
   type CSSProperties,
   type ReactNode,
   type RefObject,
@@ -13,6 +15,7 @@ import {
   Paper,
   Stack,
   Text,
+  UnstyledButton,
   VisuallyHidden,
   useMantineTheme,
 } from "@mantine/core";
@@ -20,10 +23,15 @@ import { useWindowEvent } from "@mantine/hooks";
 import {
   IconAlertTriangle,
   IconBulb,
+  IconChevronDown,
+  IconChevronUp,
   IconCornerDownRight,
+  IconCornerDownRightDouble,
   type TablerIcon,
 } from "@tabler/icons-react";
 import {
+  getHiddenRange,
+  getKeyLines,
   getOutputKeyLines,
   getReason,
   KEY_LINE_KINDS,
@@ -32,9 +40,11 @@ import {
 import { EditPath } from "./AenContent";
 import { getAenTitle, isTask, type Aen } from "./aens";
 import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
+import classes from "./FullContent.module.css";
 import { usePopupSettings } from "./hooks";
 import { KINDS } from "./stepKinds";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
+import { plural } from "./text";
 import {
   CODE_TEXT,
   ERROR_TEXT_COLOR,
@@ -158,6 +168,63 @@ function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
         boxShadow: `inset 3px 0 0 ${RESULT_COLOR.error}`,
       }}
     />
+  );
+}
+
+// Long output collapses its middle behind a fold row (Command AEN decisions #8).
+// It starts expanded when the middle has a key line, so the popup still opens on it.
+function OutputLines({
+  lines,
+  byLine,
+}: {
+  lines: string[];
+  byLine: Map<number, KeyLineKind>;
+}) {
+  const hidden = getHiddenRange(lines.length);
+  const hidesKeyLine =
+    hidden != null &&
+    [...byLine.keys()].some((i) => i >= hidden.start && i < hidden.end);
+  const [expanded, setExpanded] = useState(hidden == null || hidesKeyLine);
+  const restId = useId();
+
+  // i is the line's number in the whole output, so byLine finds its kind.
+  const row = (line: string, i: number) => (
+    <OutputLine key={i} line={line} kind={byLine.get(i)} />
+  );
+
+  if (hidden == null) return <Code {...CODE_PROPS}>{lines.map(row)}</Code>;
+
+  const count = hidden.end - hidden.start;
+  // Below the fold: the hidden middle and the end, or only the end.
+  const restFrom = expanded ? hidden.start : hidden.end;
+  const Chevron = expanded ? IconChevronUp : IconChevronDown;
+  return (
+    // The fold row's hairlines group the lines, so the gap stays small (§2, not spacing alone).
+    <Stack gap={4}>
+      <Code {...CODE_PROPS}>{lines.slice(0, hidden.start).map(row)}</Code>
+      {/* Stays in place when clicked, so keyboard focus doesn't jump (WCAG 2.4.3).
+          A disclosure, like the card's key-line badges: aria-expanded and aria-controls
+          tell screen readers whether the lines below show and where they are.
+          Type from CODE_TEXT, so the row reads as part of the output (§2, type defined once). */}
+      <UnstyledButton
+        className={classes.fold}
+        fz={codeSize}
+        lh={lineHeight}
+        aria-expanded={expanded}
+        aria-controls={restId}
+        onClick={() => setExpanded((e) => !e)}
+      >
+        <Chevron {...ICON} aria-hidden />
+        <span>
+          {expanded
+            ? `Hide ${plural(count, "line")}`
+            : `Show ${plural(count, "more line")}`}
+        </span>
+      </UnstyledButton>
+      <Code {...CODE_PROPS} id={restId}>
+        {lines.slice(restFrom).map((line, i) => row(line, restFrom + i))}
+      </Code>
+    </Stack>
   );
 }
 
@@ -298,6 +365,8 @@ export function FullContent({
   const title = step ? `${getAenTitle(step)} of ${total}` : getAenTitle(aen);
   const reason = step && getReason(step);
   const output = step && getOutputKeyLines(step);
+  // The same exit code as the output, so exit 0 overrides "exit code N" lines here too.
+  const stderr = step?.stderr ? getKeyLines(step.stderr, step.exit_code) : null;
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Each AEN opens on its first key line, the part worth reading; without one, at the top.
@@ -392,16 +461,29 @@ export function FullContent({
               {step.output === "" ? (
                 <Text c="dimmed">No output</Text>
               ) : (
-                <Code {...CODE_PROPS}>
-                  {output.lines.map((line, i) => (
-                    <OutputLine
-                      key={i}
-                      line={line}
-                      kind={output.byLine.get(i)}
-                    />
-                  ))}
-                </Code>
+                // A new OutputLines per step, so Previous or Next starts it collapsed again.
+                <OutputLines
+                  key={step.position}
+                  lines={output.lines}
+                  byLine={output.byLine}
+                />
               )}
+            </Section>
+          )}
+          {/* Only when the source recorded stderr (decision 4); never guessed from the output.
+              Named as a stream, not a result: many tools write normal progress to stderr.
+              The red key-line summary in the header points out real errors. */}
+          {step && stderr && (
+            <Section
+              label="Standard error (stderr)"
+              icon={IconCornerDownRightDouble}
+              meta={<KeyLineSummary counts={stderr.counts} />}
+            >
+              <OutputLines
+                key={step.position}
+                lines={stderr.lines}
+                byLine={stderr.byLine}
+              />
             </Section>
           )}
         </Stack>

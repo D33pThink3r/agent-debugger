@@ -8,6 +8,7 @@ export interface Step {
   text: string;
   command: string | null;
   output: string | null;
+  stderr?: string | null; // only from sources that record it (#31); nebius doesn't
   duration_ms?: number | null;
   exit_code?: number | null;
   result?: StepResult | null;

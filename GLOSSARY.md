@@ -57,8 +57,16 @@ The agent's own explanation of why it took a step: the step's text without its c
 _Avoid_: Thought, rationale, explanation
 
 **Key line**:
-An output line that a rule marks as important: a failing test, an error, or a non-zero exit. The centre AEN counts them in badges, and the full content highlights them.
+A line in a step's output or stderr that a rule marks as important: a failing test, an error, or a non-zero exit. The centre AEN counts the output's key lines in badges, and the full content highlights them in both.
 _Avoid_: Highlight (for the line itself), error line (when it can be a failing test or exit)
+
+**Standard error (stderr)**:
+The second stream a command writes to, shown in its own section of the full content, and only when the source recorded it separately. It is not the same as errors: many tools write normal progress there, and errors often go to the output. Never guessed from the output.
+_Avoid_: Error output, errors (for the whole stream)
+
+**Fold**:
+The row in a long output or stderr that stands for the lines left out of the middle, and shows or hides them when clicked.
+_Avoid_: Truncation (nothing is cut off), "show more" (that is the fold's label, not its name)
 
 **Full content**:
 Everything a step holds (reason, command or arguments, output), shown in a popup opened from the centre AEN.

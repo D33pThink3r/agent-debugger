@@ -88,9 +88,16 @@ export interface OutputKeyLines {
   counts: Map<KeyLineKind, number>; // how many of each kind, for the badges
 }
 
-/** The step's output lines, its key lines, and how many of each kind it has. */
-export function getOutputKeyLines(step: Step): OutputKeyLines {
-  const lines = step.output?.split("\n") ?? [];
+/**
+ * A text's lines (output or stderr), its key lines, and how many of each kind it has.
+ * A recorded exit code of 0 wins over "exit code N" lines, so they are not marked.
+ */
+export function getKeyLines(
+  text: string | null | undefined,
+  exitCode: number | null | undefined,
+): OutputKeyLines {
+  // A final newline ends the last line; it doesn't start an empty one.
+  const lines = text?.replace(/\n$/, "").split("\n") ?? [];
   const byLine = new Map<number, KeyLineKind>();
   const counts = new Map<KeyLineKind, number>();
   lines.forEach((line, i) => {
@@ -99,11 +106,19 @@ export function getOutputKeyLines(step: Step): OutputKeyLines {
     );
     if (!match) return;
     // A recorded exit code wins: with 0, an "exit code 137" line in the output is not a failure.
-    if (match.kind === "exit_code" && step.exit_code === 0) return;
+    if (match.kind === "exit_code" && exitCode === 0) return;
     byLine.set(i, match.kind);
     counts.set(match.kind, (counts.get(match.kind) ?? 0) + 1);
   });
-  // A recorded non-zero exit code counts even when no output line mentions it.
+  return { lines, byLine, counts };
+}
+
+/** The step's output lines, its key lines, and how many of each kind it has. */
+export function getOutputKeyLines(step: Step): OutputKeyLines {
+  const keyLines = getKeyLines(step.output, step.exit_code);
+  // A recorded non-zero exit code counts even when no output line mentions it. Only here:
+  // the step's badges and the Output header show it once, not again for stderr.
+  const { counts } = keyLines;
   if (
     step.exit_code != null &&
     step.exit_code !== 0 &&
@@ -111,5 +126,22 @@ export function getOutputKeyLines(step: Step): OutputKeyLines {
   ) {
     counts.set("exit_code", 1);
   }
-  return { lines, byLine, counts };
+  return keyLines;
+}
+
+// Long output collapses its middle (design-principles.md, Command AEN decisions #8):
+// the start says what the command did, and errors and tracebacks come at the end.
+const COLLAPSE_OVER = 50; // lines; the longest nebius output so far is 22
+const KEEP_LINES = 20; // shown at the start and at the end
+
+/**
+ * The lines a long output hides, as Array.slice positions: start is the first hidden
+ * line, end the first visible line after them. Null when the output is short enough
+ * to show whole.
+ */
+export function getHiddenRange(
+  lineCount: number,
+): { start: number; end: number } | null {
+  if (lineCount <= COLLAPSE_OVER) return null;
+  return { start: KEEP_LINES, end: lineCount - KEEP_LINES };
 }
