@@ -1,5 +1,6 @@
 import { Fragment, useId, useState, type Ref } from "react";
 import {
+  Box,
   Button,
   Code,
   Group,
@@ -118,6 +119,9 @@ function EditSummary({ diff }: { diff: EditDiff }) {
 // Which tool a function call used and with what, in two lines like an edit's summary (#9),
 // so the cards read the same way (§2 consistency). The returned value waits behind
 // "Full content" (§2 overview first, details on demand).
+// A value this long or shorter (a line number, a short name) is never cut on the card.
+const SHORT_VALUE = 12;
+
 function FunctionCallSummary({ command }: { command: string }) {
   const call = parseFunctionCall(command);
   // On a narrow card the longest value gives way first, usually a path, cut at the start like
@@ -140,13 +144,26 @@ function FunctionCallSummary({ command }: { command: string }) {
       ) : (
         // Each value keeps its name, so "120" reads as a line number (#10: readable text).
         // Names dimmed and values in full ink: the values are what the reader looks for (§2).
-        <Group
-          gap="xs"
-          wrap="nowrap"
-          style={{ minWidth: 0, overflow: "hidden" }}
+        // Plain flex rows, not Mantine's Group: Group caps every item at an equal share of
+        // the row, which cut a short line number while a long path still had room to give.
+        <Box
+          style={{
+            display: "flex",
+            alignItems: "baseline",
+            gap: "var(--mantine-spacing-xs)",
+            minWidth: 0,
+            overflow: "hidden",
+          }}
         >
           {call.args.map((arg, i) => {
             const isLongest = i === longest;
+            // Short values like a line number never shrink; any shrinking at all would
+            // cut them ("2…"). Long ones do, the longest far first.
+            const shrink = isLongest
+              ? 100
+              : arg.value.length > SHORT_VALUE
+                ? 1
+                : 0;
             return (
               <Fragment key={i}>
                 {/* Its own item, so the dot has the same space on both sides, and
@@ -162,11 +179,14 @@ function FunctionCallSummary({ command }: { command: string }) {
                   </Text>
                 )}
                 {/* Baseline: the sans name and the monospace value sit on one line. */}
-                <Group
-                  gap="xxs"
-                  wrap="nowrap"
-                  align="baseline"
-                  style={{ flexShrink: isLongest ? 100 : 1, minWidth: 0 }}
+                <Box
+                  style={{
+                    display: "flex",
+                    alignItems: "baseline",
+                    gap: "var(--mantine-spacing-xxs)",
+                    minWidth: 0,
+                    flexShrink: shrink,
+                  }}
                 >
                   <Text size="sm" c="dimmed" style={{ flexShrink: 0 }}>
                     {getArgLabel(arg.name)}
@@ -174,17 +194,19 @@ function FunctionCallSummary({ command }: { command: string }) {
                   <Text
                     ff="monospace"
                     size="sm"
-                    truncate={isLongest ? "start" : "end"}
+                    truncate={
+                      shrink === 0 ? undefined : isLongest ? "start" : "end"
+                    }
                     ta="left"
                     style={{ minWidth: 0 }}
                   >
                     <bdi>{arg.value}</bdi>
                   </Text>
-                </Group>
+                </Box>
               </Fragment>
             );
           })}
-        </Group>
+        </Box>
       )}
     </Stack>
   );
