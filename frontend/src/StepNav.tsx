@@ -1,21 +1,33 @@
-import { ActionIcon, Button, Group } from "@mantine/core";
+import { ActionIcon, Button, Group, type MantineSize } from "@mantine/core";
 import { IconArrowLeft, IconArrowRight } from "@tabler/icons-react";
 import classes from "./RunView.module.css";
 import { NAV_ICON } from "./theme";
 
-interface PhoneNavProps {
-  onPrevious: (() => void) | null; // null on the first AEN
-  onNext: (() => void) | null; // null on the last AEN
+interface PreviousNextButtonsProps {
+  onPrevious: (() => void) | null; // null on the first AEN or page
+  onNext: (() => void) | null; // null on the last AEN or page
+  // Each button takes half the row (the run screen and the popup on a phone). Off, they keep
+  // the width of their text, for a row they share with other content.
+  grow?: boolean;
+  // md on the run screen and in the full content popup; sm in the import popup's pager,
+  // next to its smaller row buttons.
+  size?: MantineSize;
 }
 
-// Previous/Next on a phone, where there is no room for side arrows. Shared by the run
-// screen and the popup, so both look and behave the same (§2 Nielsen: consistency with standards).
-export function PhoneNav({ onPrevious, onNext }: PhoneNavProps) {
+// Previous/Next buttons: on a phone, where there is no room for side arrows, in the run screen
+// and the full content popup; and for the import popup's pages of dataset runs. Shared, so
+// they all look and behave the same (§2 Nielsen: consistency with standards).
+export function PreviousNextButtons({
+  onPrevious,
+  onNext,
+  grow = true,
+  size = "md",
+}: PreviousNextButtonsProps) {
   return (
-    <Group grow>
+    <Group grow={grow} wrap="nowrap">
       <Button
         variant="default"
-        size="md"
+        size={size}
         className={classes.navButton}
         leftSection={<IconArrowLeft {...NAV_ICON} aria-hidden />}
         disabled={!onPrevious}
@@ -25,7 +37,7 @@ export function PhoneNav({ onPrevious, onNext }: PhoneNavProps) {
       </Button>
       <Button
         variant="default"
-        size="md"
+        size={size}
         className={classes.navButton}
         rightSection={<IconArrowRight {...NAV_ICON} aria-hidden />}
         disabled={!onNext}

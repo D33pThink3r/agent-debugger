@@ -16,11 +16,7 @@ import {
   VisuallyHidden,
   useMantineTheme,
 } from "@mantine/core";
-import {
-  useMediaQuery,
-  useReducedMotion,
-  useWindowEvent,
-} from "@mantine/hooks";
+import { useWindowEvent } from "@mantine/hooks";
 import {
   IconAlertTriangle,
   IconBulb,
@@ -36,14 +32,16 @@ import {
 import { EditPath } from "./AenContent";
 import { getAenTitle, isTask, type Aen } from "./aens";
 import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
+import { usePopupSettings } from "./hooks";
 import { KINDS } from "./stepKinds";
-import { PhoneNav, StepArrow } from "./StepNav";
+import { PreviousNextButtons, StepArrow } from "./StepNav";
 import {
   CODE_TEXT,
   HAIRLINE,
   ICON,
   ICON_AT_FIRST_LINE,
   READING_WIDTH,
+  RESULT_COLOR,
   TABULAR,
   WRAP,
 } from "./theme";
@@ -140,7 +138,7 @@ function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
       marker={
         <badge.icon
           {...ICON}
-          color="var(--mantine-color-negative-7)"
+          color={RESULT_COLOR.error}
           style={ICON_AT_FIRST_LINE}
           aria-hidden
         />
@@ -152,7 +150,7 @@ function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
         alignItems: "flex-start",
         padding: "2px var(--mantine-spacing-xs)",
         backgroundColor: "var(--mantine-color-negative-0)",
-        boxShadow: "inset 3px 0 0 var(--mantine-color-negative-7)",
+        boxShadow: `inset 3px 0 0 ${RESULT_COLOR.error}`,
       }}
     />
   );
@@ -211,7 +209,7 @@ function DiffContent({ diff }: { diff: EditDiff }) {
           <Group gap={4} wrap="nowrap">
             <IconAlertTriangle
               {...ICON}
-              color="var(--mantine-color-negative-7)"
+              color={RESULT_COLOR.error}
               style={{ flexShrink: 0 }}
               aria-hidden
             />
@@ -292,9 +290,7 @@ export function FullContent({
   onPrevious,
   onNext,
 }: FullContentProps) {
-  const theme = useMantineTheme();
-  const isPhone = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
-  const reduceMotion = useReducedMotion();
+  const { isPhone, closeButtonSize, motion } = usePopupSettings();
   // Only a step has a reason, a command, an output and a number.
   const step = isTask(aen) ? null : aen;
   const kind = KINDS[aen.kind];
@@ -344,9 +340,8 @@ export function FullContent({
         style={{ borderBottom: HAIRLINE }}
       >
         <Modal.Title fw={600}>{title}</Modal.Title>
-        {/* 44 px on a phone, where it is the only way out of the full-screen popup. */}
         <Modal.CloseButton
-          size={isPhone ? "xl" : "md"}
+          size={closeButtonSize}
           aria-label="Close full content"
         />
       </Group>
@@ -420,7 +415,7 @@ export function FullContent({
             borderTop: HAIRLINE,
           }}
         >
-          <PhoneNav onPrevious={onPrevious} onNext={onNext} />
+          <PreviousNextButtons onPrevious={onPrevious} onNext={onNext} />
         </Box>
       )}
     </Paper>
@@ -436,12 +431,7 @@ export function FullContent({
       onExitTransitionEnd={() => returnFocusRef.current?.focus()}
       size={isPhone ? "100%" : 920}
       fullScreen={isPhone}
-      // The motion duration and easing curve for things that move (theme.ts); no motion
-      // when the user asks.
-      transitionProps={{
-        duration: reduceMotion ? 0 : theme.other.motionDuration,
-        timingFunction: theme.other.easing,
-      }}
+      transitionProps={motion}
     >
       <Modal.Overlay />
       {/* The content box is see-through, so the arrows can sit outside the white panel. */}

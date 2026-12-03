@@ -1,0 +1,80 @@
+// Hooks that more than one component shares.
+import { useEffect, useState, type DependencyList } from "react";
+import { useMantineTheme } from "@mantine/core";
+import { useMediaQuery, useReducedMotion } from "@mantine/hooks";
+
+// The motion duration (in ms) and easing curve for things that move (theme.ts): the popups
+// and the run library's filter. No motion when the user asks for it (§1 motion).
+export function useMotion() {
+  const theme = useMantineTheme();
+  const reduceMotion = useReducedMotion();
+  return {
+    duration: reduceMotion ? 0 : theme.other.motionDuration,
+    timingFunction: theme.other.easing,
+  };
+}
+
+// What every popup (the import popup and the full content) gives its Modal:
+// - isPhone: below Mantine's sm breakpoint, where the popup fills the screen.
+// - closeButtonSize: 44 px on a phone, where the close button is the only way out of the
+//   full-screen popup (§1 targets).
+// - motion: its transition (useMotion).
+export function usePopupSettings() {
+  const theme = useMantineTheme();
+  const isPhone = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
+  return {
+    isPhone,
+    closeButtonSize: isPhone ? "xl" : "md",
+    motion: useMotion(),
+  } as const;
+}
+
+// The newest request's status, and the data of the last request that worked. The data stays
+// while the next request loads or after it failed, so a page can keep showing it.
+export type LoadState<T> =
+  | { status: "loading"; data: T | null }
+  | { status: "error"; error: unknown; data: T | null }
+  | { status: "ready"; data: T };
+
+// Loads data with `load` when the component mounts and whenever `deps` change. A change of
+// deps keeps the status as it is (a list that loads again stays "ready" until the new one
+// replaces it). reload() shows "loading" at once and loads again, even with the same deps:
+// "Try again", or Next again after it failed.
+export function useLoad<T>(load: () => Promise<T>, deps: DependencyList) {
+  const [state, setState] = useState<LoadState<T>>({
+    status: "loading",
+    data: null,
+  });
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    // A response that arrives after a newer request, or after the component is gone, is
+    // dropped.
+    let ignore = false;
+    load().then(
+      (data) => {
+        if (!ignore) setState({ status: "ready", data });
+      },
+      (error: unknown) => {
+        if (!ignore) {
+          setState((current) => ({
+            status: "error",
+            error,
+            data: current.data,
+          }));
+        }
+      },
+    );
+    return () => {
+      ignore = true;
+    };
+    // load is a new function on every render; deps say when it would load something else.
+  }, [...deps, reloadKey]);
+
+  function reload() {
+    setState((current) => ({ status: "loading", data: current.data }));
+    setReloadKey((n) => n + 1);
+  }
+
+  return { state, reload };
+}

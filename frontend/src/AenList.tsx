@@ -3,8 +3,9 @@ import { Button, Stack, Text, Title } from "@mantine/core";
 import { getRun, importNebiusRun, type Run } from "./api";
 import { RunView } from "./RunView";
 import { BACKEND_DOWN_HINT } from "./text";
+import { ERROR_TEXT_COLOR } from "./theme";
 
-// The dataset row to import. Choosing a run comes with #5.
+// The dataset row to import. Choosing a run comes with #40.
 const ROW = 0;
 
 export default function AenList() {
@@ -38,7 +39,7 @@ export default function AenList() {
       </Text>
 
       {failed && (
-        <Text role="alert" c="var(--mantine-color-error)">
+        <Text role="alert" c={ERROR_TEXT_COLOR}>
           The run could not be imported. {BACKEND_DOWN_HINT}
         </Text>
       )}
