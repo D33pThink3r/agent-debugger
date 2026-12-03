@@ -181,7 +181,9 @@ class DatasetPage(NamedTuple):
 
 
 # The cache is per backend process and has no expiry, because the dataset's rows don't
-# change. lru_cache doesn't keep errors, so a page Hugging Face failed is fetched again.
+# change. If the dataset ever changes, restart the backend to drop the old pages.
+# lru_cache doesn't keep errors, so a page is fetched again if Hugging Face failed or if
+# one of its runs can't be read (NebiusError), every time it is asked for.
 @lru_cache(maxsize=DATASET_PAGE_CACHE_SIZE)
 def get_dataset_page(offset: int, limit: int) -> DatasetPage:
     """Return the page of up to `limit` dataset runs from row `offset` on, fetched from
