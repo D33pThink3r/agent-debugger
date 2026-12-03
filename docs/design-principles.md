@@ -92,7 +92,7 @@ Sketch: `Views_Components.pdf` (run screen and comparison).
 
 ### Command AEN decisions (#8)
 
-Proposed by Can, 2026-12-03; waiting for Demir's agreement in #8. Each decision can be reopened: change it here and say why in the ticket that changes it.
+Decided by Can, 2026-12-03; merged in !12. Each decision can be reopened: change it here and say why in the ticket that changes it.
 
 | # | Question | Decision | Why | Rejected options |
 |---|---|---|---|---|
