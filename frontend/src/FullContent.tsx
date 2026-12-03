@@ -20,6 +20,7 @@ import {
 } from "@mantine/core";
 import { useWindowEvent } from "@mantine/hooks";
 import {
+  IconAlertCircle,
   IconAlertTriangle,
   IconBulb,
   IconCornerDownRight,
@@ -27,6 +28,7 @@ import {
 } from "@tabler/icons-react";
 import {
   getHiddenRange,
+  getKeyLines,
   getOutputKeyLines,
   getReason,
   KEY_LINE_KINDS,
@@ -348,6 +350,8 @@ export function FullContent({
   const title = step ? `${getAenTitle(step)} of ${total}` : getAenTitle(aen);
   const reason = step && getReason(step);
   const output = step && getOutputKeyLines(step);
+  // null exit code: the Output header already says "Non-zero exit", so stderr doesn't repeat it.
+  const stderr = step?.stderr ? getKeyLines(step.stderr, null) : null;
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Each AEN opens on its first key line, the part worth reading; without one, at the top.
@@ -449,6 +453,21 @@ export function FullContent({
                   byLine={output.byLine}
                 />
               )}
+            </Section>
+          )}
+          {/* Only when the source recorded stderr (decision 4); never guessed from the output.
+              Its own icon, because the alert triangle already marks error lines. */}
+          {step && stderr && (
+            <Section
+              label="Error output (stderr)"
+              icon={IconAlertCircle}
+              meta={<KeyLineSummary counts={stderr.counts} />}
+            >
+              <OutputLines
+                key={step.position}
+                lines={stderr.lines}
+                byLine={stderr.byLine}
+              />
             </Section>
           )}
         </Stack>

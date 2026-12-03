@@ -88,9 +88,15 @@ export interface OutputKeyLines {
   counts: Map<KeyLineKind, number>; // how many of each kind, for the badges
 }
 
-/** The step's output lines, its key lines, and how many of each kind it has. */
-export function getOutputKeyLines(step: Step): OutputKeyLines {
-  const lines = step.output?.split("\n") ?? [];
+/**
+ * A text's lines, its key lines, and how many of each kind it has. A recorded exit code
+ * of 0 overrides "exit code N" lines; a non-zero one counts even when no line mentions it.
+ */
+export function getKeyLines(
+  text: string | null | undefined,
+  exitCode?: number | null,
+): OutputKeyLines {
+  const lines = text?.split("\n") ?? [];
   const byLine = new Map<number, KeyLineKind>();
   const counts = new Map<KeyLineKind, number>();
   lines.forEach((line, i) => {
@@ -99,20 +105,22 @@ export function getOutputKeyLines(step: Step): OutputKeyLines {
     );
     if (!match) return;
     // A recorded exit code wins: with 0, an "exit code 137" line in the output is not a failure.
-    if (match.kind === "exit_code" && step.exit_code === 0) return;
+    if (match.kind === "exit_code" && exitCode === 0) return;
     byLine.set(i, match.kind);
     counts.set(match.kind, (counts.get(match.kind) ?? 0) + 1);
   });
   // A recorded non-zero exit code counts even when no output line mentions it.
-  if (
-    step.exit_code != null &&
-    step.exit_code !== 0 &&
-    !counts.has("exit_code")
-  ) {
+  if (exitCode != null && exitCode !== 0 && !counts.has("exit_code")) {
     counts.set("exit_code", 1);
   }
   return { lines, byLine, counts };
 }
+
+/** The step's output lines, its key lines, and how many of each kind it has. */
+export function getOutputKeyLines(step: Step): OutputKeyLines {
+  return getKeyLines(step.output, step.exit_code);
+}
+
 // Long output collapses its middle (design-principles.md, Command AEN decisions #8):
 // the start says what the command did, and errors and tracebacks come at the end.
 const COLLAPSE_OVER = 50; // lines; the longest nebius output so far is 22
