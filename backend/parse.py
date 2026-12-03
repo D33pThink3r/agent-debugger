@@ -13,6 +13,7 @@ JS_WHITESPACE = (
     "\u2028\u2029\u202f\u205f\u3000\ufeff"
 )
 
+# Keep in sync with PARAMS in frontend/src/functionCall.ts: the popup names each tool's arguments.
 FUNCTION_CALLS = {
     "open",
     "goto",
