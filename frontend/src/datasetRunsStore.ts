@@ -85,16 +85,20 @@ function setRowImport(row: number, rowImport: RowImport) {
   update({ imports: { ...state.imports, [row]: rowImport } });
 }
 
+// How a row's import ended: imported, or failed with its error.
+export type ImportResult = Exclude<RowImport, { status: "importing" }>;
+
 // Imports one dataset run and keeps the stored run's id, so its row shows "Imported" and
-// "Open" from then on, also after the popup is opened again. True if it was imported.
-export async function importDatasetRun(row: number): Promise<boolean> {
+// "Open" from then on, also after the popup is opened again. Returns how it ended, so the
+// caller can say so (with the error's hint when it failed).
+export async function importDatasetRun(row: number): Promise<ImportResult> {
   setRowImport(row, { status: "importing" });
+  let result: ImportResult;
   try {
-    const runId = await importNebiusRun(row);
-    setRowImport(row, { status: "imported", runId });
-    return true;
+    result = { status: "imported", runId: await importNebiusRun(row) };
   } catch (error) {
-    setRowImport(row, { status: "error", error });
-    return false;
+    result = { status: "error", error };
   }
+  setRowImport(row, result);
+  return result;
 }

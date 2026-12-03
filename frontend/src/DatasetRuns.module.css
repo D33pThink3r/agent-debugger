@@ -14,8 +14,7 @@
 }
 
 .region:has(.list:focus-visible) {
-  outline: calc(0.125rem * var(--mantine-scale)) solid
-    var(--mantine-primary-color-filled);
+  outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: calc(0.125rem * var(--mantine-scale));
 }
 

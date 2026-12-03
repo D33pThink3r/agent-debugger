@@ -256,16 +256,13 @@ function ListEnd({
     );
   }
   if (content === null) return null;
-  // The table cells' spacing, under a line, so it reads as the list's end. Busy while the
-  // next runs load: only this part, so the runs above and the import announcements aren't
-  // held back while pages load on their own.
+  // The table cells' spacing, under a line, so it reads as the list's end.
   return (
     <Box
       ref={ref}
       px={TABLE_SPACING.horizontal}
       py={TABLE_SPACING.vertical}
       style={{ borderTop: HAIRLINE }}
-      aria-busy={nextPage.status === "loading"}
     >
       {content}
     </Box>
@@ -373,14 +370,18 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
 
   async function handleImport(run: DatasetRun) {
     setAnnouncement(`Importing run ${runNumber(run)} …`);
-    if (await importDatasetRun(run.row)) {
+    const result = await importDatasetRun(run.row);
+    if (result.status === "imported") {
       // The row now shows "Imported" and its "Open" link.
       setLastImported(run.row);
       setAnnouncement(`Run ${runNumber(run)} imported`);
       onImported();
     } else {
-      // The row shows the error and what to do; the row doesn't announce it.
-      setAnnouncement(`Run ${runNumber(run)} could not be imported`);
+      // The row shows the error and what to do but doesn't announce it, so this says both
+      // (§2 error messages).
+      setAnnouncement(
+        `Run ${runNumber(run)} could not be imported. ${failureHint(result.error)}`,
+      );
     }
   }
 
@@ -423,7 +424,9 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
       {/* The region draws the list's focus ring (DatasetRuns.module.css, §1 keyboard). */}
       <RunRegion className={`${phoneFill.fill} ${classes.region}`}>
         {/* Focusable and named, so the keyboard can scroll it and screen readers say what
-            it is (§1 keyboard). */}
+            it is (§1 keyboard). Busy while a page loads, the first one too (§1 live
+            updates): only the list, so the status line and the import announcements above
+            it aren't held back while pages load on their own. */}
         <Box
           ref={scrollRef}
           className={classes.list}
@@ -433,6 +436,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
           tabIndex={0}
           role="region"
           aria-label="Dataset runs"
+          aria-busy={nextPage.status === "loading"}
         >
           {/* The header stays in view while the runs scroll under it. Screen readers get
               the whole dataset's row count and each rendered row's place in it. Spacing,
