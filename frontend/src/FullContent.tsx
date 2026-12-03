@@ -1,12 +1,14 @@
 import {
   useEffect,
   useRef,
+  useState,
   type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
 import {
   Box,
+  Button,
   Code,
   Group,
   Modal,
@@ -24,6 +26,7 @@ import {
   type TablerIcon,
 } from "@tabler/icons-react";
 import {
+  getHiddenRange,
   getOutputKeyLines,
   getReason,
   KEY_LINE_KINDS,
@@ -35,6 +38,7 @@ import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
 import { usePopupSettings } from "./hooks";
 import { KINDS } from "./stepKinds";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
+import { plural } from "./text";
 import {
   CODE_TEXT,
   HAIRLINE,
@@ -153,6 +157,53 @@ function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
         boxShadow: `inset 3px 0 0 ${RESULT_COLOR.error}`,
       }}
     />
+  );
+}
+
+// Long output collapses its middle behind a disclosure button (Command AEN decisions #8).
+// It starts expanded when the middle has a key line, so the popup still opens on it.
+function OutputLines({
+  lines,
+  byLine,
+}: {
+  lines: string[];
+  byLine: Map<number, KeyLineKind>;
+}) {
+  const hidden = getHiddenRange(lines.length);
+  const hidesKeyLine =
+    hidden != null &&
+    [...byLine.keys()].some((i) => i >= hidden.start && i < hidden.end);
+  const [expanded, setExpanded] = useState(hidden == null || hidesKeyLine);
+
+  // i is the line's number in the whole output, so byLine finds its kind.
+  const row = (line: string, i: number) => (
+    <OutputLine key={i} line={line} kind={byLine.get(i)} />
+  );
+
+  if (hidden == null) return <Code {...CODE_PROPS}>{lines.map(row)}</Code>;
+
+  const count = hidden.end - hidden.start;
+  // Below the button: the hidden middle and the end, or only the end.
+  const restFrom = expanded ? hidden.start : hidden.end;
+  return (
+    <Stack gap="xs">
+      <Code {...CODE_PROPS}>{lines.slice(0, hidden.start).map(row)}</Code>
+      {/* Stays in place when clicked, so keyboard focus doesn't jump (WCAG 2.4.3). */}
+      <Button
+        variant="subtle"
+        size="xs"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((e) => !e)}
+        style={{ alignSelf: "flex-start" }}
+      >
+        {expanded
+          ? `Hide ${plural(count, "line")}`
+          : `Show ${plural(count, "more line")}`}
+      </Button>
+      <Code {...CODE_PROPS}>
+        {lines.slice(restFrom).map((line, i) => row(line, restFrom + i))}
+      </Code>
+    </Stack>
   );
 }
 
@@ -391,15 +442,12 @@ export function FullContent({
               {step.output === "" ? (
                 <Text c="dimmed">No output</Text>
               ) : (
-                <Code {...CODE_PROPS}>
-                  {output.lines.map((line, i) => (
-                    <OutputLine
-                      key={i}
-                      line={line}
-                      kind={output.byLine.get(i)}
-                    />
-                  ))}
-                </Code>
+                // A new OutputLines per step, so Previous or Next starts it collapsed again.
+                <OutputLines
+                  key={step.position}
+                  lines={output.lines}
+                  byLine={output.byLine}
+                />
               )}
             </Section>
           )}
