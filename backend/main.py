@@ -2,7 +2,8 @@ import logging
 import os
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
-from typing import Annotated
+from functools import lru_cache
+from typing import Annotated, NamedTuple
 
 import httpx
 import psycopg
@@ -155,6 +156,42 @@ def import_run_files(files: list[UploadFile]):
 # The most dataset runs one page may hold. Hugging Face sends a page with the runs' full
 # trajectories, about 70 KB each, and the backend reads all of it to send only a summary.
 MAX_DATASET_PAGE = 50
+# The most pages get_dataset_page keeps. A page holds at most MAX_DATASET_PAGE dataset runs
+# of a few hundred bytes each (DatasetRun), so about 15 KB, and the cache at most about 4 MB.
+DATASET_PAGE_CACHE_SIZE = 256
+
+
+class DatasetRun(NamedTuple):
+    """A dataset run as the import popup lists it, without its run id. Immutable, so no
+    caller can change the copy that get_dataset_page keeps."""
+
+    row: int
+    instance_id: str
+    task_title: str | None
+    solved: bool
+
+
+# The cache is per backend process and has no expiry, because the dataset's rows don't
+# change. lru_cache doesn't keep errors, so a page Hugging Face failed is fetched again.
+@lru_cache(maxsize=DATASET_PAGE_CACHE_SIZE)
+def get_dataset_page(offset: int, limit: int) -> tuple[int, tuple[DatasetRun, ...]]:
+    """Return the dataset's number of runs and up to `limit` dataset runs from row `offset`
+    on, fetched from Hugging Face in one request the first time and then kept in memory.
+
+    Raises like fetch_rows, and NebiusError if a run can't be read (check_run).
+    """
+    rows, total = fetch_rows(offset, limit)
+    for row in rows:
+        check_run(row["run"])
+    return total, tuple(
+        DatasetRun(
+            row=row["row"],
+            instance_id=row["run"]["instance_id"],
+            task_title=get_task_title(get_task(row["run"]["trajectory"])),
+            solved=row["run"]["target"],  # nebius calls a solved run's flag "target"
+        )
+        for row in rows
+    )
 
 
 @app.get("/api/datasets/nebius/runs")
@@ -162,24 +199,18 @@ def list_dataset_runs(
     offset: int = Query(0, ge=0),
     limit: int = Query(ge=1, le=MAX_DATASET_PAGE),
 ):
-    # One Hugging Face request per page; the browser gets only what the import popup lists.
+    # The browser gets only what the import popup lists.
     with hugging_face_errors():
-        rows, total = fetch_rows(offset, limit)
-        for row in rows:
-            check_run(row["run"])
+        total, runs = get_dataset_page(offset, limit)
+    # Not cached: read on every request, so a row imported a moment ago shows its run id.
     with database_errors():
-        run_ids = db.find_nebius_runs([row["row"] for row in rows])
+        run_ids = db.find_nebius_runs([run.row for run in runs])
     return {
         "total": total,
         "runs": [
-            {
-                "row": row["row"],
-                "instance_id": row["run"]["instance_id"],
-                "task_title": get_task_title(get_task(row["run"]["trajectory"])),
-                "solved": row["run"]["target"],  # nebius calls a solved run's flag "target"
-                "run_id": run_ids.get(row["row"]),  # null until this row is imported
-            }
-            for row in rows
+            # run_id is null until this row is imported.
+            {**run._asdict(), "run_id": run_ids.get(run.row)}
+            for run in runs
         ],
     }
 

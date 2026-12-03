@@ -7,22 +7,12 @@ import pytest
 
 import db
 import main
-from conftest import client
+from conftest import client, nebius_run
 
 
 def run_file(instance_id: str) -> bytes:
     """A run file with the fewest fields check_run accepts."""
-    run = {
-        "instance_id": instance_id,
-        "model_name": "test-model",
-        "target": True,
-        "exit_status": "submitted",
-        "trajectory": [
-            {"role": "system", "text": None},
-            {"role": "user", "text": "Fix the bug"},
-        ],
-    }
-    return json.dumps(run).encode()
+    return json.dumps(nebius_run(instance_id)).encode()
 
 
 def upload(*files: tuple[str, bytes]) -> list[dict]:
