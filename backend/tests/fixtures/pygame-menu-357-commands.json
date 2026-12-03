@@ -1,0 +1,62 @@
+{
+  "about": "The first line of each step's command (null: no command) in two runs of nebius/SWE-agent-trajectories, from the steps parse_steps makes.",
+  "instance_id": "ppizarror__pygame-menu-357",
+  "solved_run": {
+    "row": 1000,
+    "commands": [
+      "create reproduce.py",
+      "edit 1:1",
+      "python reproduce.py",
+      "edit 4:4",
+      "edit 1:4",
+      "python reproduce.py",
+      "find_file \"rangeslider.py\"",
+      "open pygame_menu/widgets/widget/rangeslider.py 819",
+      "edit 819:820",
+      "python reproduce.py",
+      "rm reproduce.py",
+      "submit"
+    ]
+  },
+  "failed_run": {
+    "row": 1001,
+    "commands": [
+      "create reproduce.py",
+      "edit 1:1",
+      "python reproduce.py",
+      "edit 1:1",
+      "edit 12:18",
+      "python reproduce.py",
+      "edit 5:5",
+      "python reproduce.py",
+      "edit 5:5",
+      "python reproduce.py",
+      "find_file \"rangeslider.py\" .",
+      "open pygame_menu/widgets/widget/rangeslider.py 306",
+      "edit 10:10",
+      "python reproduce.py",
+      "scroll_up",
+      "edit 68:69",
+      "edit 68:71",
+      "edit 68:71",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69",
+      "edit 68:69"
+    ]
+  }
+}
