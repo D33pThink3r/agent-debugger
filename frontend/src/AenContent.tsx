@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
   type Ref,
 } from "react";
 import {
@@ -59,6 +60,36 @@ export function FullContentButton({
       onClick={onOpenFull}
     >
       Full content
+    </Button>
+  );
+}
+
+interface DisclosureButtonProps {
+  open: boolean;
+  controls: string | undefined; // the id of what it shows, while that is on the page
+  onToggle: () => void;
+  children: ReactNode;
+}
+
+// The card's one disclosure convention, for Reason and a message's "Show more"
+// (§2 consistency; #11, decision 3): the secondary look, a chevron that turns, and
+// aria-expanded, so screen readers hear whether the content is open (§1).
+function DisclosureButton({
+  open,
+  controls,
+  onToggle,
+  children,
+}: DisclosureButtonProps) {
+  const Chevron = open ? IconChevronUp : IconChevronDown;
+  return (
+    <Button
+      {...SECONDARY_BUTTON}
+      aria-expanded={open}
+      aria-controls={controls}
+      leftSection={<Chevron {...MUTED_ICON} aria-hidden />}
+      onClick={onToggle}
+    >
+      {children}
     </Button>
   );
 }
@@ -221,7 +252,7 @@ function FunctionCallSummary({ command }: { command: string }) {
 
 // The most lines of a message the card shows before it cuts the rest (Message decisions
 // #11, decision 2). Counted as rendered, so it holds at any card width.
-const MESSAGE_LINES = 3;
+const MESSAGE_CLAMP_LINES = 3;
 
 interface MessageTextProps {
   text: string;
@@ -232,7 +263,8 @@ interface MessageTextProps {
 
 // What the agent wrote, as prose in the reading font: a message is for people, not code
 // (#11, decision 1). Line breaks stay, so a list keeps its lines. Long text is cut after
-// MESSAGE_LINES with "…" until "Show more" opens it (§2 overview first, details on demand).
+// MESSAGE_CLAMP_LINES with "…" until "Show more" opens it (§2 overview first, details on
+// demand). Trimmed like the popup's text, so both show the same words (#11, decision 6).
 function MessageText({ text, open, id, onCutChange }: MessageTextProps) {
   const ref = useRef<HTMLParagraphElement>(null);
 
@@ -242,13 +274,22 @@ function MessageText({ text, open, id, onCutChange }: MessageTextProps) {
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element || open) return;
-    const check = () =>
-      onCutChange(element.scrollHeight > element.clientHeight + 1);
+    // The font may load after "Show more" or after the card is gone. A late check would
+    // then measure the open text, find nothing cut and hide "Show less", so the cleanup
+    // cancels it.
+    let cancelled = false;
+    const check = () => {
+      if (!cancelled)
+        onCutChange(element.scrollHeight > element.clientHeight + 1);
+    };
     check();
     const observer = new ResizeObserver(check);
     observer.observe(element);
     void document.fonts.ready.then(check);
-    return () => observer.disconnect();
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
   }, [open, text, onCutChange]);
 
   return (
@@ -256,7 +297,7 @@ function MessageText({ text, open, id, onCutChange }: MessageTextProps) {
       ref={ref}
       id={id}
       size="sm"
-      lineClamp={open ? undefined : MESSAGE_LINES}
+      lineClamp={open ? undefined : MESSAGE_CLAMP_LINES}
       style={WRAP}
     >
       {text.trim()}
@@ -277,20 +318,18 @@ export function AenContent({
   onOpenFull,
   fullContentRef,
 }: AenContentProps) {
-  // One line to recognise the step at a glance; the rest waits behind "Full content".
+  // For a command (and any kind without its own summary): its first line, to recognise
+  // the step at a glance; the rest waits behind "Full content".
   const summary = (step.command ?? step.text).trim().split("\n")[0];
   const [openKind, setOpenKind] = useState<KeyLineKind | null>(null);
   const panelId = useId();
   const reason = getReason(step);
   const [reasonOpen, setReasonOpen] = useState(false);
   const reasonId = useId();
-  // The same chevrons as the badges: one disclosure convention on the card.
-  const ReasonChevron = reasonOpen ? IconChevronUp : IconChevronDown;
   // A message's "Show more": open, and whether the closed text is cut (#11, decisions 3, 4).
   const [messageOpen, setMessageOpen] = useState(false);
   const [messageCut, setMessageCut] = useState(false);
   const messageId = useId();
-  const MessageChevron = messageOpen ? IconChevronUp : IconChevronDown;
   const theme = useMantineTheme();
 
   const { lines, byLine, counts } = getOutputKeyLines(step);
@@ -367,30 +406,26 @@ export function AenContent({
       {/* The card's actions in one row; the reason opens below the row, not between them. */}
       <Stack gap="xs" mt="auto">
         <Group gap="xs">
+          {/* The reason is only on the page while open, so aria-controls only then. */}
           {reason && (
-            <Button
-              {...SECONDARY_BUTTON}
-              aria-expanded={reasonOpen}
-              aria-controls={reasonOpen ? reasonId : undefined}
-              leftSection={<ReasonChevron {...MUTED_ICON} aria-hidden />}
-              onClick={() => setReasonOpen(!reasonOpen)}
+            <DisclosureButton
+              open={reasonOpen}
+              controls={reasonOpen ? reasonId : undefined}
+              onToggle={() => setReasonOpen(!reasonOpen)}
             >
               Reason
-            </Button>
+            </DisclosureButton>
           )}
           {/* Only when the text is cut: a button that changes nothing is noise (#11,
-              decision 4). The Reason toggle's look and chevrons: one disclosure
-              convention on the card (§2 consistency); aria-expanded says the state (§1). */}
+              decision 4). The message is always on the page, so aria-controls always. */}
           {step.kind === "message" && messageCut && (
-            <Button
-              {...SECONDARY_BUTTON}
-              aria-expanded={messageOpen}
-              aria-controls={messageId}
-              leftSection={<MessageChevron {...MUTED_ICON} aria-hidden />}
-              onClick={() => setMessageOpen(!messageOpen)}
+            <DisclosureButton
+              open={messageOpen}
+              controls={messageId}
+              onToggle={() => setMessageOpen(!messageOpen)}
             >
               {messageOpen ? "Show less" : "Show more"}
-            </Button>
+            </DisclosureButton>
           )}
           <FullContentButton
             onOpenFull={onOpenFull}
