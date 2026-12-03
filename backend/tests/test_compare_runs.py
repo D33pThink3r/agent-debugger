@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 import db
 import main
+from parse import get_kind
 
 # Without "with", TestClient doesn't run the app's lifespan, so no database is needed.
 client = TestClient(main.app)
@@ -24,7 +25,7 @@ def stored_run(run_id: int, instance_id: str, *commands: str | None) -> dict:
         "steps": [
             {
                 "position": i,
-                "kind": "command",
+                "kind": get_kind(command),
                 "text": "",
                 "command": command,
                 "output": None,

@@ -4,8 +4,8 @@ from difflib import SequenceMatcher
 from itertools import zip_longest
 from typing import NamedTuple
 
-# The step label of a step without a command (a message, see get_kind in parse.py).
-MESSAGE_LABEL = "message"
+from parse import MESSAGE_KIND
+
 # A step label is shown next to its step and compared whole, so a very long one is cut.
 MAX_STEP_LABEL_LENGTH = 80
 # A line number or a line range, such as "300" in "goto 300" or "1:4" in "edit 1:4".
@@ -27,9 +27,9 @@ def get_step_label(command: str | None) -> str:
     argument that is neither an option ("-n") nor a line number or range, so that the same
     action in two runs gets the same label. Other arguments are dropped."""
     if command is None:
-        return MESSAGE_LABEL
-    lines = command.strip().split("\n")
-    words = split_words(lines[0])
+        return MESSAGE_KIND
+    first_line = command.strip().split("\n")[0]
+    words = split_words(first_line)
     arguments = [
         word
         for word in words[1:]
@@ -37,7 +37,6 @@ def get_step_label(command: str | None) -> str:
     ]
     label = " ".join(words[:1] + arguments[:1])
     return label[:MAX_STEP_LABEL_LENGTH]
-
 
 
 class LabelledStep(NamedTuple):
