@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Button, Group, Stack, Text, type MantineSize } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { ERROR_TEXT_COLOR, ICON, ICON_AT_FIRST_LINE } from "./theme";
@@ -19,12 +19,19 @@ export function ErrorIcon() {
 interface ErrorMessageProps {
   children: ReactNode; // what failed, then what to do (text.ts has the hints)
   onRetry?: () => void; // shows a "Try again" button
+  // The "Try again" button, for a caller that gives it the focus.
+  retryRef?: Ref<HTMLButtonElement>;
   size?: MantineSize; // smaller inside a table row
 }
 
 // An error in plain words, announced to screen readers (role="alert"), with an icon so it
 // never relies on colour alone (§1), as on the run cards' error state.
-export function ErrorMessage({ children, onRetry, size }: ErrorMessageProps) {
+export function ErrorMessage({
+  children,
+  onRetry,
+  retryRef,
+  size,
+}: ErrorMessageProps) {
   return (
     <Stack gap="sm" align="flex-start">
       <Group
@@ -39,7 +46,11 @@ export function ErrorMessage({ children, onRetry, size }: ErrorMessageProps) {
           {children}
         </Text>
       </Group>
-      {onRetry && <Button onClick={onRetry}>Try again</Button>}
+      {onRetry && (
+        <Button ref={retryRef} onClick={onRetry}>
+          Try again
+        </Button>
+      )}
     </Stack>
   );
 }

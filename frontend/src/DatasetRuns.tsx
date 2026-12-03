@@ -105,9 +105,9 @@ function ImportedLink({
 
 // Moves the keyboard focus to the element given the returned ref when `take` turns true, but
 // only if the focus fell back to the page because the control that had it is gone (an Import
-// button that became "Open", a "Load more runs" button that became "Loading …"). It never
-// takes the focus from anything else the reader moved on to (§1 keyboard). A ref callback, so
-// any element can take it: a button or a link.
+// button that became "Open", a "Load more runs" or "Try again" button that became "Loading
+// …"). It never takes the focus from anything else the reader moved on to (§1 keyboard). A
+// ref callback, so any element can take it: a button or a link.
 function useTakeFocus(take: boolean) {
   const element = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -211,21 +211,26 @@ function SpacerRow({ height }: { height: number }) {
 // which the status line says.
 function ListEnd({
   datasetRuns,
+  focusWaiting,
   onLoad,
   ref,
 }: {
   datasetRuns: DatasetRunsState;
+  // A run waits for the focus, because it was on "Load more runs" or "Try again" when the
+  // page started loading. If the page fails instead, the new "Try again" takes it.
+  focusWaiting: boolean;
   onLoad: () => void;
   ref: Ref<HTMLDivElement>;
 }) {
   const { runs, nextPage } = datasetRuns;
+  const retryRef = useTakeFocus(focusWaiting && nextPage.status === "error");
   let content: ReactNode = null;
   if (nextPage.status === "error") {
     content = (
       // Wraps at the reading width, so the message stays readable across the popup's width
       // (§2 error messages, #12 readable line length).
       <Box maw={READING_WIDTH}>
-        <ErrorMessage size="sm" onRetry={onLoad}>
+        <ErrorMessage size="sm" onRetry={onLoad} retryRef={retryRef}>
           {runs.length === 0 ? "The dataset runs" : "More dataset runs"} could
           not be loaded. {failureHint(nextPage.error)}
         </ErrorMessage>
@@ -380,16 +385,14 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
         />,
       );
     }
+    const run = runs[item.index];
     rows.push(
       <DatasetRunRow
         key={item.key}
-        run={runs[item.index]}
+        run={run}
         index={item.index}
-        rowImport={imports[runs[item.index].row]}
-        takeFocus={
-          item.index === pendingFocusIndex ||
-          runs[item.index].row === lastImported
-        }
+        rowImport={imports[run.row]}
+        takeFocus={item.index === pendingFocusIndex || run.row === lastImported}
         measureRef={virtualizer.measureElement}
         onImport={handleImport}
       />,
@@ -467,6 +470,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
           <ListEnd
             ref={listEndRef}
             datasetRuns={datasetRuns}
+            focusWaiting={pendingFocusIndex !== null}
             onLoad={loadMore}
           />
         </Box>
