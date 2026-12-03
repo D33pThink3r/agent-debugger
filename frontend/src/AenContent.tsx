@@ -1,4 +1,4 @@
-import { useId, useState, type Ref } from "react";
+import { Fragment, useId, useState, type Ref } from "react";
 import {
   Button,
   Code,
@@ -120,8 +120,9 @@ function EditSummary({ diff }: { diff: EditDiff }) {
 // "Full content" (§2 overview first, details on demand).
 function FunctionCallSummary({ command }: { command: string }) {
   const call = parseFunctionCall(command);
-  // On a narrow card only the longest value gives way, usually a path. It is cut at the start
-  // like EditPath, so the file name and short values like a line number stay readable.
+  // On a narrow card the longest value gives way first, usually a path, cut at the start like
+  // EditPath so the file name stays readable. If that isn't enough, the other values are cut
+  // at the end, and the row never runs past the card.
   const longest = call.args.reduce(
     (best, arg, i) =>
       arg.value.length > call.args[best].value.length ? i : best,
@@ -139,30 +140,48 @@ function FunctionCallSummary({ command }: { command: string }) {
       ) : (
         // Each value keeps its name, so "120" reads as a line number (#10: readable text).
         // Names dimmed and values in full ink: the values are what the reader looks for (§2).
-        <Group gap="xs" wrap="nowrap">
+        <Group
+          gap="xs"
+          wrap="nowrap"
+          style={{ minWidth: 0, overflow: "hidden" }}
+        >
           {call.args.map((arg, i) => {
-            const shrinks = i === longest;
+            const isLongest = i === longest;
             return (
-              <Group
-                key={i}
-                gap="xxs"
-                wrap="nowrap"
-                style={{ flexShrink: shrinks ? 1 : 0, minWidth: 0 }}
-              >
-                <Text size="sm" c="dimmed" style={{ flexShrink: 0 }}>
-                  {i > 0 && "· "}
-                  {getArgLabel(arg.name)}
-                </Text>
-                <Text
-                  ff="monospace"
-                  size="sm"
-                  truncate={shrinks ? "start" : undefined}
-                  ta="left"
-                  style={{ minWidth: 0 }}
+              <Fragment key={i}>
+                {/* Its own item, so the dot has the same space on both sides, and
+                    screen readers don't read it out. */}
+                {i > 0 && (
+                  <Text
+                    size="sm"
+                    c="dimmed"
+                    aria-hidden
+                    style={{ flexShrink: 0 }}
+                  >
+                    ·
+                  </Text>
+                )}
+                {/* Baseline: the sans name and the monospace value sit on one line. */}
+                <Group
+                  gap="xxs"
+                  wrap="nowrap"
+                  align="baseline"
+                  style={{ flexShrink: isLongest ? 100 : 1, minWidth: 0 }}
                 >
-                  <bdi>{arg.value}</bdi>
-                </Text>
-              </Group>
+                  <Text size="sm" c="dimmed" style={{ flexShrink: 0 }}>
+                    {getArgLabel(arg.name)}
+                  </Text>
+                  <Text
+                    ff="monospace"
+                    size="sm"
+                    truncate={isLongest ? "start" : "end"}
+                    ta="left"
+                    style={{ minWidth: 0 }}
+                  >
+                    <bdi>{arg.value}</bdi>
+                  </Text>
+                </Group>
+              </Fragment>
             );
           })}
         </Group>

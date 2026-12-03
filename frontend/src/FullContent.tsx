@@ -275,15 +275,23 @@ function DiffRow({ line, addedWord }: { line: DiffLine; addedWord: string }) {
 function FunctionCallContent({ command }: { command: string }) {
   const call = parseFunctionCall(command);
   const rows = [
-    { label: "Tool", value: call.name },
+    { label: "Tool", value: call.name, empty: false },
     ...call.args.map((arg) => ({
       label: getArgLabel(arg.name),
       value: arg.value,
+      empty: false,
     })),
+    // In the list, not below it, so it lines up and is read as one pair (§1 semantics).
+    ...(call.args.length === 0
+      ? [{ label: "Arguments", value: "None", empty: true }]
+      : []),
   ];
   return (
     <Stack gap="sm">
-      {/* A description list: screen readers announce each name with its value. */}
+      {/* A description list: screen readers announce each name with its value. Rows are
+          8 px apart, more than the lines of one wrapped value, so each row reads as one
+          (§2 Gestalt). Names and values use CODE_TEXT's line height, so a name starts on
+          its value's first line, and the values match the popup's other code (§2 tokens). */}
       <Box
         component="dl"
         m={0}
@@ -291,28 +299,33 @@ function FunctionCallContent({ command }: { command: string }) {
           display: "grid",
           gridTemplateColumns: "max-content minmax(0, 1fr)",
           columnGap: "var(--mantine-spacing-md)",
-          rowGap: "var(--mantine-spacing-xxs)",
+          rowGap: "var(--mantine-spacing-xs)",
         }}
       >
-        {rows.map((row) => (
-          <Fragment key={row.label}>
-            <Text component="dt" size="sm" c="dimmed">
+        {rows.map((row, i) => (
+          <Fragment key={i}>
+            <Text component="dt" size="sm" lh={lineHeight} c="dimmed">
               {row.label}
             </Text>
-            <Text component="dd" m={0} ff="monospace" size="sm" style={WRAP}>
+            <Text
+              component="dd"
+              m={0}
+              fz={codeSize}
+              lh={lineHeight}
+              ff={row.empty ? "text" : "monospace"}
+              c={row.empty ? "dimmed" : undefined}
+              style={WRAP}
+            >
               {row.value}
             </Text>
           </Fragment>
         ))}
       </Box>
-      {call.args.length === 0 && (
-        <Text size="sm" c="dimmed">
-          No arguments
-        </Text>
-      )}
+      {/* Quiet through colour and position, not a smaller code size (unslop: type). It keeps
+          every line, so a call the parser read only the first line of is shown whole. */}
       <Text size="xs" c="dimmed">
         As called:{" "}
-        <Text span ff="monospace" size="xs" style={WRAP}>
+        <Text span ff="monospace" fz={codeSize} style={WRAP}>
           {command.trim()}
         </Text>
       </Text>
@@ -509,12 +522,14 @@ export function FullContent({
           </Section>
           {step?.output != null && output && (
             <Section
-              label={kind.outputLabel ?? "Output"}
+              label={kind.outputLabel}
               icon={IconCornerDownRight}
               meta={<KeyLineSummary counts={output.counts} />}
             >
               {step.output === "" ? (
-                <Text c="dimmed">{kind.emptyOutput ?? "No output"}</Text>
+                <Text size="sm" c="dimmed">
+                  {kind.emptyOutput}
+                </Text>
               ) : (
                 // A new OutputLines per step, so Previous or Next starts it collapsed again.
                 <OutputLines
