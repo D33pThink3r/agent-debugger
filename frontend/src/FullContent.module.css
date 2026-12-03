@@ -12,14 +12,19 @@
   background-color: var(--mantine-color-body);
   /* About 6.3:1 on the canvas (§1 contrast). */
   color: var(--mantine-color-dimmed);
-  font-size: 13px; /* CODE_TEXT.size, so it reads as part of the output */
-  line-height: 20px;
+  /* font-size and line-height come from CODE_TEXT in FullContent.tsx (fz, lh). */
   font-variant-numeric: tabular-nums;
   transition: background-color var(--mosaic-hover-duration) var(--mosaic-easing);
 }
 
 .fold:hover {
   background-color: var(--mosaic-color-hover);
+}
+
+/* The row reaches the section's edges, and the section clips what sticks out, so the
+   focus ring is drawn inside the row: all four sides stay visible (§1 keyboard). */
+.fold:focus-visible {
+  outline-offset: calc(-1 * var(--mosaic-border-width) - 2px);
 }
 
 @media (prefers-reduced-motion: reduce) {

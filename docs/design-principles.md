@@ -90,7 +90,7 @@ Proposed by Can, 2026-12-03; waiting for Demir's agreement in #8. Each decision 
 | 4 | stderr | An optional `stderr` field on a step. The popup shows a "stderr" section, with an icon and a text label, only when the data has it. Never guessed from the output | Agents record stdout and stderr merged, and many tools write errors to stdout, so a guess would be shown as a fact | Leave it out; derive it with NLP or rules |
 | 5 | Exit code 0 means Result "Success"? | Not in #8: needs its own ticket, because it changes how the importer derives a result (#38) | #8 only changes the command AEN | Change it in #8 |
 
-**For later tickets:** the backend doesn't store `stderr` or `exit_code` yet. Nebius has neither. The first source that has them, the direct agent connection (#31) or possibly SWE-chat (#17), adds both columns to `steps` in `backend/schema.sql` and to `backend/db.py`. The frontend already shows `exit_code`, and shows `stderr` once #8 adds its field to `api.ts` and its section to the popup (decision 4). Capturing stdout and stderr separately loses their order; #31 decides whether to keep it.
+**For later tickets:** the backend doesn't store `stderr` or `exit_code` yet. Nebius has neither. The first source that has them, the direct agent connection (#31) or possibly SWE-chat (#17), adds both columns to `steps` in `backend/schema.sql` and to `backend/db.py`. The frontend already shows both: `exit_code` on the card, and `stderr` in its own section of the popup (#8, decision 4). Capturing stdout and stderr separately loses their order; #31 decides whether to keep it.
 
 ## Sources
 

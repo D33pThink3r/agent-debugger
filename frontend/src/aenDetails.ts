@@ -89,14 +89,15 @@ export interface OutputKeyLines {
 }
 
 /**
- * A text's lines, its key lines, and how many of each kind it has. A recorded exit code
- * of 0 overrides "exit code N" lines; a non-zero one counts even when no line mentions it.
+ * A text's lines (output or stderr), its key lines, and how many of each kind it has.
+ * A recorded exit code of 0 wins over "exit code N" lines, so they are not marked.
  */
 export function getKeyLines(
   text: string | null | undefined,
-  exitCode?: number | null,
+  exitCode: number | null | undefined,
 ): OutputKeyLines {
-  const lines = text?.split("\n") ?? [];
+  // A final newline ends the last line; it doesn't start an empty one.
+  const lines = text?.replace(/\n$/, "").split("\n") ?? [];
   const byLine = new Map<number, KeyLineKind>();
   const counts = new Map<KeyLineKind, number>();
   lines.forEach((line, i) => {
@@ -109,16 +110,23 @@ export function getKeyLines(
     byLine.set(i, match.kind);
     counts.set(match.kind, (counts.get(match.kind) ?? 0) + 1);
   });
-  // A recorded non-zero exit code counts even when no output line mentions it.
-  if (exitCode != null && exitCode !== 0 && !counts.has("exit_code")) {
-    counts.set("exit_code", 1);
-  }
   return { lines, byLine, counts };
 }
 
 /** The step's output lines, its key lines, and how many of each kind it has. */
 export function getOutputKeyLines(step: Step): OutputKeyLines {
-  return getKeyLines(step.output, step.exit_code);
+  const keyLines = getKeyLines(step.output, step.exit_code);
+  // A recorded non-zero exit code counts even when no output line mentions it. Only here:
+  // the step's badges and the Output header show it once, not again for stderr.
+  const { counts } = keyLines;
+  if (
+    step.exit_code != null &&
+    step.exit_code !== 0 &&
+    !counts.has("exit_code")
+  ) {
+    counts.set("exit_code", 1);
+  }
+  return keyLines;
 }
 
 // Long output collapses its middle (design-principles.md, Command AEN decisions #8):

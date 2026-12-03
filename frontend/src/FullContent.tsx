@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type CSSProperties,
@@ -179,6 +180,7 @@ function OutputLines({
     hidden != null &&
     [...byLine.keys()].some((i) => i >= hidden.start && i < hidden.end);
   const [expanded, setExpanded] = useState(hidden == null || hidesKeyLine);
+  const restId = useId();
 
   // i is the line's number in the whole output, so byLine finds its kind.
   const row = (line: string, i: number) => (
@@ -195,10 +197,16 @@ function OutputLines({
     // The fold row's hairlines group the lines, so the gap stays small (§2, not spacing alone).
     <Stack gap={4}>
       <Code {...CODE_PROPS}>{lines.slice(0, hidden.start).map(row)}</Code>
-      {/* Stays in place when clicked, so keyboard focus doesn't jump (WCAG 2.4.3). */}
+      {/* Stays in place when clicked, so keyboard focus doesn't jump (WCAG 2.4.3).
+          A disclosure, like the card's key-line badges: aria-expanded and aria-controls
+          tell screen readers whether the lines below show and where they are.
+          Type from CODE_TEXT, so the row reads as part of the output (§2, type defined once). */}
       <UnstyledButton
         className={classes.fold}
+        fz={codeSize}
+        lh={lineHeight}
         aria-expanded={expanded}
+        aria-controls={restId}
         onClick={() => setExpanded((e) => !e)}
       >
         <Chevron {...ICON} aria-hidden />
@@ -208,7 +216,7 @@ function OutputLines({
             : `Show ${plural(count, "more line")}`}
         </span>
       </UnstyledButton>
-      <Code {...CODE_PROPS}>
+      <Code {...CODE_PROPS} id={restId}>
         {lines.slice(restFrom).map((line, i) => row(line, restFrom + i))}
       </Code>
     </Stack>
@@ -356,8 +364,8 @@ export function FullContent({
   const title = step ? `${getAenTitle(step)} of ${total}` : getAenTitle(aen);
   const reason = step && getReason(step);
   const output = step && getOutputKeyLines(step);
-  // null exit code: the Output header already says "Non-zero exit", so stderr doesn't repeat it.
-  const stderr = step?.stderr ? getKeyLines(step.stderr, null) : null;
+  // The same exit code as the output, so exit 0 overrides "exit code N" lines here too.
+  const stderr = step?.stderr ? getKeyLines(step.stderr, step.exit_code) : null;
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Each AEN opens on its first key line, the part worth reading; without one, at the top.
