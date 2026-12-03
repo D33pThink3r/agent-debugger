@@ -16,6 +16,7 @@ JS_WHITESPACE = (
 # The kind of a step without a command: the AI only printed text.
 MESSAGE_KIND = "message"
 
+# Keep in sync with PARAMS in frontend/src/functionCall.ts: the popup names each tool's arguments.
 FUNCTION_CALLS = {
     "open",
     "goto",

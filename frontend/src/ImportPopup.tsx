@@ -3,6 +3,7 @@ import { useWindowEvent } from "@mantine/hooks";
 import { DatasetRuns } from "./DatasetRuns";
 import { usePopupSettings } from "./hooks";
 import { RunUpload } from "./RunUpload";
+import { IMPORT_RUNS } from "./text";
 import { WEIGHT } from "./theme";
 
 interface ImportPopupProps {
@@ -11,8 +12,9 @@ interface ImportPopupProps {
   onImported: () => void; // a run was stored, so the run library loads again
 }
 
-// Opened from the navbar on every page: Esc, a click outside or the close button returns to
-// the page, and Mantine gives the focus back to the "Import runs" button (§1 keyboard).
+// Opened from the run library: Esc, a click outside or the close button returns to the
+// page, and Mantine gives the focus back to the "Import runs" button (§1 keyboard). An
+// "Open" link leads to a run page, which takes the library and this popup off the screen.
 export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
   const { isPhone, closeButtonSize, motion } = usePopupSettings();
 
@@ -31,7 +33,7 @@ export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
     <Modal
       opened={opened}
       onClose={onClose}
-      title="Import runs"
+      title={IMPORT_RUNS}
       size="xl"
       fullScreen={isPhone}
       // The lg radius of the full content popup (FullContent.tsx), so the corner is never
@@ -42,7 +44,7 @@ export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
       transitionProps={motion}
       closeButtonProps={{
         size: closeButtonSize,
-        "aria-label": "Close import runs",
+        "aria-label": `Close ${IMPORT_RUNS.toLowerCase()}`,
       }}
     >
       {/* Each tab keeps its state while the other is open, so a list of uploads survives a

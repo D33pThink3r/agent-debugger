@@ -1,6 +1,9 @@
 import {
+  Fragment,
   useEffect,
+  useId,
   useRef,
+  useState,
   type CSSProperties,
   type ReactNode,
   type RefObject,
@@ -13,6 +16,7 @@ import {
   Paper,
   Stack,
   Text,
+  UnstyledButton,
   VisuallyHidden,
   useMantineTheme,
 } from "@mantine/core";
@@ -20,10 +24,15 @@ import { useWindowEvent } from "@mantine/hooks";
 import {
   IconAlertTriangle,
   IconBulb,
+  IconChevronDown,
+  IconChevronUp,
   IconCornerDownRight,
+  IconCornerDownRightDouble,
   type TablerIcon,
 } from "@tabler/icons-react";
 import {
+  getHiddenRange,
+  getKeyLines,
   getOutputKeyLines,
   getReason,
   KEY_LINE_KINDS,
@@ -32,17 +41,25 @@ import {
 import { EditPath } from "./AenContent";
 import { getAenTitle, isTask, type Aen } from "./aens";
 import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
+import classes from "./FullContent.module.css";
+import { getArgLabel, parseFunctionCall } from "./functionCall";
 import { usePopupSettings } from "./hooks";
 import { KINDS } from "./stepKinds";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
+import { plural } from "./text";
 import {
   CODE_TEXT,
+  ERROR_TEXT_COLOR,
   HAIRLINE,
   ICON,
   ICON_AT_FIRST_LINE,
+  MUTED_COLOR,
   READING_WIDTH,
   RESULT_COLOR,
+  RESULT_WASH,
+  SUCCESS_TEXT_COLOR,
   TABULAR,
+  WEIGHT,
   WRAP,
 } from "./theme";
 
@@ -84,8 +101,8 @@ function Section({
       }}
     >
       <Group gap="xs" px="sm" py="xs" style={{ borderBottom: HAIRLINE }}>
-        <Icon {...ICON} color="var(--mantine-color-dimmed)" aria-hidden />
-        <Text component="h3" size="sm" fw={500} lh={lineHeight} m={0}>
+        <Icon {...ICON} color={MUTED_COLOR} aria-hidden />
+        <Text component="h3" size="sm" fw={WEIGHT.medium} lh={lineHeight} m={0}>
           {label}
         </Text>
         {meta && <Box ml="auto">{meta}</Box>}
@@ -149,10 +166,67 @@ function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
         gap: "var(--mantine-spacing-xs)",
         alignItems: "flex-start",
         padding: "2px var(--mantine-spacing-xs)",
-        backgroundColor: "var(--mantine-color-negative-0)",
+        backgroundColor: RESULT_WASH.error,
         boxShadow: `inset 3px 0 0 ${RESULT_COLOR.error}`,
       }}
     />
+  );
+}
+
+// Long output collapses its middle behind a fold row (Command AEN decisions #8).
+// It starts expanded when the middle has a key line, so the popup still opens on it.
+function OutputLines({
+  lines,
+  byLine,
+}: {
+  lines: string[];
+  byLine: Map<number, KeyLineKind>;
+}) {
+  const hidden = getHiddenRange(lines.length);
+  const hidesKeyLine =
+    hidden != null &&
+    [...byLine.keys()].some((i) => i >= hidden.start && i < hidden.end);
+  const [expanded, setExpanded] = useState(hidden == null || hidesKeyLine);
+  const restId = useId();
+
+  // i is the line's number in the whole output, so byLine finds its kind.
+  const row = (line: string, i: number) => (
+    <OutputLine key={i} line={line} kind={byLine.get(i)} />
+  );
+
+  if (hidden == null) return <Code {...CODE_PROPS}>{lines.map(row)}</Code>;
+
+  const count = hidden.end - hidden.start;
+  // Below the fold: the hidden middle and the end, or only the end.
+  const restFrom = expanded ? hidden.start : hidden.end;
+  const Chevron = expanded ? IconChevronUp : IconChevronDown;
+  return (
+    // The fold row's hairlines group the lines, so the gap stays small (§2, not spacing alone).
+    <Stack gap={4}>
+      <Code {...CODE_PROPS}>{lines.slice(0, hidden.start).map(row)}</Code>
+      {/* Stays in place when clicked, so keyboard focus doesn't jump (WCAG 2.4.3).
+          A disclosure, like the card's key-line badges: aria-expanded and aria-controls
+          tell screen readers whether the lines below show and where they are.
+          Type from CODE_TEXT, so the row reads as part of the output (§2, type defined once). */}
+      <UnstyledButton
+        className={classes.fold}
+        fz={codeSize}
+        lh={lineHeight}
+        aria-expanded={expanded}
+        aria-controls={restId}
+        onClick={() => setExpanded((e) => !e)}
+      >
+        <Chevron {...ICON} aria-hidden />
+        <span>
+          {expanded
+            ? `Hide ${plural(count, "line")}`
+            : `Show ${plural(count, "more line")}`}
+        </span>
+      </UnstyledButton>
+      <Code {...CODE_PROPS} id={restId}>
+        {lines.slice(restFrom).map((line, i) => row(line, restFrom + i))}
+      </Code>
+    </Stack>
   );
 }
 
@@ -163,12 +237,12 @@ const DIFF_STYLES: Record<
   { background?: string; color?: string; word?: string }
 > = {
   "+": {
-    background: "var(--mantine-color-positive-0)",
-    color: "var(--mantine-color-positive-8)",
+    background: RESULT_WASH.success,
+    color: SUCCESS_TEXT_COLOR,
   },
   "-": {
-    background: "var(--mantine-color-negative-0)",
-    color: "var(--mantine-color-negative-8)",
+    background: RESULT_WASH.error,
+    color: ERROR_TEXT_COLOR,
     word: "Removed: ",
   },
   " ": {},
@@ -195,25 +269,89 @@ function DiffRow({ line, addedWord }: { line: DiffLine; addedWord: string }) {
   );
 }
 
+// A function call as a list of names and values: the tool first, then each argument with
+// the same readable name as on the card. The call as the agent wrote it stays below, dimmed,
+// so nothing the parser did is hidden.
+function FunctionCallContent({ command }: { command: string }) {
+  const call = parseFunctionCall(command);
+  const rows = [
+    { label: "Tool", value: call.name, empty: false },
+    ...call.args.map((arg) => ({
+      label: getArgLabel(arg.name),
+      value: arg.value,
+      empty: false,
+    })),
+    // In the list, not below it, so it lines up and is read as one pair (§1 semantics).
+    ...(call.args.length === 0
+      ? [{ label: "Arguments", value: "None", empty: true }]
+      : []),
+  ];
+  return (
+    <Stack gap="sm">
+      {/* A description list: screen readers announce each name with its value. Rows are
+          8 px apart, more than the lines of one wrapped value, so each row reads as one
+          (§2 Gestalt). Names and values use CODE_TEXT's line height, so a name starts on
+          its value's first line, and the values match the popup's other code (§2 tokens). */}
+      <Box
+        component="dl"
+        m={0}
+        style={{
+          display: "grid",
+          gridTemplateColumns: "max-content minmax(0, 1fr)",
+          columnGap: "var(--mantine-spacing-md)",
+          rowGap: "var(--mantine-spacing-xs)",
+        }}
+      >
+        {rows.map((row, i) => (
+          <Fragment key={i}>
+            <Text component="dt" size="sm" lh={lineHeight} c="dimmed">
+              {row.label}
+            </Text>
+            <Text
+              component="dd"
+              m={0}
+              fz={codeSize}
+              lh={lineHeight}
+              ff={row.empty ? "text" : "monospace"}
+              c={row.empty ? "dimmed" : undefined}
+              style={WRAP}
+            >
+              {row.value}
+            </Text>
+          </Fragment>
+        ))}
+      </Box>
+      {/* Quiet through colour and position, not a smaller code size (unslop: type). It keeps
+          every line, so a call the parser read only the first line of is shown whole. */}
+      <Text size="xs" c="dimmed">
+        As called:{" "}
+        <Text span ff="monospace" fz={codeSize} style={WRAP}>
+          {command.trim()}
+        </Text>
+      </Text>
+    </Stack>
+  );
+}
+
 // An edit's file, notes and lines. The notes come first, so they are read first.
 function DiffContent({ diff }: { diff: EditDiff }) {
   // Whether the file or the old lines come from an earlier step, not the edit's own output.
   const fromEarlierStep = diff.pathGuessed || diff.origin === "reconstructed";
   return (
     <Stack gap="sm">
-      <Stack gap={4}>
+      <Stack gap="xxs">
         <EditPath diff={diff} overflow="wrap" />
         {/* The loudest note: without it, the tinted rows look like a real change
             (§2 visual hierarchy, §2 icons with text). */}
         {diff.applied === "no" && (
-          <Group gap={4} wrap="nowrap">
+          <Group gap="xxs" wrap="nowrap">
             <IconAlertTriangle
               {...ICON}
               color={RESULT_COLOR.error}
               style={{ flexShrink: 0 }}
               aria-hidden
             />
-            <Text size="sm" fw={500}>
+            <Text size="sm" fw={WEIGHT.medium}>
               The edit was rejected, so the file didn't change
             </Text>
           </Group>
@@ -253,13 +391,9 @@ function KeyLineSummary({ counts }: { counts: Map<KeyLineKind, number> }) {
   return (
     <Group gap="sm" wrap="nowrap">
       {KEY_LINE_KINDS.filter((k) => counts.has(k.kind)).map((badge) => (
-        <Group key={badge.kind} gap={4} wrap="nowrap">
-          <badge.icon
-            {...ICON}
-            color="var(--mantine-color-negative-8)"
-            aria-hidden
-          />
-          <Text size="xs" lh={lineHeight} c="negative.8">
+        <Group key={badge.kind} gap="xxs" wrap="nowrap">
+          <badge.icon {...ICON} color={ERROR_TEXT_COLOR} aria-hidden />
+          <Text size="xs" lh={lineHeight} c={ERROR_TEXT_COLOR}>
             {badge.badge(counts.get(badge.kind) ?? 0)}
           </Text>
         </Group>
@@ -297,6 +431,8 @@ export function FullContent({
   const title = step ? `${getAenTitle(step)} of ${total}` : getAenTitle(aen);
   const reason = step && getReason(step);
   const output = step && getOutputKeyLines(step);
+  // The same exit code as the output, so exit 0 overrides "exit code N" lines here too.
+  const stderr = step?.stderr ? getKeyLines(step.stderr, step.exit_code) : null;
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Each AEN opens on its first key line, the part worth reading; without one, at the top.
@@ -339,7 +475,7 @@ export function FullContent({
         py="sm"
         style={{ borderBottom: HAIRLINE }}
       >
-        <Modal.Title fw={600}>{title}</Modal.Title>
+        <Modal.Title fw={WEIGHT.strong}>{title}</Modal.Title>
         <Modal.CloseButton
           size={closeButtonSize}
           aria-label="Close full content"
@@ -373,6 +509,8 @@ export function FullContent({
           >
             {diff ? (
               <DiffContent diff={diff} />
+            ) : step?.kind === "function_call" && step.command != null ? (
+              <FunctionCallContent command={step.command} />
             ) : step?.command != null ? (
               <Code {...CODE_PROPS}>{step.command}</Code>
             ) : (
@@ -384,23 +522,38 @@ export function FullContent({
           </Section>
           {step?.output != null && output && (
             <Section
-              label="Output"
+              label={kind.outputLabel}
               icon={IconCornerDownRight}
               meta={<KeyLineSummary counts={output.counts} />}
             >
               {step.output === "" ? (
-                <Text c="dimmed">No output</Text>
+                <Text size="sm" c="dimmed">
+                  {kind.emptyOutput}
+                </Text>
               ) : (
-                <Code {...CODE_PROPS}>
-                  {output.lines.map((line, i) => (
-                    <OutputLine
-                      key={i}
-                      line={line}
-                      kind={output.byLine.get(i)}
-                    />
-                  ))}
-                </Code>
+                // A new OutputLines per step, so Previous or Next starts it collapsed again.
+                <OutputLines
+                  key={step.position}
+                  lines={output.lines}
+                  byLine={output.byLine}
+                />
               )}
+            </Section>
+          )}
+          {/* Only when the source recorded stderr (decision 4); never guessed from the output.
+              Named as a stream, not a result: many tools write normal progress to stderr.
+              The red key-line summary in the header points out real errors. */}
+          {step && stderr && (
+            <Section
+              label="Standard error (stderr)"
+              icon={IconCornerDownRightDouble}
+              meta={<KeyLineSummary counts={stderr.counts} />}
+            >
+              <OutputLines
+                key={step.position}
+                lines={stderr.lines}
+                byLine={stderr.byLine}
+              />
             </Section>
           )}
         </Stack>

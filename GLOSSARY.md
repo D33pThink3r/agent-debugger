@@ -25,7 +25,7 @@ A `.json` file that holds one run, in the same shape as a dataset run. Uploading
 _Avoid_: Trajectory file, upload (for the file)
 
 **Import popup**:
-The popup that "Import runs" in the navbar opens, with two tabs: the dataset runs, one page at a time, and an upload for run files.
+The popup that "Import runs" in the run library opens, with two tabs: the dataset runs, one page at a time, and an upload for run files.
 _Avoid_: Import dialog, import modal
 
 **Step**:
@@ -65,12 +65,40 @@ The agent's own explanation of why it took a step: the step's text without its c
 _Avoid_: Thought, rationale, explanation
 
 **Key line**:
-An output line that a rule marks as important: a failing test, an error, or a non-zero exit. The centre AEN counts them in badges, and the full content highlights them.
+A line in a step's output or stderr that a rule marks as important: a failing test, an error, or a non-zero exit. The centre AEN counts the output's key lines in badges, and the full content highlights them in both.
 _Avoid_: Highlight (for the line itself), error line (when it can be a failing test or exit)
+
+**Standard error (stderr)**:
+The second stream a command writes to, shown in its own section of the full content, and only when the source recorded it separately. It is not the same as errors: many tools write normal progress there, and errors often go to the output. Never guessed from the output.
+_Avoid_: Error output, errors (for the whole stream)
+
+**Fold**:
+The row in a long output or stderr that stands for the lines left out of the middle, and shows or hides them when clicked.
+_Avoid_: Truncation (nothing is cut off), "show more" (that is the fold's label, not its name)
 
 **Full content**:
 Everything a step holds (reason, command or arguments, output), shown in a popup opened from the centre AEN.
 _Avoid_: Details, expanded view
+
+**Task**:
+What the agent was asked to do in a run: the problem statement it starts from. On the run screen it is the first AEN, before step 1, shown with the user input kind.
+_Avoid_: Prompt, issue (for the task itself)
+
+**Timeline**:
+The bar under the AENs on the run screen: a wave with one segment per AEN, the task's first, and each step's in its result's colour. Clicking or dragging it moves the centre AEN.
+_Avoid_: Scrubber, progress bar, slider (in the UI)
+
+**Playhead**:
+The timeline's position marker, a coral line with a grip, always on the centre AEN. With keyboard focus, the arrow keys move it.
+_Avoid_: Thumb, cursor, handle
+
+**Run overview**:
+The three panels under the timeline: the current step (or the one under the pointer), the run's steps counted by result, and its AENs counted by kind.
+_Avoid_: Run summary, stats, dashboard
+
+**Run sidebar**:
+The panel left of the run screen that lists every imported run, newest first, and marks the open one. Choosing a run opens it in place. Its toggle sits at the far left of the navbar; closed, the sidebar takes no room. The run library has none, since it lists the runs itself.
+_Avoid_: Navbar, drawer, run list (for the panel)
 
 **Solved run**:
 A run whose task was completed successfully.

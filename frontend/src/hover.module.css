@@ -1,0 +1,28 @@
+/* How a control changes on hover, shared so every control eases the same way. A class takes
+   one with `composes: <name> from "./hover.module.css";`. */
+
+/* The colour and background ease over the hover duration, with no motion when the user asks
+   for reduced motion (§1). For controls with their own hover colours, such as the step
+   arrows. */
+.hoverTransition {
+  transition:
+    color var(--mosaic-hover-duration) var(--mosaic-easing),
+    background-color var(--mosaic-hover-duration) var(--mosaic-easing);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hoverTransition {
+    transition: none;
+  }
+}
+
+/* The hover tint of something you click that is a surface rather than a filled button: a
+   side card, a run's row in the run library, a run in the run sidebar, the sidebar's
+   toggle. */
+.hoverSurface {
+  composes: hoverTransition;
+}
+
+.hoverSurface:hover {
+  background-color: var(--mosaic-color-hover);
+}

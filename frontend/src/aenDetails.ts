@@ -66,6 +66,13 @@ export const KEY_LINE_KINDS: {
       /^make(?:\[\d+\])?: \*\*\* /,
       // "bash: foo: command not found"
       /: command not found$/,
+      // Errors any command or tool reports, as backend/result.py counts them for both
+      // (COMMAND_ERROR, FUNCTION_CALL_ERROR); keep in sync with it.
+      // "cat: a.py: No such file or directory", "awk: cannot open a.py (No such file or
+      // directory)". Only at the end of a line, so source code that mentions it isn't marked.
+      /(?:: |\()No such file or directory\)?$/,
+      // "Usage: open <file> [<line_number>]", after a call with wrong arguments
+      /^Usage: /,
     ],
     icon: IconAlertTriangle,
     badge: (n) => plural(n, "error"),
@@ -82,28 +89,61 @@ export const KEY_LINE_KINDS: {
   },
 ];
 
+// SWE-agent's own tool errors (#10). They count only for function calls, as in
+// FUNCTION_CALL_ERROR in backend/result.py (keep in sync), so a command that prints
+// "File config.yaml not found" isn't marked where its result doesn't say Error.
+const TOOL_ERROR_PATTERNS = [
+  // "File a.py not found", "Directory src not found"
+  /^(?:File|Directory) .*not found$/,
+  // "No matches found for "x" in src", from search_dir, search_file and find_file
+  /^No matches found/,
+];
+
 export interface OutputKeyLines {
   lines: string[]; // the output split into lines
   byLine: Map<number, KeyLineKind>; // line number (from 0) mapped to its kind
   counts: Map<KeyLineKind, number>; // how many of each kind, for the badges
 }
 
-/** The step's output lines, its key lines, and how many of each kind it has. */
-export function getOutputKeyLines(step: Step): OutputKeyLines {
-  const lines = step.output?.split("\n") ?? [];
+/**
+ * A text's lines (output or stderr), its key lines, and how many of each kind it has.
+ * A recorded exit code of 0 wins over "exit code N" lines, so they are not marked.
+ * toolErrors adds SWE-agent's tool errors, for a function call's returned value.
+ */
+export function getKeyLines(
+  text: string | null | undefined,
+  exitCode: number | null | undefined,
+  toolErrors = false,
+): OutputKeyLines {
+  // A final newline ends the last line; it doesn't start an empty one.
+  const lines = text?.replace(/\n$/, "").split("\n") ?? [];
   const byLine = new Map<number, KeyLineKind>();
   const counts = new Map<KeyLineKind, number>();
   lines.forEach((line, i) => {
-    const match = KEY_LINE_KINDS.find((k) =>
-      k.patterns.some((p) => p.test(line)),
-    );
-    if (!match) return;
+    const kind =
+      KEY_LINE_KINDS.find((k) => k.patterns.some((p) => p.test(line)))?.kind ??
+      (toolErrors && TOOL_ERROR_PATTERNS.some((p) => p.test(line))
+        ? "error"
+        : undefined);
+    if (!kind) return;
     // A recorded exit code wins: with 0, an "exit code 137" line in the output is not a failure.
-    if (match.kind === "exit_code" && step.exit_code === 0) return;
-    byLine.set(i, match.kind);
-    counts.set(match.kind, (counts.get(match.kind) ?? 0) + 1);
+    if (kind === "exit_code" && exitCode === 0) return;
+    byLine.set(i, kind);
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
   });
-  // A recorded non-zero exit code counts even when no output line mentions it.
+  return { lines, byLine, counts };
+}
+
+/** The step's output lines, its key lines, and how many of each kind it has. */
+export function getOutputKeyLines(step: Step): OutputKeyLines {
+  const keyLines = getKeyLines(
+    step.output,
+    step.exit_code,
+    step.kind === "function_call",
+  );
+  // A recorded non-zero exit code counts even when no output line mentions it. Only here:
+  // the step's badges and the Output header show it once, not again for stderr.
+  const { counts } = keyLines;
   if (
     step.exit_code != null &&
     step.exit_code !== 0 &&
@@ -111,5 +151,22 @@ export function getOutputKeyLines(step: Step): OutputKeyLines {
   ) {
     counts.set("exit_code", 1);
   }
-  return { lines, byLine, counts };
+  return keyLines;
+}
+
+// Long output collapses its middle (design-principles.md, Command AEN decisions #8):
+// the start says what the command did, and errors and tracebacks come at the end.
+const COLLAPSE_OVER = 50; // lines; the longest nebius output so far is 22
+const KEEP_LINES = 20; // shown at the start and at the end
+
+/**
+ * The lines a long output hides, as Array.slice positions: start is the first hidden
+ * line, end the first visible line after them. Null when the output is short enough
+ * to show whole.
+ */
+export function getHiddenRange(
+  lineCount: number,
+): { start: number; end: number } | null {
+  if (lineCount <= COLLAPSE_OVER) return null;
+  return { start: KEEP_LINES, end: lineCount - KEEP_LINES };
 }

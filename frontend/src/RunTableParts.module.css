@@ -1,0 +1,27 @@
+/* A table row that opens a run: the whole row is the run name's target, and it takes the
+   hover tint, so the row reads as one thing to click (§2 Gestalt grouping). */
+.runRow {
+  composes: hoverSurface from "./hover.module.css";
+  position: relative;
+}
+
+/* The run's name, in the text colour: one coral link per row would spend the accent ten
+   times over (§2 visual hierarchy). It underlines when its row is under the pointer or
+   when it has the keyboard's focus, below the underscores so "__" stays visible. */
+.runName {
+  color: inherit;
+  text-decoration: none;
+  text-underline-offset: var(--mosaic-underline-offset);
+}
+
+.runRow:hover .runName,
+.runName:focus-visible {
+  text-decoration-line: underline;
+}
+
+/* Stretched over the row, so a click anywhere in it opens the run. */
+.runName::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}

@@ -1,25 +1,19 @@
 .outerStep {
+  composes: hoverSurface from "./hover.module.css";
   display: block;
   width: 100%;
   border-radius: var(--mantine-radius-lg);
-  transition: background-color var(--mosaic-hover-duration) var(--mosaic-easing);
-}
-
-.outerStep:hover {
-  background-color: var(--mosaic-color-hover);
 }
 
 .arrow {
-  transition:
-    color var(--mosaic-hover-duration) var(--mosaic-easing),
-    background-color var(--mosaic-hover-duration) var(--mosaic-easing);
+  composes: hoverTransition from "./hover.module.css";
 }
 
 /* Mantine's disabled fill is a cool grey; the warm page colour at half opacity fits the theme. */
 .arrow:disabled,
 .navButton:disabled {
   background-color: var(--mantine-color-body);
-  opacity: 0.5;
+  opacity: var(--mosaic-disabled-opacity);
 }
 
 .arrow:not(:disabled):hover {
@@ -27,20 +21,19 @@
   background-color: var(--mantine-color-coral-0);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .outerStep,
-  .arrow {
-    transition: none;
-  }
+/* The AEN row fills the room the screen leaves, and is at least --band-height tall (set in
+   RunView). Its height depends only on the screen, so the controls next to it or below it
+   never move between steps. */
+.row {
+  flex: 1;
+  min-height: var(--band-height);
 }
 
-/* A column of the AEN row, at least as tall as the band (--band-height, set in RunView),
-   so the controls next to it or below it never move between steps. On a phone the card
-   sits at the top of its slot, right under the title, with the buttons below the slot.
-   From sm up it is centred between the side arrows. */
+/* A column of the AEN row. On a phone the card sits at the top of its slot, right under
+   the title, with the buttons below the slot. From sm up the side cards are centred
+   between the arrows. */
 .band {
   min-width: 0;
-  min-height: var(--band-height);
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -50,4 +43,9 @@
   .band {
     justify-content: center;
   }
+}
+
+/* The centre AEN fills its slot, so its card uses the room the screen has. */
+.band[data-fill] > * {
+  flex: 1;
 }
