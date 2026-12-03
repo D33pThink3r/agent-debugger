@@ -22,15 +22,20 @@ interface ErrorMessageProps {
   // The "Try again" button, for a caller that gives it the focus.
   retryRef?: Ref<HTMLButtonElement>;
   size?: MantineSize; // smaller inside a table row
+  // Off for an error that can be shown again without happening again, such as one in a row
+  // of a list that renders only the rows in view: the caller announces it once instead.
+  announce?: boolean;
 }
 
-// An error in plain words, announced to screen readers (role="alert"), with an icon so it
-// never relies on colour alone (§1), as on the run cards' error state.
+// An error in plain words, announced to screen readers (role="alert") unless the caller
+// announces it, with an icon so it never relies on colour alone (§1), as on the run cards'
+// error state.
 export function ErrorMessage({
   children,
   onRetry,
   retryRef,
   size,
+  announce = true,
 }: ErrorMessageProps) {
   return (
     <Stack gap="sm" align="flex-start">
@@ -42,7 +47,7 @@ export function ErrorMessage({
         c={ERROR_TEXT_COLOR}
       >
         <ErrorIcon />
-        <Text role="alert" inherit>
+        <Text role={announce ? "alert" : undefined} inherit>
           {children}
         </Text>
       </Group>

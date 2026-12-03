@@ -155,10 +155,12 @@ function DatasetRunRow({
         <Box hiddenFrom="sm" fz="sm">
           <RunResultLabel solved={run.solved} />
         </Box>
-        {/* Next to the run it belongs to (§2 error messages). */}
+        {/* Next to the run it belongs to (§2 error messages). Not announced here: the row
+            is rendered again each time it scrolls into view, so handleImport announces the
+            failure once (§1 live updates). */}
         {rowImport?.status === "error" && (
           <Box mt="xs">
-            <ErrorMessage size="sm">
+            <ErrorMessage size="sm" announce={false}>
               The run could not be imported. {failureHint(rowImport.error)}
             </ErrorMessage>
           </Box>
@@ -254,13 +256,16 @@ function ListEnd({
     );
   }
   if (content === null) return null;
-  // The table cells' spacing, under a line, so it reads as the list's end.
+  // The table cells' spacing, under a line, so it reads as the list's end. Busy while the
+  // next runs load: only this part, so the runs above and the import announcements aren't
+  // held back while pages load on their own.
   return (
     <Box
       ref={ref}
       px={TABLE_SPACING.horizontal}
       py={TABLE_SPACING.vertical}
       style={{ borderTop: HAIRLINE }}
+      aria-busy={nextPage.status === "loading"}
     >
       {content}
     </Box>
@@ -374,7 +379,8 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
       setAnnouncement(`Run ${runNumber(run)} imported`);
       onImported();
     } else {
-      setAnnouncement("");
+      // The row shows the error and what to do; the row doesn't announce it.
+      setAnnouncement(`Run ${runNumber(run)} could not be imported`);
     }
   }
 
@@ -410,11 +416,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
   }
 
   return (
-    <Stack
-      gap="sm"
-      className={phoneFill.fill}
-      aria-busy={nextPage.status === "loading"}
-    >
+    <Stack gap="sm" className={phoneFill.fill}>
       <VisuallyHidden role="status">{announcement}</VisuallyHidden>
       <StatusLine>{describeRuns(datasetRuns)}</StatusLine>
 
