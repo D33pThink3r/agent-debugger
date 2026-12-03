@@ -50,10 +50,15 @@ def imported(monkeypatch: pytest.MonkeyPatch) -> dict[int, int]:
     return run_ids
 
 
-def get_page(offset: int, limit: int) -> dict:
-    response = client.get(
+def request_page(offset: int, limit: int) -> httpx.Response:
+    return client.get(
         "/api/datasets/nebius/runs", params={"offset": offset, "limit": limit}
     )
+
+
+def get_page(offset: int, limit: int) -> dict:
+    """The page's JSON, which must have come with a 200."""
+    response = request_page(offset, limit)
     assert response.status_code == 200
     return response.json()
 
@@ -83,9 +88,7 @@ def test_a_page_hugging_face_failed_is_fetched_again(hugging_face, imported):
     calls, failures = hugging_face
     failures.append(httpx.ConnectError("Connection refused"))
 
-    failed = client.get("/api/datasets/nebius/runs", params={"offset": 0, "limit": 10})
-
-    assert failed.status_code == 502
+    assert request_page(0, 10).status_code == 502
     assert get_page(0, 10)["runs"][0]["row"] == 0
     assert len(calls) == 2
 

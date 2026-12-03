@@ -157,13 +157,15 @@ def import_run_files(files: list[UploadFile]):
 # trajectories, about 70 KB each, and the backend reads all of it to send only a summary.
 MAX_DATASET_PAGE = 50
 # The most pages get_dataset_page keeps. A page holds at most MAX_DATASET_PAGE dataset runs
-# of a few hundred bytes each (DatasetRun), so about 15 KB, and the cache at most about 4 MB.
+# (DatasetRun), usually a few hundred bytes each, so about 15 KB, and the cache about 4 MB.
+# An estimate, not a bound: a task title is one line of the task, but no length is enforced.
 DATASET_PAGE_CACHE_SIZE = 256
 
 
 class DatasetRun(NamedTuple):
     """A dataset run as the import popup lists it, without its run id. Immutable, so no
-    caller can change the copy that get_dataset_page keeps."""
+    caller can change the copy that get_dataset_page keeps. The field names are the keys
+    of GET /api/datasets/nebius/runs, so renaming one changes the API."""
 
     row: int
     instance_id: str
@@ -174,16 +176,16 @@ class DatasetRun(NamedTuple):
 # The cache is per backend process and has no expiry, because the dataset's rows don't
 # change. lru_cache doesn't keep errors, so a page Hugging Face failed is fetched again.
 @lru_cache(maxsize=DATASET_PAGE_CACHE_SIZE)
-def get_dataset_page(offset: int, limit: int) -> tuple[int, tuple[DatasetRun, ...]]:
-    """Return the dataset's number of runs and up to `limit` dataset runs from row `offset`
-    on, fetched from Hugging Face in one request the first time and then kept in memory.
+def get_dataset_page(offset: int, limit: int) -> tuple[tuple[DatasetRun, ...], int]:
+    """Return up to `limit` dataset runs from row `offset` on, with the dataset's number of
+    runs (as fetch_rows), fetched from Hugging Face the first time and then kept in memory.
 
     Raises like fetch_rows, and NebiusError if a run can't be read (check_run).
     """
     rows, total = fetch_rows(offset, limit)
     for row in rows:
         check_run(row["run"])
-    return total, tuple(
+    runs = tuple(
         DatasetRun(
             row=row["row"],
             instance_id=row["run"]["instance_id"],
@@ -192,6 +194,7 @@ def get_dataset_page(offset: int, limit: int) -> tuple[int, tuple[DatasetRun, ..
         )
         for row in rows
     )
+    return runs, total
 
 
 @app.get("/api/datasets/nebius/runs")
@@ -199,12 +202,12 @@ def list_dataset_runs(
     offset: int = Query(0, ge=0),
     limit: int = Query(ge=1, le=MAX_DATASET_PAGE),
 ):
-    # The browser gets only what the import popup lists.
     with hugging_face_errors():
-        total, runs = get_dataset_page(offset, limit)
+        runs, total = get_dataset_page(offset, limit)
     # Not cached: read on every request, so a row imported a moment ago shows its run id.
     with database_errors():
         run_ids = db.find_nebius_runs([run.row for run in runs])
+    # The browser gets only what the import popup lists.
     return {
         "total": total,
         "runs": [
