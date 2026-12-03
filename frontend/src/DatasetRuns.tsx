@@ -16,6 +16,7 @@ import {
   Text,
   VisuallyHidden,
 } from "@mantine/core";
+import { useElementSize } from "@mantine/hooks";
 import {
   defaultRangeExtractor,
   useVirtualizer,
@@ -46,6 +47,7 @@ import {
   NOWRAP,
   READING_WIDTH,
   RESULT_COLUMN_WIDTH,
+  TABLE_SPACING,
 } from "./theme";
 import classes from "./DatasetRuns.module.css";
 import phoneFill from "./phoneFill.module.css";
@@ -245,9 +247,14 @@ function ListEnd({
     );
   }
   if (content === null) return null;
-  // The table cells' spacing (theme: Table), under a line, so it reads as the list's end.
+  // The table cells' spacing, under a line, so it reads as the list's end.
   return (
-    <Box ref={ref} px="md" py="sm" style={{ borderTop: HAIRLINE }}>
+    <Box
+      ref={ref}
+      px={TABLE_SPACING.horizontal}
+      py={TABLE_SPACING.vertical}
+      style={{ borderTop: HAIRLINE }}
+    >
       {content}
     </Box>
   );
@@ -270,35 +277,45 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
   const [announcement, setAnnouncement] = useState("");
   // The run that takes the focus when its page arrives (index in runs): the first new run, when
   // the focus was on "Load more runs" or "Try again", which are gone while the page loads.
-  const [focusIndex, setFocusIndex] = useState<number | null>(null);
+  const [pendingFocusIndex, setPendingFocusIndex] = useState<number | null>(
+    null,
+  );
   // The run whose row holds the keyboard focus (index in runs). It stays rendered while it is
   // scrolled out of view, because the focus would fall back to the page if it went (§1
   // keyboard).
   const focusedIndex = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const listEndRef = useRef<HTMLDivElement>(null);
+  // The sticky header's measured height. The list keeps that much room at its top when it
+  // scrolls a focused control into view, so the header never covers it (§1 keyboard).
+  const { ref: headerRef, height: headerHeight } =
+    useElementSize<HTMLTableSectionElement>();
 
   // The rows in view and the overscan, and also the focused row and the one waiting for the
   // focus, wherever they are.
   const rangeExtractor = useCallback(
     (range: Range) => {
       const indexes = defaultRangeExtractor(range);
-      for (const index of [focusedIndex.current, focusIndex]) {
+      for (const index of [focusedIndex.current, pendingFocusIndex]) {
         if (index !== null && index < range.count && !indexes.includes(index)) {
           indexes.push(index);
         }
       }
       return indexes.sort((a, b) => a - b);
     },
-    [focusIndex],
+    [pendingFocusIndex],
   );
+
+  // The same function until the runs change, because the virtualizer works out every row's
+  // place again whenever it gets a new one (§4 long lists).
+  const getItemKey = useCallback((index: number) => runs[index].row, [runs]);
 
   const virtualizer = useVirtualizer({
     count: runs.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => DATASET_ROW_ESTIMATE,
     overscan: OVERSCAN,
-    getItemKey: (index) => runs[index].row,
+    getItemKey,
     rangeExtractor,
     // React 19 warns about flushSync during rendering; a frame later is fine for a list.
     useFlushSync: false,
@@ -322,8 +339,10 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
   // The first new run has arrived and its row has taken the focus (a row's effects run before
   // this one), or the reader had moved on. Either way no row waits for the focus any more.
   useEffect(() => {
-    if (focusIndex !== null && focusIndex < runs.length) setFocusIndex(null);
-  }, [focusIndex, runs.length]);
+    if (pendingFocusIndex !== null && pendingFocusIndex < runs.length) {
+      setPendingFocusIndex(null);
+    }
+  }, [pendingFocusIndex, runs.length]);
 
   // Loads the next page, from the end of the list or as the reader nears it. A keyboard
   // reader who moves to "Load more runs" also scrolls the list to its end, so the page may
@@ -332,7 +351,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
   // keyboard).
   function loadMore() {
     if (listEndRef.current?.contains(document.activeElement)) {
-      setFocusIndex(runs.length);
+      setPendingFocusIndex(runs.length);
     }
     void loadNextPage();
   }
@@ -368,7 +387,8 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
         index={item.index}
         rowImport={imports[runs[item.index].row]}
         takeFocus={
-          item.index === focusIndex || runs[item.index].row === lastImported
+          item.index === pendingFocusIndex ||
+          runs[item.index].row === lastImported
         }
         measureRef={virtualizer.measureElement}
         onImport={handleImport}
@@ -397,6 +417,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
         <Box
           ref={scrollRef}
           className={classes.list}
+          style={{ scrollPaddingTop: headerHeight }}
           tabIndex={0}
           role="region"
           aria-label="Dataset runs"
@@ -408,7 +429,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
             stickyHeader
             aria-rowcount={total === null ? undefined : total + 1}
           >
-            <Table.Thead>
+            <Table.Thead ref={headerRef}>
               <Table.Tr aria-rowindex={1}>
                 <Table.Th>Task</Table.Th>
                 {/* Below the sm breakpoint the result moves under the task, so the task gets

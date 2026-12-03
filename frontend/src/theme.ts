@@ -55,6 +55,9 @@ export const WEIGHT = { regular: 400, medium: 500, strong: 600 } as const;
 // Named here because the tables' defaults below use them too.
 const CANVAS = "#faf9f5";
 const HAIRLINE_COLOR = "rgba(20, 20, 19, 0.12)";
+// The space inside every table cell (the Table defaults below), and around anything that
+// lines up with a table's cells, such as the end of the import popup's list of dataset runs.
+export const TABLE_SPACING = { horizontal: "md", vertical: "sm" } as const;
 
 // Theme colours as CSS, for props that take a colour, so no component types a variable
 // name by hand. Each comes from the resolver below.
@@ -149,8 +152,8 @@ export const theme = createTheme({
     // the page's canvas colour (§2 visual hierarchy).
     Table: Table.extend({
       defaultProps: {
-        verticalSpacing: "sm",
-        horizontalSpacing: "md",
+        verticalSpacing: TABLE_SPACING.vertical,
+        horizontalSpacing: TABLE_SPACING.horizontal,
         borderColor: HAIRLINE_COLOR,
       },
       styles: {
@@ -269,7 +272,7 @@ export const DATASET_ROW_ESTIMATE = 72;
 // width it can, so a width on a cell is ignored; a header cell's content holds the column
 // open instead, and the cells' padding adds 32. The last column: the Import button (68 px),
 // and from sm "Imported" and "Open" (103 px). The Result column, from sm: the wider result,
-// "Solved" (67 px).
+// "Solved" (67 px). Each on the 4 px grid.
 export const IMPORT_COLUMN_WIDTH = { base: 68, sm: 104 } as const;
 export const RESULT_COLUMN_WIDTH = 68;
 // The run screen's AEN band, in px: its least height is the tallest closed centre card in
