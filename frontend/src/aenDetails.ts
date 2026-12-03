@@ -113,3 +113,19 @@ export function getOutputKeyLines(step: Step): OutputKeyLines {
   }
   return { lines, byLine, counts };
 }
+// Long output collapses its middle (design-principles.md, Command AEN decisions #8):
+// the start says what the command did, and errors and tracebacks come at the end.
+const COLLAPSE_OVER = 50; // lines; the longest nebius output so far is 22
+const KEEP_LINES = 20; // shown at the start and at the end
+
+/**
+ * The lines a long output hides, as Array.slice positions: start is the first hidden
+ * line, end the first visible line after them. Null when the output is short enough
+ * to show whole.
+ */
+export function getHiddenRange(
+  lineCount: number,
+): { start: number; end: number } | null {
+  if (lineCount <= COLLAPSE_OVER) return null;
+  return { start: KEEP_LINES, end: lineCount - KEEP_LINES };
+}
