@@ -263,6 +263,17 @@ export const HAIRLINE =
   "var(--mosaic-border-width) solid var(--mosaic-color-hairline)";
 // The smallest target for a pointer or a finger, in px (§1 Targets, WCAG 2.2).
 export const TARGET_SIZE = 24;
+// The room Mantine's focus ring takes outside a focused element, as CSS: its outline is 2 px
+// wide and drawn 0.125rem (2 px) out (@mantine/core styles/global.css, .mantine-focus-auto;
+// the .region ring in DatasetRuns.module.css matches it). Whatever may cover an element's
+// edge, such as a sticky header, keeps this much more room, so the focus outline stays
+// visible on all four sides (§1 keyboard).
+export const FOCUS_RING_ROOM = "calc(2px + 0.125rem * var(--mantine-scale))";
+// What a browser's own scroll to a focused control can fall short of its scroll padding:
+// Chrome scrolls to whole pixels and puts the control up to 2 px higher than the padding
+// asks (measured 0.7 to 1.5 px in the import popup's list). Added to the padding, so the
+// focus ring above still clears a sticky header.
+export const FOCUS_SCROLL_ROUNDING = "2px";
 // A dataset run's row in the import popup before it is measured, in px: the task's name and
 // its title, between the table cells' vertical spacing (TABLE_SPACING), on the 4 px grid.
 // Rows that wrap or show an error are taller; the list measures each row it renders (§4 long

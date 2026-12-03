@@ -42,6 +42,8 @@ import { StatusLine } from "./StatusLine";
 import { failureHint } from "./text";
 import {
   DATASET_ROW_ESTIMATE,
+  FOCUS_RING_ROOM,
+  FOCUS_SCROLL_ROUNDING,
   HAIRLINE,
   IMPORT_COLUMN_WIDTH,
   NOWRAP,
@@ -291,8 +293,11 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
   const focusedIndex = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const listEndRef = useRef<HTMLDivElement>(null);
-  // The sticky header's measured height. The list keeps that much room at its top when it
-  // scrolls a focused control into view, so the header never covers it (§1 keyboard).
+  // The sticky header's measured height. The list keeps that much room at its top, and the
+  // focus ring's, when it scrolls a focused control into view, so the header never covers the
+  // control or its focus outline (§1 keyboard). The header's bottom line is drawn inside the
+  // header (an inset shadow), so the measured height includes it. The browser's scroll to the
+  // control can fall short by a pixel or two (FOCUS_SCROLL_ROUNDING).
   const { ref: headerRef, height: headerHeight } =
     useElementSize<HTMLTableSectionElement>();
 
@@ -420,7 +425,9 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
         <Box
           ref={scrollRef}
           className={classes.list}
-          style={{ scrollPaddingTop: headerHeight }}
+          style={{
+            scrollPaddingTop: `calc(${headerHeight}px + ${FOCUS_RING_ROOM} + ${FOCUS_SCROLL_ROUNDING})`,
+          }}
           tabIndex={0}
           role="region"
           aria-label="Dataset runs"
