@@ -5,6 +5,7 @@ import { usePopupSettings } from "./hooks";
 import { RunUpload } from "./RunUpload";
 import { IMPORT_RUNS } from "./text";
 import { WEIGHT } from "./theme";
+import phoneFill from "./phoneFill.module.css";
 
 interface ImportPopupProps {
   opened: boolean;
@@ -41,6 +42,8 @@ export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
       // weight matches that popup's too.
       radius={isPhone ? 0 : "lg"}
       styles={{ title: { fontWeight: WEIGHT.strong } }}
+      // On a phone the list of dataset runs fills the screen (phoneFill.module.css).
+      classNames={{ content: phoneFill.column, body: phoneFill.fill }}
       transitionProps={motion}
       closeButtonProps={{
         size: closeButtonSize,
@@ -49,12 +52,12 @@ export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
     >
       {/* Each tab keeps its state while the other is open, so a list of uploads survives a
           look at the dataset. */}
-      <Tabs defaultValue="dataset">
+      <Tabs defaultValue="dataset" className={phoneFill.fill}>
         <Tabs.List mb="md">
           <Tabs.Tab value="dataset">From the dataset</Tabs.Tab>
           <Tabs.Tab value="upload">Upload files</Tabs.Tab>
         </Tabs.List>
-        <Tabs.Panel value="dataset">
+        <Tabs.Panel value="dataset" className={phoneFill.fill}>
           <DatasetRuns onImported={onImported} />
         </Tabs.Panel>
         <Tabs.Panel value="upload">

@@ -25,7 +25,7 @@ A `.json` file that holds one run, in the same shape as a dataset run. Uploading
 _Avoid_: Trajectory file, upload (for the file)
 
 **Import popup**:
-The popup that "Import runs" in the run library opens, with two tabs: the dataset runs, one page at a time, and an upload for run files.
+The popup that "Import runs" in the run library opens, with two tabs: the dataset runs, in one list that loads more as you scroll, and an upload for run files.
 _Avoid_: Import dialog, import modal
 
 **Step**:

@@ -39,7 +39,7 @@ export type LoadState<T> =
 // Loads data with `load` when the component mounts and whenever `deps` change. A change of
 // deps keeps the status as it is (a list that loads again stays "ready" until the new one
 // replaces it). reload() shows "loading" at once and loads again, even with the same deps:
-// "Try again", or Next again after it failed.
+// "Try again".
 // pending is true until the request for the current deps has answered, so a page can tell
 // that the status and data it shows are still about the deps from before. It is worked out
 // while rendering, so it is already true in the first render after the deps change.

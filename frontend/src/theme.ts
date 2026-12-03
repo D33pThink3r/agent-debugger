@@ -55,6 +55,9 @@ export const WEIGHT = { regular: 400, medium: 500, strong: 600 } as const;
 // Named here because the tables' defaults below use them too.
 const CANVAS = "#faf9f5";
 const HAIRLINE_COLOR = "rgba(20, 20, 19, 0.12)";
+// The space inside every table cell (the Table defaults below), and around anything that
+// lines up with a table's cells, such as the end of the import popup's list of dataset runs.
+export const TABLE_SPACING = { horizontal: "md", vertical: "sm" } as const;
 
 // Theme colours as CSS, for props that take a colour, so no component types a variable
 // name by hand. Each comes from the resolver below.
@@ -132,6 +135,11 @@ export const theme = createTheme({
     underlineOffset: "6px",
     underlineThickness: "2px",
     headerHeight: 64,
+    // The import popup's list of dataset runs scrolls inside a box this tall, so the popup
+    // keeps one size while more runs load (§4 CLS): about seven runs, but never more than
+    // the popup has room for on a short screen. In CSS as --mosaic-dataset-list-height. On a
+    // phone the list fills the screen instead (DatasetRuns.module.css).
+    datasetListHeight: "min(32rem, 60dvh)",
   },
   components: {
     // A progress track on the warm hairline, not Mantine's cool grey.
@@ -144,8 +152,8 @@ export const theme = createTheme({
     // the page's canvas colour (§2 visual hierarchy).
     Table: Table.extend({
       defaultProps: {
-        verticalSpacing: "sm",
-        horizontalSpacing: "md",
+        verticalSpacing: TABLE_SPACING.vertical,
+        horizontalSpacing: TABLE_SPACING.horizontal,
         borderColor: HAIRLINE_COLOR,
       },
       styles: {
@@ -179,6 +187,7 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mosaic-underline-offset": theme.other.underlineOffset,
     "--mosaic-underline-thickness": theme.other.underlineThickness,
     "--mosaic-disabled-opacity": String(theme.other.disabledOpacity),
+    "--mosaic-dataset-list-height": theme.other.datasetListHeight,
   },
   light: {
     "--mantine-color-body": theme.other.canvas,
@@ -254,6 +263,30 @@ export const HAIRLINE =
   "var(--mosaic-border-width) solid var(--mosaic-color-hairline)";
 // The smallest target for a pointer or a finger, in px (§1 Targets, WCAG 2.2).
 export const TARGET_SIZE = 24;
+// The room Mantine's focus ring takes outside a focused element, as CSS: its outline is 2 px
+// wide and drawn 0.125rem (2 px) out (@mantine/core styles/global.css, .mantine-focus-auto;
+// the .region ring in DatasetRuns.module.css matches it). Whatever may cover an element's
+// edge, such as a sticky header, keeps this much more room, so the focus outline stays
+// visible on all four sides (§1 keyboard).
+export const FOCUS_RING_ROOM = "calc(2px + 0.125rem * var(--mantine-scale))";
+// What a browser's own scroll to a focused control can fall short of its scroll padding:
+// Chrome scrolls to whole pixels and puts the control up to 2 px higher than the padding
+// asks (measured 0.7 to 1.5 px in the import popup's list). Added to the padding, so the
+// focus ring above still clears a sticky header.
+export const FOCUS_SCROLL_ROUNDING = "2px";
+// A dataset run's row in the import popup before it is measured, in px: the task's name and
+// its title, between the table cells' vertical spacing (TABLE_SPACING), on the 4 px grid.
+// Rows that wrap or show an error are taller; the list measures each row it renders (§4 long
+// lists).
+export const DATASET_ROW_ESTIMATE = 72;
+// The least content width of the import popup's columns, in px, so the columns don't shift
+// as rows of either kind scroll into view (§4 CLS). The table gives the Task column all the
+// width it can, so a width on a cell is ignored; a header cell's content holds the column
+// open instead, and the cells' horizontal padding (TABLE_SPACING) adds 32. The last column:
+// the Import button (68 px), and from sm "Imported" and "Open" (103 px). The Result column,
+// from sm: the wider result, "Solved" (67 px). Each on the 4 px grid.
+export const IMPORT_COLUMN_WIDTH = { base: 68, sm: 104 } as const;
+export const RESULT_COLUMN_WIDTH = 68;
 // The run screen's AEN band, in px: its least height is the tallest closed centre card in
 // the sample run (212 px, a rejected edit whose summary wraps at 360 px), on the 4 px
 // grid. On a taller screen the band grows to fill it (#13).

@@ -1,0 +1,33 @@
+/* The dataset runs scroll in their own box, so the list renders only the rows in view (§4
+   long lists) and the popup keeps one size while more runs load (§4 CLS). */
+.list {
+  height: var(--mosaic-dataset-list-height);
+  overflow-y: auto;
+}
+
+/* The box takes the keyboard focus, so the arrow keys and Page Down scroll it. Mantine's
+   focus ring (2 px wide, 2 px out) is drawn around the whole region instead: inside the box
+   the sticky header would cover its top and the region's corners would cut it, and the
+   focus outline must stay visible on all four sides (§1 keyboard). */
+.list:focus-visible {
+  outline: none;
+}
+
+.region:has(.list:focus-visible) {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: calc(0.125rem * var(--mantine-scale));
+}
+
+/* On a phone the list takes the height that is left instead. */
+@media (max-width: $mantine-breakpoint-sm) {
+  .list {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
+}
+
+/* The empty rows above and below the rendered rows, as tall as the rows they stand for. */
+.spacer {
+  padding: 0;
+}

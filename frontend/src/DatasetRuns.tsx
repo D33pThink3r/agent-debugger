@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {
   Box,
   Button,
@@ -8,14 +16,22 @@ import {
   Text,
   VisuallyHidden,
 } from "@mantine/core";
+import { useElementSize } from "@mantine/hooks";
 import {
-  importNebiusRun,
-  listDatasetRuns,
-  type DatasetPage,
-  type DatasetRun,
-} from "./api";
+  defaultRangeExtractor,
+  useVirtualizer,
+  type Range,
+} from "@tanstack/react-virtual";
+import type { DatasetRun } from "./api";
+import {
+  hasMoreRuns,
+  importDatasetRun,
+  loadNextPage,
+  useDatasetRuns,
+  type DatasetRunsState,
+  type RowImport,
+} from "./datasetRunsStore";
 import { ErrorMessage } from "./ErrorMessage";
-import { useLoad } from "./hooks";
 import {
   OpenRunLink,
   RunRegion,
@@ -23,59 +39,61 @@ import {
   TaskCell,
 } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
-import { PreviousNextButtons } from "./StepNav";
 import { failureHint } from "./text";
-import { NOWRAP } from "./theme";
+import {
+  DATASET_ROW_ESTIMATE,
+  FOCUS_RING_ROOM,
+  FOCUS_SCROLL_ROUNDING,
+  HAIRLINE,
+  IMPORT_COLUMN_WIDTH,
+  NOWRAP,
+  READING_WIDTH,
+  RESULT_COLUMN_WIDTH,
+  TABLE_SPACING,
+} from "./theme";
+import classes from "./DatasetRuns.module.css";
+import phoneFill from "./phoneFill.module.css";
 
-// Dataset runs per page. The backend allows up to MAX_DATASET_PAGE (backend/main.py).
-const DATASET_PAGE_SIZE = 20;
+// Rows rendered above and below the visible ones, so a quick scroll doesn't show empty rows.
+const OVERSCAN = 5;
+// The next page loads when the last visible row is this close to the end of the loaded runs,
+// so it has usually arrived before the reader gets there.
+const LOAD_AHEAD = 10;
+// The table's columns: Task, Result and the import's. A spacer row spans them all.
+const COLUMN_COUNT = 3;
+// aria-rowindex counts from 1, and the header row is row 1, so the first run is row 2.
+const FIRST_RUN_ROW_INDEX = 2;
 
 // Counts in the reader's own format, for example "80,036".
 const NUMBER_FORMAT = new Intl.NumberFormat();
-
-// A row's import in this popup, with the stored run's id once it is imported. A row imported
-// before has a run_id from the backend instead.
-type RowImport =
-  | { status: "importing" }
-  | { status: "imported"; runId: number }
-  | { status: "error"; error: unknown };
 
 // People count from 1: dataset row 0 is run 1.
 function runNumber(run: DatasetRun): string {
   return NUMBER_FORMAT.format(run.row + 1);
 }
 
-// A page that loaded, with the offset it was loaded from.
-type ShownPage = DatasetPage & { offset: number };
-
-// "Runs 1–20 of 80,036", with an en dash for the range.
-function describePage(page: ShownPage): string {
-  if (page.runs.length === 0) return "No runs";
-  const first = NUMBER_FORMAT.format(page.offset + 1);
-  const last = NUMBER_FORMAT.format(page.offset + page.runs.length);
-  return `Runs ${first}–${last} of ${NUMBER_FORMAT.format(page.total)}`;
+// The status line: "Loading dataset runs …" before the first page, then "40 of 80,036 runs
+// loaded". Empty while the first page failed: the error is in the list.
+function describeRuns({ runs, total, nextPage }: DatasetRunsState): string {
+  if (total === null) {
+    return nextPage.status === "loading" ? "Loading dataset runs …" : "";
+  }
+  if (total === 0) return "No runs";
+  const loaded = NUMBER_FORMAT.format(runs.length);
+  return `${loaded} of ${NUMBER_FORMAT.format(total)} runs loaded`;
 }
 
 // Shown in place of the Import button: the row's state, "Imported", and a link to the run's
-// run page (§2 states). Below sm only the link, so the task keeps the width. After an
-// import in this popup the link takes the focus, because the button it replaces is gone and
-// the focus would fall back to the page (§1 keyboard). It doesn't take it from anything else
-// the reader moved on to.
+// run page (§2 states). Below sm only the link, so the task keeps the width.
 function ImportedLink({
   runId,
   hiddenLabel,
-  focus,
+  ref,
 }: {
   runId: number;
   hiddenLabel: string;
-  focus: boolean;
+  ref: Ref<HTMLAnchorElement>;
 }) {
-  const ref = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    if (focus && document.activeElement === document.body) {
-      ref.current?.focus();
-    }
-  }, [focus]);
   return (
     <Group gap="sm" wrap="nowrap" justify="flex-end">
       {/* The row's text size, as the result and the task's title (theme: Table). */}
@@ -87,177 +105,389 @@ function ImportedLink({
   );
 }
 
+// Moves the keyboard focus to the element given the returned ref when `take` turns true, but
+// only if the focus fell back to the page because the control that had it is gone (an Import
+// button that became "Open", a "Load more runs" or "Try again" button that became "Loading
+// …"). It never takes the focus from anything else the reader moved on to (§1 keyboard). A
+// ref callback, so any element can take it: a button or a link.
+function useTakeFocus(take: boolean) {
+  const element = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (take && document.activeElement === document.body) {
+      element.current?.focus();
+    }
+  }, [take]);
+  return useCallback((node: HTMLElement | null) => {
+    element.current = node;
+  }, []);
+}
+
+interface DatasetRunRowProps {
+  run: DatasetRun;
+  index: number; // in the loaded runs
+  rowImport: RowImport | undefined;
+  // Its Import button or "Open" link takes the focus (useTakeFocus): after its import, because
+  // the button the focus was on is gone, or as the first new run after "Load more runs".
+  takeFocus: boolean;
+  measureRef: (row: HTMLTableRowElement | null) => void; // the list measures the row
+  onImport: (run: DatasetRun) => void;
+}
+
+function DatasetRunRow({
+  run,
+  index,
+  rowImport,
+  takeFocus,
+  measureRef,
+  onImport,
+}: DatasetRunRowProps) {
+  const actionRef = useTakeFocus(takeFocus);
+  const runId = rowImport?.status === "imported" ? rowImport.runId : run.run_id;
+  // For screen readers, after "Import" or "Open": tells rows with the same task apart.
+  const hiddenLabel = `run ${runNumber(run)}`;
+  return (
+    <Table.Tr
+      ref={measureRef}
+      data-index={index}
+      aria-rowindex={index + FIRST_RUN_ROW_INDEX}
+    >
+      <TaskCell instanceId={run.instance_id} title={run.task_title}>
+        <Box hiddenFrom="sm" fz="sm">
+          <RunResultLabel solved={run.solved} />
+        </Box>
+        {/* Next to the run it belongs to (§2 error messages). Not announced here: the row
+            is rendered again each time it scrolls into view, so handleImport announces the
+            failure once (§1 live updates). */}
+        {rowImport?.status === "error" && (
+          <Box mt="xs">
+            <ErrorMessage size="sm" announce={false}>
+              The run could not be imported. {failureHint(rowImport.error)}
+            </ErrorMessage>
+          </Box>
+        )}
+      </TaskCell>
+      <Table.Td visibleFrom="sm" style={NOWRAP}>
+        <RunResultLabel solved={run.solved} />
+      </Table.Td>
+      <Table.Td ta="right">
+        {runId !== null ? (
+          <ImportedLink
+            ref={actionRef}
+            hiddenLabel={hiddenLabel}
+            runId={runId}
+          />
+        ) : (
+          // Quiet, so a list of them doesn't outshout the runs (§2 visual hierarchy).
+          <Button
+            ref={actionRef}
+            variant="default"
+            size="xs"
+            loading={rowImport?.status === "importing"}
+            onClick={() => onImport(run)}
+          >
+            Import
+            <VisuallyHidden component="span">{` ${hiddenLabel}`}</VisuallyHidden>
+          </Button>
+        )}
+      </Table.Td>
+    </Table.Tr>
+  );
+}
+
+// Stands in for rows that aren't rendered, so the list keeps its full height and the scroll
+// bar its place. Hidden from screen readers, which count the rows by aria-rowindex.
+function SpacerRow({ height }: { height: number }) {
+  return (
+    <tr aria-hidden>
+      <td
+        colSpan={COLUMN_COUNT}
+        className={classes.spacer}
+        style={{ height }}
+      />
+    </tr>
+  );
+}
+
+// The end of the list, where the next runs appear: an error with "Try again" when they
+// failed, next to where it happened (§2 error messages); "Loading more runs …" while they
+// load; otherwise a "Load more runs" button, for keyboard and screen reader users who don't
+// scroll (§1 keyboard). Nothing once every run is loaded, or while the first page loads,
+// which the status line says.
+function ListEnd({
+  datasetRuns,
+  focusWaiting,
+  onLoad,
+  ref,
+}: {
+  datasetRuns: DatasetRunsState;
+  // A run waits for the focus, because it was on "Load more runs" or "Try again" when the
+  // page started loading. If the page fails instead, the new "Try again" takes it.
+  focusWaiting: boolean;
+  onLoad: () => void;
+  ref: Ref<HTMLDivElement>;
+}) {
+  const { runs, nextPage } = datasetRuns;
+  const retryRef = useTakeFocus(focusWaiting && nextPage.status === "error");
+  let content: ReactNode = null;
+  if (nextPage.status === "error") {
+    content = (
+      // Wraps at the reading width, so the message stays readable across the popup's width
+      // (§2 error messages, #12 readable line length).
+      <Box maw={READING_WIDTH}>
+        <ErrorMessage size="sm" onRetry={onLoad} retryRef={retryRef}>
+          {runs.length === 0 ? "The dataset runs" : "More dataset runs"} could
+          not be loaded. {failureHint(nextPage.error)}
+        </ErrorMessage>
+      </Box>
+    );
+  } else if (nextPage.status === "loading") {
+    if (runs.length > 0) {
+      content = (
+        <Text size="sm" c="dimmed">
+          Loading more runs …
+        </Text>
+      );
+    }
+  } else if (hasMoreRuns(datasetRuns)) {
+    content = (
+      <Button variant="default" size="xs" onClick={onLoad}>
+        Load more runs
+      </Button>
+    );
+  }
+  if (content === null) return null;
+  // The table cells' spacing, under a line, so it reads as the list's end.
+  return (
+    <Box
+      ref={ref}
+      px={TABLE_SPACING.horizontal}
+      py={TABLE_SPACING.vertical}
+      style={{ borderTop: HAIRLINE }}
+    >
+      {content}
+    </Box>
+  );
+}
+
 interface DatasetRunsProps {
   onImported: () => void; // a run was stored, so the run library loads again
 }
 
-// The import popup's first tab: the nebius dataset one page at a time, with an Import button
-// per run.
+// The import popup's first tab: the nebius dataset as one list that scrolls, with an Import
+// button per run. Only the rows in view are rendered (§4 long lists), and the next page loads
+// as the reader nears the end. The loaded runs are kept outside the popup (datasetRunsStore.ts).
 export function DatasetRuns({ onImported }: DatasetRunsProps) {
-  // The page asked for. Previous and Next count from the page shown, which differs while the
-  // next page loads or after it failed.
-  const [offset, setOffset] = useState(0);
-  const { state, reload } = useLoad(
-    () =>
-      listDatasetRuns(offset, DATASET_PAGE_SIZE).then((loaded): ShownPage => ({
-        ...loaded,
-        offset,
-      })),
-    [offset],
-  );
-  // The last page that loaded. It stays while the next one loads, so the popup keeps its size.
-  const page = state.data;
-  const [imports, setImports] = useState<Record<number, RowImport>>({});
-  // The row imported last, whose "Imported" takes the focus.
+  const datasetRuns = useDatasetRuns();
+  const { runs, total, nextPage, imports } = datasetRuns;
+  const hasMore = hasMoreRuns(datasetRuns);
+  // The row imported last, whose "Open" takes the focus.
   const [lastImported, setLastImported] = useState<number | null>(null);
   // Told to screen readers: an import started or finished (§1 live updates).
   const [announcement, setAnnouncement] = useState("");
+  // The run that takes the focus when its page arrives (index in runs): the first new run, when
+  // the focus was on "Load more runs" or "Try again", which are gone while the page loads.
+  const [pendingFocusIndex, setPendingFocusIndex] = useState<number | null>(
+    null,
+  );
+  // The run whose row holds the keyboard focus (index in runs). It stays rendered while it is
+  // scrolled out of view, because the focus would fall back to the page if it went (§1
+  // keyboard).
+  const focusedIndex = useRef<number | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const listEndRef = useRef<HTMLDivElement>(null);
+  // The sticky header's measured height. The list keeps that much room at its top, and the
+  // focus ring's, when it scrolls a focused control into view, so the header never covers the
+  // control or its focus outline (§1 keyboard). The header's bottom line is drawn inside the
+  // header (an inset shadow), so the measured height includes it. The browser's scroll to the
+  // control can fall short by a pixel or two (FOCUS_SCROLL_ROUNDING).
+  const { ref: headerRef, height: headerHeight } =
+    useElementSize<HTMLTableSectionElement>();
 
-  // Loads even when the offset stays the same: Next again after the next page failed.
-  function goTo(newOffset: number) {
-    setOffset(newOffset);
-    reload();
-  }
+  // The rows in view and the overscan, and also the focused row and the one waiting for the
+  // focus, wherever they are.
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const indexes = defaultRangeExtractor(range);
+      for (const index of [focusedIndex.current, pendingFocusIndex]) {
+        if (index !== null && index < range.count && !indexes.includes(index)) {
+          indexes.push(index);
+        }
+      }
+      return indexes.sort((a, b) => a - b);
+    },
+    [pendingFocusIndex],
+  );
 
-  function setRowImport(row: number, rowImport: RowImport) {
-    setImports((current) => ({ ...current, [row]: rowImport }));
+  // The same function until the runs change, because the virtualizer works out every row's
+  // place again whenever it gets a new one (§4 long lists).
+  const getItemKey = useCallback((index: number) => runs[index].row, [runs]);
+
+  const virtualizer = useVirtualizer({
+    count: runs.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => DATASET_ROW_ESTIMATE,
+    overscan: OVERSCAN,
+    getItemKey,
+    rangeExtractor,
+    // React 19 warns about flushSync during rendering; a frame later is fine for a list.
+    useFlushSync: false,
+  });
+  const items = virtualizer.getVirtualItems();
+  const lastVisible = virtualizer.range?.endIndex ?? -1;
+
+  // Before the browser paints, so "Load more runs" doesn't flash up for a frame before the
+  // page it would load starts loading. Also loads the first page. After an error, only "Try
+  // again" loads.
+  useLayoutEffect(() => {
+    if (
+      nextPage.status === "idle" &&
+      hasMore &&
+      lastVisible >= runs.length - LOAD_AHEAD
+    ) {
+      loadMore();
+    }
+  }, [nextPage.status, hasMore, lastVisible, runs.length]);
+
+  // The first new run has arrived and its row has taken the focus (a row's effects run before
+  // this one), or the reader had moved on. Either way no row waits for the focus any more.
+  useEffect(() => {
+    if (pendingFocusIndex !== null && pendingFocusIndex < runs.length) {
+      setPendingFocusIndex(null);
+    }
+  }, [pendingFocusIndex, runs.length]);
+
+  // Loads the next page, from the end of the list or as the reader nears it. A keyboard
+  // reader who moves to "Load more runs" also scrolls the list to its end, so the page may
+  // start loading on its own while the button has the focus. Either way the button gives way
+  // to "Loading more runs …", so the first new run takes the focus when it arrives (§1
+  // keyboard).
+  function loadMore() {
+    if (listEndRef.current?.contains(document.activeElement)) {
+      setPendingFocusIndex(runs.length);
+    }
+    void loadNextPage();
   }
 
   async function handleImport(run: DatasetRun) {
-    setRowImport(run.row, { status: "importing" });
     setAnnouncement(`Importing run ${runNumber(run)} …`);
-    try {
-      const runId = await importNebiusRun(run.row);
-      // The row now shows "Imported" and its "Open" link, as it would after loading the
-      // page again.
-      setRowImport(run.row, { status: "imported", runId });
+    const result = await importDatasetRun(run.row);
+    if (result.status === "imported") {
+      // The row now shows "Imported" and its "Open" link.
       setLastImported(run.row);
       setAnnouncement(`Run ${runNumber(run)} imported`);
       onImported();
-    } catch (error) {
-      setRowImport(run.row, { status: "error", error });
-      setAnnouncement("");
+    } else {
+      // The row shows the error and what to do but doesn't announce it, so this says both
+      // (§2 error messages).
+      setAnnouncement(
+        `Run ${runNumber(run)} could not be imported. ${failureHint(result.error)}`,
+      );
     }
   }
 
-  const loading = state.status === "loading";
-  const lastPage =
-    page !== null && page.offset + DATASET_PAGE_SIZE >= page.total;
+  // The rendered rows in order, with a spacer row for each stretch of rows that isn't.
+  const rows: ReactNode[] = [];
+  let renderedEnd = 0; // where the rows so far end, in px from the top of the table's body
+  for (const item of items) {
+    if (item.start > renderedEnd) {
+      rows.push(
+        <SpacerRow
+          key={`spacer-${item.index}`}
+          height={item.start - renderedEnd}
+        />,
+      );
+    }
+    const run = runs[item.index];
+    rows.push(
+      <DatasetRunRow
+        key={item.key}
+        run={run}
+        index={item.index}
+        rowImport={imports[run.row]}
+        takeFocus={item.index === pendingFocusIndex || run.row === lastImported}
+        measureRef={virtualizer.measureElement}
+        onImport={handleImport}
+      />,
+    );
+    renderedEnd = item.end;
+  }
+  const totalSize = virtualizer.getTotalSize();
+  if (totalSize > renderedEnd) {
+    rows.push(<SpacerRow key="spacer-end" height={totalSize - renderedEnd} />);
+  }
 
   return (
-    <Stack gap="sm" aria-busy={loading}>
+    <Stack gap="sm" className={phoneFill.fill}>
       <VisuallyHidden role="status">{announcement}</VisuallyHidden>
+      <StatusLine>{describeRuns(datasetRuns)}</StatusLine>
 
-      {/* Where you are and the way on, above the runs, so a new page starts in view. */}
-      <Group justify="space-between" gap="sm">
-        <StatusLine>
-          {loading && "Loading dataset runs …"}
-          {state.status === "ready" && describePage(state.data)}
-        </StatusLine>
-        {/* Not grown: the buttons keep the width of their words next to the status line. Size
-            sm, closer to the rows' Import buttons than the run screen's md. */}
-        <PreviousNextButtons
-          size="sm"
-          grow={false}
-          onPrevious={
-            page && page.offset > 0 && !loading
-              ? () => goTo(page.offset - DATASET_PAGE_SIZE)
-              : null
-          }
-          onNext={
-            page && !lastPage && !loading
-              ? () => goTo(page.offset + DATASET_PAGE_SIZE)
-              : null
-          }
-        />
-      </Group>
-
-      {state.status === "error" && (
-        <ErrorMessage onRetry={reload}>
-          The dataset runs could not be loaded. {failureHint(state.error)}
-        </ErrorMessage>
-      )}
-
-      {state.status !== "error" && page && page.runs.length > 0 && (
-        <RunRegion>
-          {/* Spacing, lines and the header's colours come from the theme (theme.ts). */}
-          <Table aria-label="Dataset runs">
-            <Table.Thead>
-              <Table.Tr>
+      {/* The region draws the list's focus ring (DatasetRuns.module.css, §1 keyboard). */}
+      <RunRegion className={`${phoneFill.fill} ${classes.region}`}>
+        {/* Focusable and named, so the keyboard can scroll it and screen readers say what
+            it is (§1 keyboard). Busy while a page loads, the first one too (§1 live
+            updates): only the list, so the status line and the import announcements above
+            it aren't held back while pages load on their own. */}
+        <Box
+          ref={scrollRef}
+          className={classes.list}
+          style={{
+            scrollPaddingTop: `calc(${headerHeight}px + ${FOCUS_RING_ROOM} + ${FOCUS_SCROLL_ROUNDING})`,
+          }}
+          tabIndex={0}
+          role="region"
+          aria-label="Dataset runs"
+          aria-busy={nextPage.status === "loading"}
+        >
+          {/* The header stays in view while the runs scroll under it. Screen readers get
+              the whole dataset's row count and each rendered row's place in it. Spacing,
+              lines and the header's colours come from the theme (theme.ts). */}
+          <Table
+            stickyHeader
+            aria-rowcount={total === null ? undefined : total + 1}
+          >
+            <Table.Thead ref={headerRef}>
+              <Table.Tr aria-rowindex={1}>
                 <Table.Th>Task</Table.Th>
                 {/* Below the sm breakpoint the result moves under the task, so the task gets
-                    the width (as the run library's date). */}
+                    the width (as the run library's date). The Box holds the column as wide as
+                    "Solved", so it doesn't change as solved rows scroll in (§4 CLS). */}
                 <Table.Th visibleFrom="sm" style={NOWRAP}>
-                  Result
+                  <Box miw={RESULT_COLUMN_WIDTH}>Result</Box>
                 </Table.Th>
-                {/* The buttons say what the column holds; screen readers get a header too. */}
+                {/* The buttons say what the column holds; screen readers get a header too. The
+                    Box holds the column as wide as its widest content, so the columns don't
+                    shift as rows scroll in (§4 CLS). */}
                 <Table.Th>
-                  <VisuallyHidden>Import</VisuallyHidden>
+                  <Box miw={IMPORT_COLUMN_WIDTH}>
+                    <VisuallyHidden>Import</VisuallyHidden>
+                  </Box>
                 </Table.Th>
               </Table.Tr>
             </Table.Thead>
-            <Table.Tbody>
-              {page.runs.map((run) => {
-                const rowImport = imports[run.row];
-                const runId =
-                  rowImport?.status === "imported"
-                    ? rowImport.runId
-                    : run.run_id;
-                // For screen readers, after "Import" or "Open": tells rows with the same
-                // task apart.
-                const hiddenLabel = `run ${runNumber(run)}`;
-                return (
-                  <Table.Tr key={run.row}>
-                    <TaskCell
-                      instanceId={run.instance_id}
-                      title={run.task_title}
-                    >
-                      <Box hiddenFrom="sm" fz="sm">
-                        <RunResultLabel solved={run.solved} />
-                      </Box>
-                      {/* Next to the run it belongs to (§2 error messages). */}
-                      {rowImport?.status === "error" && (
-                        <Box mt="xs">
-                          <ErrorMessage size="sm">
-                            The run could not be imported.{" "}
-                            {failureHint(rowImport.error)}
-                          </ErrorMessage>
-                        </Box>
-                      )}
-                    </TaskCell>
-                    <Table.Td visibleFrom="sm" style={NOWRAP}>
-                      <RunResultLabel solved={run.solved} />
-                    </Table.Td>
-                    <Table.Td ta="right">
-                      {runId !== null ? (
-                        <ImportedLink
-                          hiddenLabel={hiddenLabel}
-                          runId={runId}
-                          focus={lastImported === run.row}
-                        />
-                      ) : (
-                        // Quiet, so twenty of them don't outshout the runs (§2 visual
-                        // hierarchy).
-                        <Button
-                          variant="default"
-                          size="xs"
-                          loading={rowImport?.status === "importing"}
-                          onClick={() => handleImport(run)}
-                        >
-                          Import
-                          <VisuallyHidden component="span">
-                            {` ${hiddenLabel}`}
-                          </VisuallyHidden>
-                        </Button>
-                      )}
-                    </Table.Td>
-                  </Table.Tr>
-                );
-              })}
+            <Table.Tbody
+              onFocus={(event) => {
+                const row = event.target.closest("tr");
+                focusedIndex.current = row
+                  ? virtualizer.indexFromElement(row)
+                  : null;
+              }}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) {
+                  focusedIndex.current = null;
+                }
+              }}
+            >
+              {rows}
             </Table.Tbody>
           </Table>
-        </RunRegion>
-      )}
+          <ListEnd
+            ref={listEndRef}
+            datasetRuns={datasetRuns}
+            focusWaiting={pendingFocusIndex !== null}
+            onLoad={loadMore}
+          />
+        </Box>
+      </RunRegion>
     </Stack>
   );
 }
