@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useId,
   useRef,
@@ -41,6 +42,7 @@ import { EditPath } from "./AenContent";
 import { getAenTitle, isTask, type Aen } from "./aens";
 import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
 import classes from "./FullContent.module.css";
+import { getArgLabel, parseFunctionCall } from "./functionCall";
 import { usePopupSettings } from "./hooks";
 import { KINDS } from "./stepKinds";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
@@ -267,6 +269,70 @@ function DiffRow({ line, addedWord }: { line: DiffLine; addedWord: string }) {
   );
 }
 
+// A function call as a list of names and values: the tool first, then each argument with
+// the same readable name as on the card. The call as the agent wrote it stays below, dimmed,
+// so nothing the parser did is hidden.
+function FunctionCallContent({ command }: { command: string }) {
+  const call = parseFunctionCall(command);
+  const rows = [
+    { label: "Tool", value: call.name, empty: false },
+    ...call.args.map((arg) => ({
+      label: getArgLabel(arg.name),
+      value: arg.value,
+      empty: false,
+    })),
+    // In the list, not below it, so it lines up and is read as one pair (§1 semantics).
+    ...(call.args.length === 0
+      ? [{ label: "Arguments", value: "None", empty: true }]
+      : []),
+  ];
+  return (
+    <Stack gap="sm">
+      {/* A description list: screen readers announce each name with its value. Rows are
+          8 px apart, more than the lines of one wrapped value, so each row reads as one
+          (§2 Gestalt). Names and values use CODE_TEXT's line height, so a name starts on
+          its value's first line, and the values match the popup's other code (§2 tokens). */}
+      <Box
+        component="dl"
+        m={0}
+        style={{
+          display: "grid",
+          gridTemplateColumns: "max-content minmax(0, 1fr)",
+          columnGap: "var(--mantine-spacing-md)",
+          rowGap: "var(--mantine-spacing-xs)",
+        }}
+      >
+        {rows.map((row, i) => (
+          <Fragment key={i}>
+            <Text component="dt" size="sm" lh={lineHeight} c="dimmed">
+              {row.label}
+            </Text>
+            <Text
+              component="dd"
+              m={0}
+              fz={codeSize}
+              lh={lineHeight}
+              ff={row.empty ? "text" : "monospace"}
+              c={row.empty ? "dimmed" : undefined}
+              style={WRAP}
+            >
+              {row.value}
+            </Text>
+          </Fragment>
+        ))}
+      </Box>
+      {/* Quiet through colour and position, not a smaller code size (unslop: type). It keeps
+          every line, so a call the parser read only the first line of is shown whole. */}
+      <Text size="xs" c="dimmed">
+        As called:{" "}
+        <Text span ff="monospace" fz={codeSize} style={WRAP}>
+          {command.trim()}
+        </Text>
+      </Text>
+    </Stack>
+  );
+}
+
 // An edit's file, notes and lines. The notes come first, so they are read first.
 function DiffContent({ diff }: { diff: EditDiff }) {
   // Whether the file or the old lines come from an earlier step, not the edit's own output.
@@ -443,6 +509,8 @@ export function FullContent({
           >
             {diff ? (
               <DiffContent diff={diff} />
+            ) : step?.kind === "function_call" && step.command != null ? (
+              <FunctionCallContent command={step.command} />
             ) : step?.command != null ? (
               <Code {...CODE_PROPS}>{step.command}</Code>
             ) : (
@@ -454,12 +522,14 @@ export function FullContent({
           </Section>
           {step?.output != null && output && (
             <Section
-              label="Output"
+              label={kind.outputLabel}
               icon={IconCornerDownRight}
               meta={<KeyLineSummary counts={output.counts} />}
             >
               {step.output === "" ? (
-                <Text c="dimmed">No output</Text>
+                <Text size="sm" c="dimmed">
+                  {kind.emptyOutput}
+                </Text>
               ) : (
                 // A new OutputLines per step, so Previous or Next starts it collapsed again.
                 <OutputLines

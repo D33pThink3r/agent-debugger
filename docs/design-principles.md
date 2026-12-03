@@ -104,6 +104,24 @@ Decided by Can, 2026-12-03; merged in !12. Each decision can be reopened: change
 
 **For later tickets:** the backend doesn't store `stderr` or `exit_code` yet. Nebius has neither. The first source that has them, the direct agent connection (#31) or possibly SWE-chat (#17), adds both columns to `steps` in `backend/schema.sql` and to `backend/db.py`. The frontend already shows both: `exit_code` on the card, and `stderr` in its own section of the popup (#8, decision 4). Capturing stdout and stderr separately loses their order; #31 decides whether to keep it.
 
+### Function call decisions (#10)
+
+Decided by Can, 2026-12-03. Each decision can be reopened: change it here and say why in the ticket that changes it.
+
+| # | Question | Decision | Why | Rejected options |
+|---|---|---|---|---|
+| 1 | How does the card summarise a call? | **Two lines**: the tool name in monospace, then the named arguments (`Path …/memset.py · Line number 26`), or "No arguments" | The same shape as an edit's summary (#9), so the cards read alike (§2 consistency). The names say what a bare value like `26` means | One line with unnamed values; a sentence per tool ("Open … at line 26"), which needs a phrase for every tool |
+| 2 | How are argument names shown? | **Readable words** from one helper, `getArgLabel` in `functionCall.ts`: `line_number` → "Line number". The names follow SWE-agent's, written out where it abbreviates (`dir` → "Directory") and spelled one way (`filename`, `file_name` → "File name") | Plain language, and the card and popup name an argument the same way | Raw SWE-agent names (`line_number`), which read like code |
+| 3 | A long path on a narrow card | **One row**: only the longest value gives way, cut at the start like an edit's path, so the file name and short values like a line number stay visible. The full path is in Full content | Keeps decision 1's two lines; the part people look for stays readable | The path on its own line (a three-line card unlike the edit card) |
+| 4 | The popup's call section | **"Tool and arguments"**: a description list (`Tool`, then each argument with its readable name), and below it, small and dimmed, **"As called:"** with the call as the agent wrote it | A list reads by name (§1: screen readers announce each name with its value). The raw call keeps the parser honest: a debugger shows what it changed | The raw call only (unnamed values); the list without the raw call (a parsing mistake would go unnoticed) |
+| 5 | The output section of a function call | **"Returned value"**, and **"Nothing returned"** when it's empty. Both live in `KINDS` (`stepKinds.ts`), next to the kind's other names | A tool gives back a value, not a program's output, and the empty text matches the heading (§2 consistency) | "Output" and "No output" for every kind |
+| 6 | Which lines of a returned value are key lines? | **The same lines that make `backend/result.py` set a step's result to Error**, kind by kind; both files point to each other. For every kind: `Usage: …`, and `No such file or directory` only at the end of a line, as a tool reports it (`cat: a.py: No such file or directory`, `awk: … (No such file or directory)`). For function calls only (`TOOL_ERROR_PATTERNS`): `File … not found`, `Directory … not found` and `No matches found`. #10 also anchored `No such file or directory` in the backend, so a file shown by `open` that mentions it isn't an error | A step marked Error should mark the line that says why, and a line should never be marked where the result doesn't say Error. In run 1 this marks the two error steps' lines and no line of any other step | Python errors only (an Error step with nothing marked); the tool errors for every kind (a command printing `File config.yaml not found` would be marked while its result says Unknown) |
+| 7 | Is a search with no matches an error? | **Yes**, as the backend already counts it | The agent looked for something that isn't there, which is often where a run goes wrong; the result and the marked line agree | Not an error (would change the backend's result rule in a frontend ticket) |
+
+**Already met before #10:** the icon and its text label ("ƒx Function call", `stepKinds.ts`) and the result colour with an icon and a word on the card (`AenFrame`, `ResultLabel`), so colour is never the only cue.
+
+**For later tickets:** a rejected edit's syntax error lines (`- E999 SyntaxError: …`) aren't key lines yet, so 15 edit steps in run 1 are Error with nothing marked. That belongs to the edit card (#9) and needs its own ticket.
+
 ## Sources
 
 Lecture slides in `lecture-slides/`: accessibility (9), UI and UX design (10), visualization concepts (11), browser and user management (7). The UI and UX lecture cites Nielsen Norman Group, Fitts (1954), and Bringhurst; the accessibility lecture cites WCAG 2.1 and 2.2.

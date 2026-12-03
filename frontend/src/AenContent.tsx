@@ -1,5 +1,6 @@
-import { useId, useState, type Ref } from "react";
+import { Fragment, useId, useState, type Ref } from "react";
 import {
+  Box,
   Button,
   Code,
   Group,
@@ -20,6 +21,7 @@ import {
   type KeyLineKind,
 } from "./aenDetails";
 import { getEditSummary, type EditDiff } from "./editDiff";
+import { getArgLabel, parseFunctionCall } from "./functionCall";
 import { HAIRLINE, ICON, MUTED_COLOR, WEIGHT, WRAP } from "./theme";
 
 // Secondary buttons: a raised surface with a hairline reads as clickable (§2 Nielsen: consistency with standards),
@@ -114,6 +116,102 @@ function EditSummary({ diff }: { diff: EditDiff }) {
   );
 }
 
+// Which tool a function call used and with what, in two lines like an edit's summary (#9),
+// so the cards read the same way (§2 consistency). The returned value waits behind
+// "Full content" (§2 overview first, details on demand).
+// A value this long or shorter (a line number, a short name) is never cut on the card.
+const SHORT_VALUE = 12;
+
+function FunctionCallSummary({ command }: { command: string }) {
+  const call = parseFunctionCall(command);
+  // On a narrow card the longest value gives way first, usually a path, cut at the start like
+  // EditPath so the file name stays readable. If that isn't enough, the other values are cut
+  // at the end, and the row never runs past the card.
+  const longest = call.args.reduce(
+    (best, arg, i) =>
+      arg.value.length > call.args[best].value.length ? i : best,
+    0,
+  );
+  return (
+    <Stack gap="xxs">
+      <Text ff="monospace" size="sm" truncate="end">
+        {call.name}
+      </Text>
+      {call.args.length === 0 ? (
+        <Text size="sm" c="dimmed">
+          No arguments
+        </Text>
+      ) : (
+        // Each value keeps its name, so "120" reads as a line number (#10: readable text).
+        // Names dimmed and values in full ink: the values are what the reader looks for (§2).
+        // Plain flex rows, not Mantine's Group: Group caps every item at an equal share of
+        // the row, which cut a short line number while a long path still had room to give.
+        <Box
+          style={{
+            display: "flex",
+            alignItems: "baseline",
+            gap: "var(--mantine-spacing-xs)",
+            minWidth: 0,
+            overflow: "hidden",
+          }}
+        >
+          {call.args.map((arg, i) => {
+            const isLongest = i === longest;
+            // Short values like a line number never shrink; any shrinking at all would
+            // cut them ("2…"). Long ones do, the longest far first.
+            const shrink = isLongest
+              ? 100
+              : arg.value.length > SHORT_VALUE
+                ? 1
+                : 0;
+            return (
+              <Fragment key={i}>
+                {/* Its own item, so the dot has the same space on both sides, and
+                    screen readers don't read it out. */}
+                {i > 0 && (
+                  <Text
+                    size="sm"
+                    c="dimmed"
+                    aria-hidden
+                    style={{ flexShrink: 0 }}
+                  >
+                    ·
+                  </Text>
+                )}
+                {/* Baseline: the sans name and the monospace value sit on one line. */}
+                <Box
+                  style={{
+                    display: "flex",
+                    alignItems: "baseline",
+                    gap: "var(--mantine-spacing-xxs)",
+                    minWidth: 0,
+                    flexShrink: shrink,
+                  }}
+                >
+                  <Text size="sm" c="dimmed" style={{ flexShrink: 0 }}>
+                    {getArgLabel(arg.name)}
+                  </Text>
+                  <Text
+                    ff="monospace"
+                    size="sm"
+                    truncate={
+                      shrink === 0 ? undefined : isLongest ? "start" : "end"
+                    }
+                    ta="left"
+                    style={{ minWidth: 0 }}
+                  >
+                    <bdi>{arg.value}</bdi>
+                  </Text>
+                </Box>
+              </Fragment>
+            );
+          })}
+        </Box>
+      )}
+    </Stack>
+  );
+}
+
 interface AenContentProps {
   step: Step;
   diff: EditDiff | null; // null when the step isn't an edit we can read
@@ -146,6 +244,8 @@ export function AenContent({
     <Stack gap="sm" flex={1}>
       {diff ? (
         <EditSummary diff={diff} />
+      ) : step.kind === "function_call" && step.command != null ? (
+        <FunctionCallSummary command={step.command} />
       ) : (
         <Text ff="monospace" size="sm" truncate="end">
           {summary}
