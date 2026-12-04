@@ -19,3 +19,16 @@ CREATE TABLE IF NOT EXISTS steps (
     output   TEXT,
     UNIQUE (run_id, position)
 );
+
+-- Columns added after the first deploy. The deployed database keeps its data, so a new
+-- column is only ever added, never by changing the CREATE TABLE above.
+-- The SWE-chat session a run came from; one stored run per session.
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS swe_chat_session TEXT;
+-- Not UNIQUE inline above: some PostgreSQL versions add another unique index on every run
+-- of that line, even when the column exists. The name is the one PostgreSQL gave the
+-- inline constraint, so a database that already has it is left alone.
+CREATE UNIQUE INDEX IF NOT EXISTS runs_swe_chat_session_key ON runs (swe_chat_session);
+-- The source's own score for the run, such as SWE-chat's session_success; null if none.
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS score DOUBLE PRECISION;
+-- Whether the source marked the step's result as an error; null if it doesn't say.
+ALTER TABLE steps ADD COLUMN IF NOT EXISTS is_error BOOLEAN;

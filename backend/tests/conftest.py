@@ -1,6 +1,7 @@
 """What the backend tests share: the test client, a run, and steps and pairs as the code
-passes them. Also a fixture that runs before every test, in every file, and clears the
-dataset pages that get_dataset_page keeps.
+passes them. Also fixtures that run before every test, in every file: one clears the pages
+of dataset runs (get_dataset_page) and of SWE-chat sessions (get_swe_chat_page) that the
+backend keeps, one unsets HF_TOKEN.
 
 pytest loads this file first. The tests import from it, as `from conftest import ...`.
 """
@@ -18,9 +19,18 @@ TASK = "Fix the bug"
 
 
 @pytest.fixture(autouse=True)
-def clear_dataset_page_cache():
-    """Start every test without dataset pages cached, so no test gets another's pages."""
+def clear_page_caches():
+    """Start every test with no page of dataset runs or SWE-chat sessions cached, so no
+    test gets another's pages."""
     main.get_dataset_page.cache_clear()
+    main.get_swe_chat_page.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def no_hugging_face_token(monkeypatch: pytest.MonkeyPatch):
+    """Start every test without HF_TOKEN, even where the container has the real one, so no
+    test can send it anywhere. Tests that need a token set a fake one."""
+    monkeypatch.delenv("HF_TOKEN", raising=False)
 
 
 def nebius_run(instance_id: str) -> dict:

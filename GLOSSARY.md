@@ -24,6 +24,18 @@ _Avoid_: Row (in the UI), remote run
 A `.json` file that holds one run, in the same shape as a dataset run. Uploading the same run file twice stores two runs.
 _Avoid_: Trajectory file, upload (for the file)
 
+**SWE-chat session**:
+One coding session in the SWE-chat dataset (SALT-NLP/SWE-chat on Hugging Face, gated: the backend needs `HF_TOKEN`), a row of its `sessions` table with a transcript file. Only Claude Code sessions can be imported, each as one run: importing a session twice keeps one stored run. Its first prompt is the run's task, and its session id is the run's `instance_id`.
+_Avoid_: Chat, conversation, dataset run (that is nebius's)
+
+**Source**:
+Where a stored run came from: `nebius` (a dataset run), `swe-chat` (a SWE-chat session) or `file` (a run file). Not stored: the backend reads it from the run's columns.
+_Avoid_: Origin, provider, dataset (for a run file)
+
+**Score**:
+How well the source itself judged a run went, kept as a number: for a SWE-chat session, its `session_success` (0 to 100). A score of 70 or more counts as a solved run, less or none as a failed run. Runs from nebius and run files have none.
+_Avoid_: Success rate, grade, rating
+
 **Import popup**:
 The popup that "Import runs" in the run library opens, with two tabs: the dataset runs, in one list that loads more as you scroll, and an upload for run files.
 _Avoid_: Import dialog, import modal
@@ -45,7 +57,7 @@ The on-screen card for one step, or any other piece of a run we need to show as 
 _Avoid_: Node (alone), card (alone), block
 
 **Message**:
-A step in which the AI printed text.
+A step in which the AI printed text. In a SWE-chat session, a prompt the person sent after the task is also a message, whose text starts with `User: `. It is never stored with the user input kind, because that kind marks the task.
 _Avoid_: Response, output
 
 **Function call**:

@@ -12,9 +12,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 import db
 from align import compare_steps
+import swe_chat
+from hugging_face import FileTooLargeError, HuggingFaceAccessError, UnexpectedAnswerError
 from nebius import NebiusError, check_run, fetch_rows, fetch_run, read_run_file
 from parse import get_task, get_task_title, parse_steps
 from result import get_result
+from swe_chat import NotImportableError, TranscriptNotFoundError
 
 
 @asynccontextmanager
@@ -46,7 +49,8 @@ def healthz():
 # The errors that mean "the database can't be reached" (RuntimeError: DATABASE_URL isn't set).
 DATABASE_DOWN_ERRORS = (psycopg.OperationalError, RuntimeError)
 DATABASE_DOWN_MESSAGE = "Database is not available"
-# The 404 for a run that isn't stored, or a nebius row the dataset doesn't have.
+# The 404 for a run that isn't stored, or a row that the nebius or SWE-chat dataset
+# doesn't have.
 RUN_NOT_FOUND_MESSAGE = "Run not found"
 
 
@@ -61,12 +65,16 @@ def database_errors() -> Iterator[None]:
 
 @contextmanager
 def hugging_face_errors() -> Iterator[None]:
-    """Turn 'Hugging Face can't be reached or sent something we can't read' into a 502."""
+    """Turn 'Hugging Face can't be reached, sent something we can't read, or doesn't have
+    a session's transcript' into a 502."""
     try:
         yield
+    # Before httpx.HTTPError: the 401 or 403 has its own message.
+    except HuggingFaceAccessError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
     except httpx.HTTPError as e:
         raise HTTPException(status_code=502, detail="Hugging Face could not be reached") from e
-    except NebiusError as e:
+    except (UnexpectedAnswerError, NebiusError, TranscriptNotFoundError) as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
 
 
@@ -82,7 +90,8 @@ def import_run(run: dict, nebius_row: int | None = None) -> int:
 
 
 def already_imported(response: Response, run_id: int) -> dict:
-    """The answer for a nebius row that is already stored: 200 and its run's id."""
+    """The answer for a nebius row or SWE-chat session that is already stored as a run: 200
+    and that run's id."""
     response.status_code = 200
     return {"id": run_id}
 
@@ -153,12 +162,14 @@ def import_run_files(files: list[UploadFile]):
     return results
 
 
-# The most dataset runs one page may hold. Hugging Face sends a page with the runs' full
-# trajectories, about 70 KB each, and the backend reads all of it to send only a summary.
+# The most rows one page may hold: dataset runs (nebius) or SWE-chat sessions. Hugging Face
+# sends a nebius page with the runs' full trajectories, about 70 KB each, and the backend
+# reads all of it to send only a summary.
 MAX_DATASET_PAGE = 50
-# The most pages get_dataset_page keeps. A page holds at most MAX_DATASET_PAGE dataset runs
-# (DatasetRun), usually a few hundred bytes each, so about 15 KB, and the cache about 4 MB.
-# An estimate, not a bound: a task title is one line of the task, but no length is enforced.
+# The most pages each of get_dataset_page (nebius) and get_swe_chat_page keeps. A page holds
+# at most MAX_DATASET_PAGE rows (DatasetRun or swe_chat.Session), usually a few hundred bytes
+# each, so about 15 KB, and each cache about 4 MB. An estimate, not a bound: a task title is
+# one line of the task, and a session's repo a name, but no length is enforced.
 DATASET_PAGE_CACHE_SIZE = 256
 
 
@@ -227,6 +238,127 @@ def list_dataset_runs(
     }
 
 
+# One page of SWE-chat sessions (swe_chat.Session), and the dataset's number of sessions.
+class SweChatPage(NamedTuple):
+    sessions: tuple[swe_chat.Session, ...]
+    total: int
+
+
+# Cached like get_dataset_page, for the same reasons: the rows don't change, and errors
+# aren't kept. A session is a few hundred bytes without its transcript, which is never cached.
+@lru_cache(maxsize=DATASET_PAGE_CACHE_SIZE)
+def get_swe_chat_page(offset: int, limit: int) -> SweChatPage:
+    """Return the page of up to `limit` SWE-chat sessions from row `offset` on, fetched from
+    Hugging Face the first time and then kept in memory. Raises like swe_chat.fetch_sessions."""
+    sessions, total = swe_chat.fetch_sessions(offset, limit)
+    return SweChatPage(tuple(sessions), total)
+
+
+@app.get("/api/datasets/swe-chat/sessions")
+def list_swe_chat_sessions(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(ge=1, le=MAX_DATASET_PAGE),
+):
+    with hugging_face_errors():
+        page = get_swe_chat_page(offset, limit)
+    # Not cached: read on every request, so a session imported a moment ago shows its run id.
+    with database_errors():
+        run_ids = db.find_swe_chat_runs([s.session_id for s in page.sessions])
+    return {
+        "total": page.total,
+        "sessions": [
+            {
+                "row": s.row,
+                "session_id": s.session_id,
+                "repo": s.repo,
+                "created_at": s.created_at,
+                "agent": s.agent,
+                "tool_call_count": s.tool_call_count,
+                "score": s.score,
+                "solved": s.solved,
+                "importable": s.importable,
+                # null until this session is imported.
+                "run_id": run_ids.get(s.session_id),
+            }
+            for s in page.sessions
+        ],
+    }
+
+
+@app.post("/api/runs/import/swe-chat/{row}", status_code=201)
+def import_swe_chat_session(response: Response, row: int = Path(ge=0)):
+    """Import the SWE-chat session in this row: 201 with the new run's id, 200 with the
+    stored run's id if the session is already imported, 404 for a row the dataset doesn't
+    have, 422 for a session that can't be imported (not Claude Code, no transcript, a
+    transcript larger than swe_chat.MAX_TRANSCRIPT_MB, or no prompt), 502 if Hugging Face
+    fails us or doesn't have the row's transcript file."""
+    with hugging_face_errors():
+        page = get_swe_chat_page(row, 1)
+    if not page.sessions:
+        raise HTTPException(status_code=404, detail=RUN_NOT_FOUND_MESSAGE)
+    session = page.sessions[0]
+    if session.why_not_importable is not None:
+        raise HTTPException(status_code=422, detail=session.why_not_importable)
+
+    # Each session is one run, so importing it again returns the stored run.
+    with database_errors():
+        existing_id = db.find_swe_chat_runs([session.session_id]).get(session.session_id)
+    if existing_id is not None:
+        return already_imported(response, existing_id)
+
+    with hugging_face_errors():
+        try:
+            transcript = swe_chat.parse_transcript(swe_chat.fetch_transcript(session))
+        except FileTooLargeError as e:
+            raise HTTPException(
+                status_code=422,
+                detail=f"The transcript is too large: larger than "
+                f"{swe_chat.MAX_TRANSCRIPT_MB} MB",
+            ) from e
+        except NotImportableError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+    # Stored in nebius's shape: instance_id is the session, the task is the first prompt.
+    run = {
+        "instance_id": session.session_id,
+        # model_name is NOT NULL, and some transcripts name no model.
+        "model_name": transcript.model_name or swe_chat.CLAUDE_CODE,
+        "target": session.solved,
+        "exit_status": None,
+    }
+    with database_errors():
+        try:
+            run_id = db.save_run(
+                None,
+                run,
+                transcript.task,
+                transcript.steps,
+                swe_chat_session=session.session_id,
+                score=session.score,
+            )
+        # Another request imported the same session since we looked (two tabs, say).
+        except psycopg.errors.UniqueViolation:
+            return already_imported(
+                response, db.find_swe_chat_runs([session.session_id])[session.session_id]
+            )
+    return {"id": run_id}
+
+
+def get_source(run: dict) -> str:
+    """Where a stored run came from: "nebius", "swe-chat" or "file" (an uploaded run file).
+    Not stored, but read from the columns that say: a run has at most one of them."""
+    if run["nebius_row"] is not None:
+        return "nebius"
+    if run["swe_chat_session"] is not None:
+        return "swe-chat"
+    return "file"
+
+
+def add_source(run: dict) -> None:
+    """Replace the run's source columns with its source. The answer keeps its score."""
+    run["source"] = get_source(run)
+    del run["nebius_row"], run["swe_chat_session"]
+
+
 @app.get("/api/runs")
 def list_runs():
     # Only what the run library lists: GET /api/runs/{id} returns a run's full task and steps.
@@ -235,6 +367,7 @@ def list_runs():
     # The title isn't stored, so its rule can change without importing runs again.
     for run in runs:
         run["task_title"] = get_task_title(run.pop("task"))
+        add_source(run)
     return runs
 
 
@@ -288,7 +421,9 @@ def compare_runs(a: RunIdQuery, b: RunIdQuery):
 @app.get("/api/runs/{run_id}")
 def get_run(run_id: RunIdPath):
     run = find_run(run_id)
+    add_source(run)
     # The result isn't stored, so its rules can change without importing runs again.
+    # is_error is only an input to it, so the answer's steps keep their fields.
     for step in run["steps"]:
-        step["result"] = get_result(step["kind"], step["output"])
+        step["result"] = get_result(step["kind"], step["output"], step.pop("is_error"))
     return run

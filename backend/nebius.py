@@ -1,49 +1,35 @@
 import json
 
-import httpx
+import hugging_face
 
-ROWS_URL = "https://datasets-server.huggingface.co/rows"
+DATASET = "nebius/SWE-agent-trajectories"
 
 
 class NebiusError(Exception):
-    """Hugging Face answered, or a file was uploaded, but not with a run we can read."""
+    """A run, from Hugging Face or an uploaded file, that we can't read."""
 
 
 def fetch_rows(offset: int, length: int) -> tuple[list[dict], int]:
-    """Fetch up to `length` runs of nebius/SWE-agent-trajectories in one request, from row
-    `offset` on. Returns them as {"row": its row number, "run": the run} with the dataset's
-    number of runs. Past the last row, the list is empty.
+    """Fetch up to `length` runs of the nebius dataset in one request, from row `offset` on.
+    Returns them as {"row": its row number, "run": the run} with the dataset's number of
+    runs. Past the last row, the list is empty.
 
-    Raises httpx.HTTPError if Hugging Face can't be reached, and NebiusError if its
-    answer doesn't have the shape we expect. The runs themselves are not checked (check_run).
+    The dataset is public, so the request never carries HF_TOKEN. Raises like
+    hugging_face.fetch_rows, and NebiusError if a run's trajectory was cut short. The runs
+    themselves are not checked (check_run).
     """
-    response = httpx.get(
-        ROWS_URL,
-        params={
-            "dataset": "nebius/SWE-agent-trajectories",
-            "config": "default",
-            "split": "train",
-            "offset": offset,
-            "length": length,
-        },
-        timeout=30,
-    )
-    response.raise_for_status()
-
     try:
-        body = response.json()
-        total = body["num_rows_total"]
-        if not isinstance(total, int):
-            raise TypeError("num_rows_total is not a number")
-        rows = []
-        for item in body["rows"]:
-            # Hugging Face cuts very large values short and lists them here.
-            if "trajectory" in item["truncated_cells"]:
-                raise NebiusError("The run is too large to load")
-            rows.append({"row": item["row_idx"], "run": item["row"]})
-    except (ValueError, KeyError, IndexError, TypeError) as e:
-        raise NebiusError("Unexpected answer from Hugging Face") from e
-    return rows, total
+        rows, total = hugging_face.fetch_rows(
+            DATASET,
+            "default",
+            offset,
+            length,
+            whole_columns={"trajectory"},
+            send_token=False,
+        )
+    except hugging_face.TruncatedCellError as e:
+        raise NebiusError("The run is too large to load") from e
+    return [{"row": row, "run": run} for row, run in rows], total
 
 
 def fetch_run(row: int) -> dict | None:
