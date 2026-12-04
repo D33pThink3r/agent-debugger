@@ -1,6 +1,10 @@
 global:
   certManagerClusterIssuer: letsencrypt-dns01
 
+infrastructure:
+  postgres:
+    enabled: true
+
 components:
   frontend:
     enabled: true
@@ -24,7 +28,10 @@ components:
       pullPolicy: Always
     port: 8000
     health: /healthz
-    extraEnv: {}
+    extraEnvFrom:
+    - secretRef: mosaic-pg-app
+    extraEnv:
+      DATABASE_URL: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)"
     ingress:
       enabled: true
       url: null  # set via --set in CI
