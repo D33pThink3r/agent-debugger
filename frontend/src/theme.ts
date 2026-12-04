@@ -327,23 +327,26 @@ export const TIMELINE = {
 // The provenance graph (#15), in px. One column per AEN, left to right in run order
 // (§3: position is the most precise channel, so it shows time), and one lane per file.
 export const GRAPH = {
-  nodeWidth: 128,
-  nodeHeight: 48, // two lines: the title, then the kind
-  columnGap: 32, // between two nodes in a lane, room for the links between them
-  laneHeight: 80, // a node and the gap above it, where links run along to their target
+  // A node reads at a glance on a large screen: a 16 px title over a 14 px kind line.
+  nodeWidth: 168,
+  nodeHeight: 60, // two lines: the title, then the kind
+  columnGap: 40, // between two nodes in a lane, room for the links between them
+  laneHeight: 100, // a node and the gap above it, where links run along to their target
   cornerRadius: 6, // the corners of a link routed through the gaps
   // The column of lane names on the left, which the graph slides under: narrower in a
-  // graph narrower than narrowBelow (a phone), so the steps keep most of the width.
-  laneLabelWidth: { wide: 120, narrow: 88, narrowBelow: 480 },
-  top: 32, // the gap above the first lane
-  arrow: 6, // the arrowhead's length
+  // graph narrower than narrowBelow (a phone), so the steps keep most of the width, but
+  // wide enough for the row of three zoom buttons at its bottom.
+  laneLabelWidth: { wide: 120, narrow: 100, narrowBelow: 480 },
+  top: 40, // the gap above the first lane
+  arrow: 7, // the arrowhead's length
   // The graph's height on a phone, where the centre AEN's card sits under it.
   phoneHeight: 280,
   // The centre AEN's card beside the graph, from sm: as wide as a card in the band of a
   // laptop screen, so the graph gets the rest.
   cardWidth: 360,
-  // The first view zooms out until every lane fits, but no further than this, so the
-  // nodes' text stays readable; past it the graph follows the centre's lane instead.
+  // The first view is at 100 %, so the nodes keep their size; lanes that don't fit are
+  // reached by panning, and the graph follows the centre's lane. The fit button zooms out
+  // until every lane fits, but no further than this, so the text stays readable.
   minFitZoom: 0.6,
   // How far the user can zoom out (a long run at a glance) and in.
   minZoom: 0.25,

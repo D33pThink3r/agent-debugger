@@ -36,9 +36,9 @@ import { KINDS } from "./stepKinds";
 import { getResult, RESULT_STYLES } from "./stepResults";
 import {
   CARD_BORDER,
+  CARD_ICON,
   GRAPH,
   HAIRLINE_INK,
-  ICON,
   MUTED_COLOR,
   WEIGHT,
 } from "./theme";
@@ -250,25 +250,25 @@ function AenNodeView({ data }: NodeProps<AenNode>) {
         }
       >
         <Group component="span" gap="xxs" wrap="nowrap" justify="space-between">
-          <Text span size="sm" fw={WEIGHT.medium} truncate>
+          <Text span size="md" fw={WEIGHT.medium} truncate>
             {getAenTitle(aen)}
           </Text>
           {ResultIcon && (
             <ResultIcon
-              {...ICON}
+              {...CARD_ICON}
               color={style?.color ?? undefined}
               aria-hidden
             />
           )}
           {result === "unknown" && (
-            <Text span size="xs" c="dimmed" aria-hidden>
+            <Text span size="sm" c="dimmed" aria-hidden>
               {RESULT_STYLES.unknown.label}
             </Text>
           )}
         </Group>
         <Group component="span" gap="xxs" wrap="nowrap">
-          <KindIcon {...ICON} color={MUTED_COLOR} aria-hidden />
-          <Text span size="xs" c="dimmed" truncate>
+          <KindIcon {...CARD_ICON} color={MUTED_COLOR} aria-hidden />
+          <Text span size="sm" c="dimmed" truncate>
             {kindLabel}
           </Text>
         </Group>
@@ -485,22 +485,29 @@ function GraphCanvas({
   );
 
   // Puts the centre AEN in the middle of the room right of the lane names, at the given
-  // zoom. Up and down, all lanes stay centred while they fit, else the centre's lane is.
+  // zoom. Up and down, all lanes stay centred while they fit; else the centre's lane is
+  // centred, but the view stays within the lanes, so it shows no empty room above the
+  // first or below the last.
   const showCentre = useCallback(
     (zoom: number, duration: number) => {
       const lanesBottom = getLanesBottom(provenance);
       const x = getNodeX(centre) + GRAPH.nodeWidth / 2 - gutter / 2 / zoom;
+      const halfView = height / 2 / zoom;
       const y =
         lanesBottom * zoom <= height
           ? lanesBottom / 2
-          : getNodeY(provenance.laneOf[centre]) + GRAPH.nodeHeight / 2;
+          : clamp(
+              getNodeY(provenance.laneOf[centre]) + GRAPH.nodeHeight / 2,
+              halfView,
+              lanesBottom - halfView,
+            );
       void setCenter(x, y, { zoom, duration });
     },
     [centre, gutter, height, provenance, setCenter],
   );
 
-  // The overview around the centre AEN: every lane fits if it can (§2 overview first),
-  // but the zoom stays readable. The first view, and the zoom buttons' fit button.
+  // The fit button: every lane fits if it can (§2 overview first), but the zoom stays
+  // readable.
   const showOverview = useCallback(
     (duration: number) => {
       const zoom = clamp(
@@ -551,8 +558,9 @@ function GraphCanvas({
       return;
     }
     viewSet.current = true;
-    showOverview(0);
-  }, [ready, width, height, revealCentre, showOverview]);
+    // At 100 %, so the nodes keep their full size (GRAPH.minFitZoom).
+    showCentre(1, 0);
+  }, [ready, width, height, revealCentre, showCentre]);
 
   const state = useMemo<GraphState>(
     () => ({
@@ -605,8 +613,8 @@ function GraphCanvas({
             zoomOnDoubleClick={false}
             minZoom={GRAPH.minZoom}
             maxZoom={GRAPH.maxZoom}
-            // The zoom buttons sit bottom right, where the lanes leave room, so React
-            // Flow's credit moves to the top.
+            // The zoom buttons sit in a row at the bottom of the lane names' column,
+            // where they never cover a node; React Flow's credit moves to the top.
             attributionPosition="top-right"
             // Every node stays drawn, also out of view: culling would unmount the focused
             // node while the graph pans to it, and the keyboard focus would be lost (§1).
@@ -616,7 +624,8 @@ function GraphCanvas({
             <LaneLabels provenance={provenance} width={gutter} />
             {/* Fit shows the overview (decision 9), not the whole run. */}
             <Controls
-              position="bottom-right"
+              position="bottom-left"
+              orientation="horizontal"
               showInteractive={false}
               onFitView={() => showOverview(motion.duration)}
             />
