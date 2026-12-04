@@ -18,12 +18,11 @@ export interface AenFile {
 export interface FileLink {
   from: number; // AEN index
   to: number; // AEN index
-  path: string;
 }
 
 // One row of the graph: a file, or "run" for the task and the steps that touch no file.
 export interface Lane {
-  key: string; // the file's path, or RUN_LANE
+  key: string; // the file's path, or "" for the run's lane (no path is empty)
   label: string; // what the graph shows: the run, or the shortest unique end of the path
   path: string | null;
 }
@@ -35,17 +34,16 @@ export interface Provenance {
   links: FileLink[];
 }
 
-export const RUN_LANE = "run";
-
 // The step's first file view header names the file it worked on: SWE-agent prints the open
 // file after open, scroll, create and edit.
 function getShownFile(step: Step): string | null {
   return parseFileViews(step.output ?? "")[0]?.path ?? null;
 }
 
-// A command such as `python reproduce.py` or `pytest tests/test_x.py::test_y` names a file by a path relative to the working
-// directory. It matches a file already seen whose path ends with that name.
-function getNamedFile(command: string, known: string[]): string | null {
+// A command such as `python reproduce.py` or `pytest tests/test_x.py::test_y` names a file
+// by a path relative to the working directory. It matches a file already seen whose path
+// ends with that name.
+function getNamedFile(command: string, seenFiles: string[]): string | null {
   for (const raw of command.split(/\s+/)) {
     // pytest names a test as path::test, so the file is the part before "::".
     const token = raw
@@ -53,7 +51,7 @@ function getNamedFile(command: string, known: string[]): string | null {
       .replace(/^\.\//, "")
       .split("::")[0];
     if (!token.includes(".")) continue; // a file name, not a flag or a directory
-    const match = known.find((path) => path.endsWith(`/${token}`));
+    const match = seenFiles.find((path) => path.endsWith(`/${token}`));
     if (match) return match;
   }
   return null;
@@ -85,9 +83,10 @@ function getLaneLabels(paths: string[]): string[] {
 
 export function getProvenance(aens: Aen[]): Provenance {
   const files: (AenFile | null)[] = [];
-  const known: string[] = [];
+  // Every file seen so far, in the order the run first touched them.
+  const seenFiles: string[] = [];
   // The file SWE-agent has open, which an edit without a file view works on.
-  let open: string | null = null;
+  let openFile: string | null = null;
   const lastChange = new Map<string, number>();
   const links: FileLink[] = [];
 
@@ -96,33 +95,33 @@ export function getProvenance(aens: Aen[]): Provenance {
       files.push(null);
       return;
     }
-    const shown = getShownFile(aen);
-    let path = shown;
-    if (path === null && aen.kind === "edit") path = open;
+    const shownFile = getShownFile(aen);
+    let path = shownFile;
+    if (path === null && aen.kind === "edit") path = openFile;
     if (path === null && aen.kind === "command") {
-      path = getNamedFile(aen.command ?? "", known);
+      path = getNamedFile(aen.command ?? "", seenFiles);
     }
-    if (shown !== null) open = shown;
+    if (shownFile !== null) openFile = shownFile;
     if (path === null) {
       files.push(null);
       return;
     }
-    if (!known.includes(path)) known.push(path);
+    if (!seenFiles.includes(path)) seenFiles.push(path);
 
     const access = getAccess(aen);
     files.push({ path, access });
     const from = lastChange.get(path);
-    if (from !== undefined) links.push({ from, to: index, path });
+    if (from !== undefined) links.push({ from, to: index });
     if (access === "change") lastChange.set(path, index);
   });
 
-  const labels = getLaneLabels(known);
+  const labels = getLaneLabels(seenFiles);
   const lanes: Lane[] = [
-    { key: RUN_LANE, label: "Run", path: null },
-    ...known.map((path, i) => ({ key: path, label: labels[i], path })),
+    { key: "", label: "Run", path: null },
+    ...seenFiles.map((path, i) => ({ key: path, label: labels[i], path })),
   ];
   const laneOf = files.map((file) =>
-    file === null ? 0 : known.indexOf(file.path) + 1,
+    file === null ? 0 : seenFiles.indexOf(file.path) + 1,
   );
   return { files, lanes, laneOf, links };
 }

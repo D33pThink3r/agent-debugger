@@ -1,4 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Box,
   Center,
@@ -14,6 +23,7 @@ import { getAens, getAenTitle, isTask, type Aen } from "./aens";
 import type { Run } from "./api";
 import { getEditDiff } from "./editDiff";
 import { AenCard } from "./AenCard";
+import { ErrorMessage } from "./ErrorMessage";
 import { FullContent } from "./FullContent";
 import { RunOverview } from "./RunOverview";
 import { StatusLine } from "./StatusLine";
@@ -27,6 +37,29 @@ import classes from "./RunView.module.css";
 const RunGraph = lazy(() => import("./RunGraph"));
 
 type RunTab = "steps" | "graph";
+
+// The graph's own error state (§2 states): its code arrives only when the tab opens, and
+// that download can fail, such as after a redeploy replaced the file. Without this the
+// whole run screen would go blank. Reloading fetches the current files.
+class GraphErrorBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <ErrorMessage onRetry={() => window.location.reload()}>
+        The graph could not be loaded. Try again to reload the page.
+      </ErrorMessage>
+    );
+  }
+}
 
 // Rendered as a Suspense fallback: tells its parent while the graph is loading, so the
 // parent's status line, already on the page, can say so.
@@ -55,6 +88,9 @@ export function RunView({ run }: RunViewProps) {
   // The centre card's "Full content" button. After Previous or Next in the popup, the
   // button that opened it is gone, so focus returns to the current one instead.
   const fullContentRef = useRef<HTMLButtonElement>(null);
+  // The graph's centre node, set by the graph while its tab is open.
+  const centreNodeRef = useRef<HTMLButtonElement>(null);
+  const [fullFromGraph, setFullFromGraph] = useState(false);
 
   // Memoised, so the graph's provenance, which parses every step's output, is worked out
   // once per run and not on every move of the centre (§4 INP).
@@ -77,7 +113,10 @@ export function RunView({ run }: RunViewProps) {
     setCentre(centre + 1);
   }
 
-  function openFull() {
+  // Full content returns the focus to what opened it: the card's button, or the centre
+  // node of the graph (decision 8 of #15).
+  function openFull(fromGraph: boolean) {
+    setFullFromGraph(fromGraph);
     setFullOpen(true);
   }
 
@@ -88,7 +127,7 @@ export function RunView({ run }: RunViewProps) {
       aen={current}
       faded={false}
       diff={diff}
-      onOpenFull={openFull}
+      onOpenFull={() => openFull(false)}
       fullContentRef={fullContentRef}
     />
   );
@@ -190,25 +229,28 @@ export function RunView({ run }: RunViewProps) {
               announce "Loading graph …" (§1 live updates). */}
           <Box className={classes.graphPanel} aria-busy={graphLoading}>
             <StatusLine>{graphLoading ? "Loading graph …" : null}</StatusLine>
-            <Suspense
-              fallback={
-                <>
-                  <LoadingSignal onChange={setGraphLoading} />
-                  {graphAside}
-                </>
-              }
-            >
-              <RunGraph
-                aens={aens}
-                centre={centre}
-                hovered={hovered}
-                onSelect={setCentre}
-                onHover={setHovered}
-                onOpenFull={openFull}
-                minHeight={isPhone ? GRAPH.phoneHeight : BAND_HEIGHT}
-                aside={graphAside}
-              />
-            </Suspense>
+            <GraphErrorBoundary>
+              <Suspense
+                fallback={
+                  <>
+                    <LoadingSignal onChange={setGraphLoading} />
+                    {graphAside}
+                  </>
+                }
+              >
+                <RunGraph
+                  aens={aens}
+                  centre={centre}
+                  hovered={hovered}
+                  onSelect={setCentre}
+                  onHover={setHovered}
+                  onOpenFull={() => openFull(true)}
+                  centreNodeRef={centreNodeRef}
+                  minHeight={isPhone ? GRAPH.phoneHeight : BAND_HEIGHT}
+                  aside={graphAside}
+                />
+              </Suspense>
+            </GraphErrorBoundary>
           </Box>
         </Tabs.Panel>
       </Tabs>
@@ -240,7 +282,7 @@ export function RunView({ run }: RunViewProps) {
         total={run.steps.length}
         opened={fullOpen}
         onClose={() => setFullOpen(false)}
-        returnFocusRef={fullContentRef}
+        returnFocusRef={fullFromGraph ? centreNodeRef : fullContentRef}
         onPrevious={previous ? goToPrevious : null}
         onNext={next ? goToNext : null}
       />

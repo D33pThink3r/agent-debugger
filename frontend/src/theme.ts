@@ -348,8 +348,9 @@ export const GRAPH = {
   // reached by panning, and the graph follows the centre's lane. The fit button zooms out
   // until every lane fits, but no further than this, so the text stays readable.
   minFitZoom: 0.6,
-  // How far the user can zoom out (a long run at a glance) and in.
-  minZoom: 0.25,
+  // How far the user can zoom out (a long run at a glance) and in. Zoomed out fully, a
+  // node is still 24 px tall, the least target (§1 targets).
+  minZoom: 0.4,
   maxZoom: 1.5,
   // The graph pans to the centre AEN when it comes closer than this to a side of the view
   // (or is cut at the top or bottom), else it stays put, so a clicked node stays under

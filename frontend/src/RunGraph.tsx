@@ -51,6 +51,9 @@ interface RunGraphProps {
   onSelect: (index: number) => void;
   onHover: (index: number | null) => void;
   onOpenFull: () => void; // opens the centre AEN's Full content
+  // Holds the centre node's button, so closing Full content opened from the graph can
+  // return the focus to it (decision 8).
+  centreNodeRef: RefObject<HTMLButtonElement | null>;
   minHeight: number; // the graph's least height, in px
   aside: ReactNode; // the centre AEN's card, beside the graph
 }
@@ -83,6 +86,7 @@ interface GraphState {
   onSelect: (index: number) => void;
   onHover: (index: number | null) => void;
   onOpenFull: () => void;
+  centreNodeRef: RefObject<HTMLButtonElement | null>;
   // Pans to the centre AEN if it is out of view, such as when Tab lands on it.
   revealCentre: () => void;
   // Set by a key press on a node, so the next centre node takes the focus; a click on the
@@ -100,6 +104,11 @@ function getNodeX(index: number): number {
 
 function getNodeY(lane: number): number {
   return GRAPH.top + lane * GRAPH.laneHeight;
+}
+
+// The top of an AEN's node: the top of its lane.
+function getAenY(provenance: Provenance, index: number): number {
+  return getNodeY(provenance.laneOf[index]);
 }
 
 // The bottom of the last lane and the room under it, in the graph's px.
@@ -181,6 +190,10 @@ function AenNodeView({ data }: NodeProps<AenNode>) {
     graph.focusNext.current = false;
     // The graph pans to the node itself; a browser scroll would shift the canvas.
     ref.current?.focus({ preventScroll: true });
+  }, [isCentre, graph]);
+
+  useEffect(() => {
+    if (isCentre && graph !== null) graph.centreNodeRef.current = ref.current;
   }, [isCentre, graph]);
 
   if (graph === null) return null;
@@ -451,6 +464,7 @@ function GraphCanvas({
   onSelect,
   onHover,
   onOpenFull,
+  centreNodeRef,
   minHeight,
   provenance,
 }: GraphCanvasProps) {
@@ -471,7 +485,7 @@ function GraphCanvas({
         type: "aen",
         position: {
           x: getNodeX(index),
-          y: getNodeY(provenance.laneOf[index]),
+          y: getAenY(provenance, index),
         },
         width: GRAPH.nodeWidth,
         height: GRAPH.nodeHeight,
@@ -497,7 +511,7 @@ function GraphCanvas({
         lanesBottom * zoom <= height
           ? lanesBottom / 2
           : clamp(
-              getNodeY(provenance.laneOf[centre]) + GRAPH.nodeHeight / 2,
+              getAenY(provenance, centre) + GRAPH.nodeHeight / 2,
               halfView,
               lanesBottom - halfView,
             );
@@ -526,7 +540,7 @@ function GraphCanvas({
     if (!ready || width === 0 || height === 0) return;
     const { x, y, zoom } = getViewport();
     const left = x + getNodeX(centre) * zoom;
-    const top = y + getNodeY(provenance.laneOf[centre]) * zoom;
+    const top = y + getAenY(provenance, centre) * zoom;
     const margin = GRAPH.viewMargin;
     const inView =
       left >= gutter + margin &&
@@ -570,10 +584,20 @@ function GraphCanvas({
       onSelect,
       onHover,
       onOpenFull,
+      centreNodeRef,
       revealCentre,
       focusNext,
     }),
-    [centre, hovered, aens.length, onSelect, onHover, onOpenFull, revealCentre],
+    [
+      centre,
+      hovered,
+      aens.length,
+      onSelect,
+      onHover,
+      onOpenFull,
+      centreNodeRef,
+      revealCentre,
+    ],
   );
 
   return (
