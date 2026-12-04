@@ -13,6 +13,7 @@ import { KINDS } from "./stepKinds";
 import { getResult, getResultInk } from "./stepResults";
 import { HAIRLINE, HAIRLINE_INK, TARGET_SIZE, TIMELINE, WEIGHT } from "./theme";
 import classes from "./Timeline.module.css";
+import { waveBarHeight } from "./wave";
 
 interface TimelineProps {
   aens: Aen[];
@@ -35,11 +36,6 @@ const DRAWING_HEIGHT = STRIP_BOTTOM + TIMELINE.notch;
 function getTimelineLabel(aen: Aen): string {
   if (isTask(aen)) return getAenTitle(aen);
   return `${getAenTitle(aen)} · ${KINDS[aen.kind].label}`;
-}
-
-// The Gaussian over a distance in px from the playhead: 1 there, near 0 far away.
-function gaussian(distance: number): number {
-  return Math.exp(-(distance ** 2) / (2 * TIMELINE.sigma ** 2));
 }
 
 // Step numbers on the axis come every 1, 2, 5, 10, 20, 50 … steps: the smallest interval
@@ -110,9 +106,7 @@ export function Timeline({
     (_, i) => {
       const barIndex = firstBar + i;
       const x = barIndex * pitch;
-      const height =
-        TIMELINE.barMin +
-        gaussian(x - playhead) * (TIMELINE.waveHeight - TIMELINE.barMin);
+      const height = waveBarHeight(x - playhead);
       return {
         barIndex,
         x,
