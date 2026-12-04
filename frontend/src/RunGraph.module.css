@@ -1,0 +1,111 @@
+/* The graph's frame: a region of its own beside the card (§2 Gestalt: enclosed). */
+.graph {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--graph-min-height);
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-lg);
+  overflow: hidden;
+  /* React Flow's own colours, in the app's tokens. */
+  --xy-background-color: var(--mantine-color-body);
+  --xy-controls-button-background-color: var(--mosaic-color-surface);
+  --xy-controls-button-background-color-hover: var(--mosaic-color-hover);
+  --xy-controls-button-border-color: var(--mosaic-color-hairline);
+  --xy-controls-button-color: var(--mantine-color-text);
+  --xy-controls-button-color-hover: var(--mantine-color-text);
+  --xy-attribution-background-color: transparent;
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+}
+
+/* A step's node. Only the centre AEN is in the tab order (a roving tab stop), so Tab
+   passes the graph in one press; ← → Home End move between steps (§1 keyboard). */
+.node {
+  composes: hoverSurface from "./hover.module.css";
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  width: var(--node-width);
+  height: var(--node-height);
+  padding: 0 var(--mantine-spacing-xs);
+  border: var(--node-border) solid var(--node-color);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mosaic-color-surface);
+  color: var(--mantine-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The centre AEN: a coral ring, the playhead's colour, and a thicker one than any result's
+   border, so it reads by its shape too (§1: colour alone is never enough). */
+.node[data-centre] {
+  box-shadow: 0 0 0 3px var(--mantine-color-coral-8);
+}
+
+.node:focus-visible {
+  outline: 2px solid var(--mantine-color-coral-8);
+  outline-offset: 5px;
+}
+
+/* The handles only anchor the edges; nobody connects nodes here. */
+.handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.edge {
+  fill: none;
+  stroke-width: 1.5;
+}
+
+.edge[data-variant="order"] {
+  stroke: var(--mosaic-color-faint);
+}
+
+.edge[data-variant="link"] {
+  stroke: var(--mantine-color-dimmed);
+}
+
+.edge[data-current] {
+  stroke: var(--mantine-color-coral-8);
+  stroke-width: 2;
+}
+
+.arrow {
+  fill: var(--mantine-color-dimmed);
+}
+
+.arrow[data-current] {
+  fill: var(--mantine-color-coral-8);
+}
+
+/* The column of lane names: the graph slides under it while it pans sideways, and the
+   names follow it up and down. */
+.laneLabels {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--lane-label-width);
+  border-right: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  background-color: var(--mantine-color-body);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.laneLabel {
+  position: absolute;
+  left: var(--mantine-spacing-xs);
+  right: var(--mantine-spacing-xs);
+  transform: translateY(-50%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

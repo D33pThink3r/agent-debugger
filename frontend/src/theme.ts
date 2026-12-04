@@ -324,6 +324,28 @@ export const TIMELINE = {
   // an edge than this, the name lines up with the edge instead of centring.
   nameRoom: 32,
 } as const;
+// The provenance graph (#15), in px. One column per AEN, left to right in run order
+// (§3: position is the most precise channel, so it shows time), and one lane per file.
+export const GRAPH = {
+  nodeWidth: 128,
+  nodeHeight: 48, // two lines: the title, then the kind
+  columnGap: 32, // between two nodes in a lane, room for the links between them
+  laneHeight: 80, // a node and the gap above it, where links run along to their target
+  cornerRadius: 6, // the corners of a link routed through the gaps
+  // The column of lane names on the left, which the graph slides under: narrower in a
+  // graph narrower than narrowBelow (a phone), so the steps keep most of the width.
+  laneLabelWidth: { wide: 120, narrow: 88, narrowBelow: 480 },
+  top: 32, // the gap above the first lane
+  arrow: 6, // the arrowhead's length
+  // The graph's height on a phone, where the centre AEN's card sits under it.
+  phoneHeight: 280,
+  // The centre AEN's card beside the graph, from sm: as wide as a card in the band of a
+  // laptop screen, so the graph gets the rest.
+  cardWidth: 360,
+  // The first view zooms out until every lane fits, but no further than this, so the
+  // nodes' text stays readable; past it the graph follows the centre's lane instead.
+  minFitZoom: 0.6,
+} as const;
 // The run sidebar (#14): its width in px, wide enough for most run names in monospace, and
 // its toggle in the navbar, far over TARGET_SIZE. Below the breakpoint (a phone) the open
 // sidebar covers the page instead.

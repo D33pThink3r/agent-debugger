@@ -49,3 +49,18 @@
 .band[data-fill] > * {
   flex: 1;
 }
+
+/* The tabs and their open panel grow like the band, so the cards still fill the screen's
+   height under the tab list (#13, #15). */
+.tabs,
+.panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel {
+  gap: var(--mantine-spacing-sm);
+  padding-top: var(--mantine-spacing-sm);
+}
