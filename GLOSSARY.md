@@ -100,6 +100,10 @@ _Avoid_: Run summary, stats, dashboard
 The run screen's Graph tab: one node per AEN, left to right in run order, in one lane per file the run works on, plus a Run lane for the task and the steps that touch no file. Selecting a node makes it the centre AEN.
 _Avoid_: Flow chart, DAG, tree
 
+**Lane**:
+A row of the provenance graph: one per file the run works on, in the order the run first touches them, and the Run lane on top for the task and the steps that touch no file. The lane names stay in a column on the left.
+_Avoid_: Row, track, swimlane (in the UI)
+
 **File link**:
 An arrow in the provenance graph from the step that last changed a file (an applied edit, or a created file) to a later step that works on that file. It shows which change a step builds on.
 _Avoid_: Dependency, data flow, edge (in the UI)
