@@ -499,13 +499,22 @@ function GraphCanvas({
   );
 
   // Puts the centre AEN in the middle of the room right of the lane names, at the given
-  // zoom. Up and down, all lanes stay centred while they fit; else the centre's lane is
-  // centred, but the view stays within the lanes, so it shows no empty room above the
-  // first or below the last.
+  // zoom, but never shows empty room the run doesn't fill: sideways the view stops at the
+  // first and last AEN (a run's start sits at the left), and up and down at the first and
+  // last lane, or centres all lanes while they fit.
   const showCentre = useCallback(
     (zoom: number, duration: number) => {
+      const pad = GRAPH.columnGap;
+      // Where the view's centre may go, in the graph's px: from the first AEN at the
+      // left, right of the lane names, to the last AEN at the right edge.
+      const minX = -pad + (width / 2 - gutter) / zoom;
+      const maxX =
+        getNodeX(aens.length - 1) + GRAPH.nodeWidth + pad - width / 2 / zoom;
+      const centredX =
+        getNodeX(centre) + GRAPH.nodeWidth / 2 - gutter / 2 / zoom;
+      // A run narrower than the view starts at the left.
+      const x = maxX < minX ? minX : clamp(centredX, minX, maxX);
       const lanesBottom = getLanesBottom(provenance);
-      const x = getNodeX(centre) + GRAPH.nodeWidth / 2 - gutter / 2 / zoom;
       const halfView = height / 2 / zoom;
       const y =
         lanesBottom * zoom <= height
@@ -517,21 +526,22 @@ function GraphCanvas({
             );
       void setCenter(x, y, { zoom, duration });
     },
-    [centre, gutter, height, provenance, setCenter],
+    [aens.length, centre, gutter, width, height, provenance, setCenter],
+  );
+
+  // The zoom at which the lanes fill the frame's height, between the given least zoom and
+  // GRAPH.maxZoom.
+  const getFitZoom = useCallback(
+    (least: number) =>
+      clamp(height / getLanesBottom(provenance), least, GRAPH.maxZoom),
+    [height, provenance],
   );
 
   // The fit button: every lane fits if it can (§2 overview first), but the zoom stays
-  // readable.
+  // readable (GRAPH.minFitZoom).
   const showOverview = useCallback(
-    (duration: number) => {
-      const zoom = clamp(
-        height / getLanesBottom(provenance),
-        GRAPH.minFitZoom,
-        1,
-      );
-      showCentre(zoom, duration);
-    },
-    [height, provenance, showCentre],
+    (duration: number) => showCentre(getFitZoom(GRAPH.minFitZoom), duration),
+    [getFitZoom, showCentre],
   );
 
   // Pans to the centre AEN only when it is out of view or near a side, at the zoom the
@@ -572,9 +582,10 @@ function GraphCanvas({
       return;
     }
     viewSet.current = true;
-    // At 100 %, so the nodes keep their full size (GRAPH.minFitZoom).
-    showCentre(1, 0);
-  }, [ready, width, height, revealCentre, showCentre]);
+    // The lanes fill the frame's height, so a large screen shows larger nodes, but never
+    // below 100 %, so a small one keeps their full size (GRAPH.minFitZoom).
+    showCentre(getFitZoom(1), 0);
+  }, [ready, width, height, revealCentre, showCentre, getFitZoom]);
 
   const state = useMemo<GraphState>(
     () => ({

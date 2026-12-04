@@ -344,7 +344,8 @@ export const GRAPH = {
   // The centre AEN's card beside the graph, from sm: as wide as a card in the band of a
   // laptop screen, so the graph gets the rest.
   cardWidth: 360,
-  // The first view is at 100 %, so the nodes keep their size; lanes that don't fit are
+  // The first view zooms in until the lanes fill the frame's height (up to maxZoom), but
+  // never below 100 %, so the nodes keep at least their size; lanes that don't fit are
   // reached by panning, and the graph follows the centre's lane. The fit button zooms out
   // until every lane fits, but no further than this, so the text stays readable.
   minFitZoom: 0.6,
