@@ -96,6 +96,14 @@ _Avoid_: Thumb, cursor, handle
 The three panels under the timeline: the current step (or the one under the pointer), the run's steps counted by result, and its AENs counted by kind.
 _Avoid_: Run summary, stats, dashboard
 
+**Provenance graph**:
+The run screen's Graph tab: one node per AEN, left to right in run order, in one lane per file the run works on, plus a Run lane for the task and the steps that touch no file. Selecting a node makes it the centre AEN.
+_Avoid_: Flow chart, DAG, tree
+
+**File link**:
+An arrow in the provenance graph from the step that last changed a file (an applied edit, or a created file) to a later step that works on that file. It shows which change a step builds on.
+_Avoid_: Dependency, data flow, edge (in the UI)
+
 **Run sidebar**:
 The panel left of the run screen that lists every imported run, newest first, and marks the open one. Choosing a run opens it in place. Its toggle sits at the far left of the navbar; closed, the sidebar takes no room. The run library has none, since it lists the runs itself.
 _Avoid_: Navbar, drawer, run list (for the panel)
