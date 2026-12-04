@@ -121,9 +121,10 @@
   pointer-events: none;
 }
 
+/* --graph-edge-width is GRAPH.edgeWidth, set on the layout in RunGraph.tsx. */
 .edge {
   fill: none;
-  stroke-width: 1.5;
+  stroke-width: var(--graph-edge-width);
 }
 
 .edge[data-variant="order"] {

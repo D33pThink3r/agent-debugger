@@ -55,6 +55,9 @@ export const WEIGHT = { regular: 400, medium: 500, strong: 600 } as const;
 // Named here because the tables' defaults below use them too.
 const CANVAS = "#faf9f5";
 const HAIRLINE_COLOR = "rgba(20, 20, 19, 0.12)";
+// Named here because two of the colours below share it: the selected tint and the
+// silhouette.
+const SELECTED_TINT = "rgba(20, 20, 19, 0.07)";
 // The space inside every table cell (the Table defaults below), and around anything that
 // lines up with a table's cells, such as the end of the import popup's list of dataset runs.
 export const TABLE_SPACING = { horizontal: "md", vertical: "sm" } as const;
@@ -96,7 +99,7 @@ export const theme = createTheme({
     hoverTint: "rgba(20, 20, 19, 0.04)",
     // The open item in a list you navigate by, such as the run sidebar's open run: one step
     // darker than the hover tint, so the two read apart. In CSS as --mosaic-color-selected.
-    selectedTint: "rgba(20, 20, 19, 0.07)",
+    selectedTint: SELECTED_TINT,
     // The dropzone's dashed border at rest, in CSS as --mosaic-color-drop-border. Darker
     // than the hairline, because a dashed line shows only half its ink and the zone must
     // read as a place to drop (§2 Gestalt grouping).
@@ -105,10 +108,10 @@ export const theme = createTheme({
     // Ink for marks that are there but not in focus, such as the timeline's bars after the
     // playhead. In CSS as --mosaic-color-faint.
     faint: "rgba(20, 20, 19, 0.24)",
-    // A large decorative shape behind content, such as the 404 page's "404": darker than
-    // the hover tint so it reads as a shape, lighter than faint so the marks on it stay
-    // apart. In CSS as --mosaic-color-silhouette.
-    silhouette: "rgba(20, 20, 19, 0.07)",
+    // A large decorative shape behind content, such as the 404 page's "404": the selected
+    // tint, darker than the hover tint so it reads as a shape, lighter than faint so the
+    // marks on it stay apart. In CSS as --mosaic-color-silhouette.
+    silhouette: SELECTED_TINT,
     // A neutral that still carries meaning, such as an unknown result in a chart: 3.4:1 on
     // the canvas, so it meets the 3:1 for graphics (§1). In CSS as --mosaic-color-unknown.
     unknownInk: "#8a8882",
@@ -344,6 +347,7 @@ export const GRAPH = {
   laneLabelWidth: { wide: 120, narrow: 100, narrowBelow: 480 },
   top: 40, // the gap above the first lane
   arrow: 7, // the arrowhead's length
+  edgeWidth: 1.5, // a line between two nodes, in the graph, its legend and the homepage's
   // The graph's height on a phone, where the centre AEN's card sits under it.
   phoneHeight: 280,
   // The centre AEN's card beside the graph, from sm: as wide as a card in the band of a

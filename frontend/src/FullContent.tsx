@@ -4,7 +4,6 @@ import {
   useId,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -39,6 +38,7 @@ import {
   type KeyLineKind,
 } from "./aenDetails";
 import { EditPath } from "./AenContent";
+import { CODE_PROPS, CodeRow, OutputLine } from "./CodeLines";
 import { getAenTitle, isTask, type Aen } from "./aens";
 import { getEditSummary, type DiffLine, type EditDiff } from "./editDiff";
 import classes from "./FullContent.module.css";
@@ -52,29 +52,16 @@ import {
   ERROR_TEXT_COLOR,
   HAIRLINE,
   ICON,
-  ICON_AT_FIRST_LINE,
   MUTED_COLOR,
   READING_WIDTH,
   RESULT_COLOR,
   RESULT_WASH,
   SUCCESS_TEXT_COLOR,
-  TABULAR,
   WEIGHT,
   WRAP,
 } from "./theme";
 
 const { size: codeSize, lineHeight } = CODE_TEXT;
-
-// Code in the popup is for reading at length (CODE_TEXT in theme.ts), with tabular figures so
-// line numbers in tracebacks line up.
-const CODE_PROPS = {
-  block: true,
-  bg: "transparent",
-  p: 0,
-  fz: codeSize,
-  lh: lineHeight,
-  style: { ...WRAP, ...TABULAR },
-} as const;
 
 // An enclosed region with a labelled header strip: a border groups each section,
 // not spacing alone (design principles §2, Gestalt grouping).
@@ -109,67 +96,6 @@ function Section({
       </Group>
       <Box p="sm">{children}</Box>
     </Box>
-  );
-}
-
-// A space keeps an empty line from collapsing to zero height.
-function showEmpty(line: string) {
-  return line === "" ? " " : line;
-}
-
-interface CodeRowProps {
-  marker: ReactNode; // the fixed first column: an icon or a diff sign
-  word?: string; // hidden text that says what the row is, for screen readers
-  text: string;
-  style: CSSProperties; // the row's padding, tint and gap
-  keyLine?: boolean; // the popup scrolls to the first key line
-}
-
-// A flex row, so a wrapped line hangs under its own text, not under the marker.
-// Shared by key output lines and diff lines.
-function CodeRow({ marker, word, text, style, keyLine }: CodeRowProps) {
-  return (
-    <span
-      data-key-line={keyLine || undefined}
-      style={{ display: "flex", ...style }}
-    >
-      {marker}
-      <span style={{ minWidth: 0 }}>
-        {word && <VisuallyHidden component="span">{word}</VisuallyHidden>}
-        {showEmpty(text)}
-      </span>
-    </span>
-  );
-}
-
-// One output line. A key line gets the badge's icon, a red bar and tint, and its kind as
-// hidden text, so it never relies on colour alone (§1).
-function OutputLine({ line, kind }: { line: string; kind?: KeyLineKind }) {
-  const badge = kind && KEY_LINE_KINDS.find((k) => k.kind === kind);
-  if (!badge)
-    return <span style={{ display: "block" }}>{showEmpty(line)}</span>;
-
-  return (
-    <CodeRow
-      keyLine
-      marker={
-        <badge.icon
-          {...ICON}
-          color={RESULT_COLOR.error}
-          style={ICON_AT_FIRST_LINE}
-          aria-hidden
-        />
-      }
-      word={`${badge.lineLabel}: `}
-      text={line}
-      style={{
-        gap: "var(--mantine-spacing-xs)",
-        alignItems: "flex-start",
-        padding: "2px var(--mantine-spacing-xs)",
-        backgroundColor: RESULT_WASH.error,
-        boxShadow: `inset 3px 0 0 ${RESULT_COLOR.error}`,
-      }}
-    />
   );
 }
 

@@ -15,7 +15,6 @@
    "Page not found"). It scales with the screen and fits a phone. */
 .silhouette {
   font-size: clamp(10rem, 28vw, 20rem);
-  font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   color: var(--mosaic-color-silhouette);
@@ -28,29 +27,4 @@
   max-width: 100%;
   height: auto;
   overflow: visible;
-}
-
-/* The timeline's colours (Timeline.module.css): the bars before the playhead in the dimmed
-   ink, the bars after it faint, on the hairline axis. */
-.bar {
-  fill: var(--mosaic-color-faint);
-}
-
-.bar[data-played] {
-  fill: var(--mantine-color-dimmed);
-}
-
-.axis {
-  stroke: var(--mosaic-color-hairline);
-  stroke-width: var(--mosaic-border-width);
-}
-
-/* The playhead and its grip in the primary colour, as on the timeline. */
-.playhead {
-  stroke: var(--mantine-primary-color-filled);
-  stroke-linecap: round;
-}
-
-.grip {
-  fill: var(--mantine-primary-color-filled);
 }

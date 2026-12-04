@@ -1,0 +1,118 @@
+import { useId, type ReactNode } from "react";
+import { Button, Container, Stack, Text, Title } from "@mantine/core";
+import { IconArrowRight } from "@tabler/icons-react";
+import { Link } from "react-router";
+import { HeroWave } from "./HeroWave";
+import {
+  CardBandDrawing,
+  FailingStepDrawing,
+  GraphDrawing,
+} from "./HomeDrawings";
+import { ROUTES } from "./routes";
+import { RUN_LIBRARY } from "./text";
+import { NAV_ICON, READING_WIDTH, WEIGHT } from "./theme";
+import classes from "./Home.module.css";
+
+// The homepage (#44): what the tool is for, before sign-in (#36). It lists no runs and has
+// no import, because those move behind the login; one button leads to the run library
+// until #36 makes it "Sign in".
+export default function Home() {
+  const featuresTitleId = useId();
+  return (
+    <Container size="lg" w="100%" px={0} py={{ base: "md", sm: "xl" }}>
+      <Stack gap="xl">
+        {/* The hero: the words on one side, the picture on the other, from md; stacked
+            on a phone with the words first (§2: people scan top-left first). */}
+        <div className={classes.hero}>
+          <Stack gap="lg" align="flex-start">
+            {/* At this size the hierarchy comes from the size, so a lighter weight than
+                the other pages' headings keeps it from shouting. */}
+            <Title order={1} fw={WEIGHT.strong} className={classes.headline}>
+              Replay an agent's run, find the step that broke
+            </Title>
+            <Text size="lg" c="dimmed" maw={READING_WIDTH}>
+              The Agent Run Debugger imports a coding agent's run and replays it
+              step by step, so you can see which step failed and what it built
+              on.
+            </Text>
+            {/* A real link (§1 semantics) with Mantine's focus ring, 50 px tall (lg), above
+                the 24 px target (§1 targets). The arrow has the words next to it (§2
+                icons). */}
+            <Button
+              component={Link}
+              to={ROUTES.runs}
+              size="lg"
+              rightSection={<IconArrowRight {...NAV_ICON} aria-hidden />}
+            >
+              Open the {RUN_LIBRARY}
+            </Button>
+          </Stack>
+          <HeroWave />
+        </div>
+
+        {/* The three features in one hairline frame, so they read as one group (§2
+            Gestalt: enclosed). The first is wide, the other two share the row below. */}
+        <section aria-labelledby={featuresTitleId} className={classes.features}>
+          <Stack gap="xxs" className={classes.featuresTitle}>
+            <Title order={2} id={featuresTitleId}>
+              What the run screen shows
+            </Title>
+            <Text size="sm" c="dimmed">
+              Drawn from the same sample run as the timeline above
+            </Text>
+          </Stack>
+          <Feature
+            title="Step through the timeline"
+            drawing={<CardBandDrawing />}
+            wide
+          >
+            Move from the task to the last step with the arrows, the keyboard or
+            the timeline's playhead, whose strip shows every step's result. Each
+            step says what the agent did and how it ended.
+          </Feature>
+          <Feature
+            title="Trace a file in the provenance graph"
+            drawing={<GraphDrawing />}
+          >
+            The provenance graph links each step to the earlier change to the
+            file it uses, so an error leads back to the edit it builds on.
+          </Feature>
+          <Feature
+            title="Find the failing step"
+            drawing={<FailingStepDrawing />}
+          >
+            An error has an icon and the word Error, and the line in its output
+            that says why is marked.
+          </Feature>
+        </section>
+      </Stack>
+    </Container>
+  );
+}
+
+// One feature: its heading and sentence, then its drawing, which is decorative.
+function Feature({
+  title,
+  drawing,
+  wide,
+  children,
+}: {
+  title: string;
+  drawing: ReactNode;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={classes.feature} data-wide={wide || undefined}>
+      <Stack gap="xs">
+        <Title order={3}>{title}</Title>
+        <Text c="dimmed" maw={READING_WIDTH}>
+          {children}
+        </Text>
+      </Stack>
+      <div className={classes.drawing} aria-hidden>
+        {drawing}
+      </div>
+    </div>
+  );
+}

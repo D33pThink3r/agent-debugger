@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { AppShell, Anchor, Group, useMantineTheme } from "@mantine/core";
-import { Navigate, NavLink, Route, Routes } from "react-router";
+import { NavLink, Route, Routes } from "react-router";
+import Home from "./Home";
 import { useMotion } from "./hooks";
 import { NotFound } from "./NotFound";
 import RunLibrary from "./RunLibrary";
@@ -92,8 +93,7 @@ export default function App() {
       {/* A column, so the run page can fill the screen's height (#13). */}
       <AppShell.Main className={classes.main}>
         <Routes>
-          {/* Until the homepage (#44), the start page is the run library. */}
-          <Route index element={<Navigate to={ROUTES.runs} replace />} />
+          <Route index element={<Home />} />
           <Route path={ROUTES.runs} element={<RunLibrary />} />
           {/* A page with the run sidebar is listed in RunSidebar.tsx. */}
           <Route path={ROUTES.run} element={<RunPage />} />
