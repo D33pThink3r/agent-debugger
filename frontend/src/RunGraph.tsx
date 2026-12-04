@@ -530,10 +530,10 @@ function GraphCanvas({
   );
 
   // The zoom at which the lanes fill the frame's height, between the given least zoom and
-  // GRAPH.maxZoom.
+  // GRAPH.maxFillZoom.
   const getFitZoom = useCallback(
     (least: number) =>
-      clamp(height / getLanesBottom(provenance), least, GRAPH.maxZoom),
+      clamp(height / getLanesBottom(provenance), least, GRAPH.maxFillZoom),
     [height, provenance],
   );
 
