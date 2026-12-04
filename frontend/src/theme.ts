@@ -105,6 +105,10 @@ export const theme = createTheme({
     // Ink for marks that are there but not in focus, such as the timeline's bars after the
     // playhead. In CSS as --mosaic-color-faint.
     faint: "rgba(20, 20, 19, 0.24)",
+    // A large decorative shape behind content, such as the 404 page's "404": darker than
+    // the hover tint so it reads as a shape, lighter than faint so the marks on it stay
+    // apart. In CSS as --mosaic-color-silhouette.
+    silhouette: "rgba(20, 20, 19, 0.07)",
     // A neutral that still carries meaning, such as an unknown result in a chart: 3.4:1 on
     // the canvas, so it meets the 3:1 for graphics (§1). In CSS as --mosaic-color-unknown.
     unknownInk: "#8a8882",
@@ -197,6 +201,7 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mosaic-color-selected": theme.other.selectedTint,
     "--mosaic-color-hairline": theme.other.hairline,
     "--mosaic-color-faint": theme.other.faint,
+    "--mosaic-color-silhouette": theme.other.silhouette,
     "--mosaic-color-unknown": theme.other.unknownInk,
     "--mosaic-color-unknown-tint": theme.other.unknownTint,
     "--mosaic-color-surface": theme.other.surface,
