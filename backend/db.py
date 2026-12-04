@@ -39,31 +39,55 @@ def find_nebius_runs(nebius_rows: list[int]) -> dict[int, int]:
     return {run["nebius_row"]: run["id"] for run in runs}
 
 
-def save_run(nebius_row: int | None, run: dict, task: str, steps: list[dict]) -> int:
+def find_swe_chat_runs(sessions: list[str]) -> dict[str, int]:
+    """Return the ids of the runs already imported from these SWE-chat sessions, by session.
+    Sessions not imported yet are left out."""
+    with connect() as conn:
+        runs = conn.execute(
+            "SELECT swe_chat_session, id FROM runs WHERE swe_chat_session = ANY(%s)",
+            (sessions,),
+        ).fetchall()
+    return {run["swe_chat_session"]: run["id"] for run in runs}
+
+
+def save_run(
+    nebius_row: int | None,
+    run: dict,
+    task: str,
+    steps: list[dict],
+    *,
+    swe_chat_session: str | None = None,
+    score: float | None = None,
+) -> int:
     """Store a run in nebius's shape and its steps in one transaction and return the run's id.
-    nebius_row is None for a run that doesn't come from the dataset, such as an uploaded file."""
+    nebius_row is None for a run that doesn't come from the dataset, such as an uploaded file.
+    swe_chat_session and score are set only for a run imported from SWE-chat. A step may have
+    "is_error" (True or False, from sources that say); without it, it is stored as null."""
     with connect() as conn:
         row = conn.execute(
             """
-            INSERT INTO runs (nebius_row, instance_id, task, model_name, solved, exit_status)
-            VALUES (%s, %s, %s, %s, %s, %s)
+            INSERT INTO runs (nebius_row, swe_chat_session, instance_id, task, model_name,
+                              solved, exit_status, score)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
                 nebius_row,
+                strip_nul(swe_chat_session),
                 strip_nul(run["instance_id"]),
                 strip_nul(task),
                 strip_nul(run["model_name"]),
                 run["target"],  # nebius calls a solved run's flag "target"
                 strip_nul(run["exit_status"]),
+                score,
             ),
         ).fetchone()
 
         with conn.cursor() as cur:
             cur.executemany(
                 """
-                INSERT INTO steps (run_id, position, kind, text, command, output)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                INSERT INTO steps (run_id, position, kind, text, command, output, is_error)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 """,
                 [
                     (
@@ -73,6 +97,7 @@ def save_run(nebius_row: int | None, run: dict, task: str, steps: list[dict]) ->
                         strip_nul(step["text"]),
                         strip_nul(step["command"]),
                         strip_nul(step["output"]),
+                        step.get("is_error"),
                     )
                     for step in steps
                 ],
@@ -81,12 +106,14 @@ def save_run(nebius_row: int | None, run: dict, task: str, steps: list[dict]) ->
 
 
 def list_runs() -> list[dict]:
-    """Return a summary of every stored run (no model, exit status or steps), newest first, with its task and step count."""
+    """Return a summary of every stored run (no model, exit status or steps), newest first,
+    with its task and step count, and the columns main.get_source reads."""
     with connect() as conn:
         # LEFT JOIN keeps a run without steps; COUNT(steps.id) then gives it 0.
         return conn.execute(
             """
             SELECT runs.id, runs.instance_id, runs.task, runs.solved, runs.imported_at,
+                   runs.score, runs.nebius_row, runs.swe_chat_session,
                    COUNT(steps.id) AS step_count
             FROM runs
             LEFT JOIN steps ON steps.run_id = runs.id
@@ -97,11 +124,13 @@ def list_runs() -> list[dict]:
 
 
 def get_run(run_id: int) -> dict | None:
-    """Return a stored run with its steps in order, or None if it doesn't exist."""
+    """Return a stored run with its steps in order, or None if it doesn't exist. With the
+    columns main.get_source reads, and each step's is_error."""
     with connect() as conn:
         run = conn.execute(
             """
-            SELECT id, instance_id, task, model_name, solved, exit_status, imported_at
+            SELECT id, instance_id, task, model_name, solved, exit_status, imported_at,
+                   score, nebius_row, swe_chat_session
             FROM runs
             WHERE id = %s
             """,
@@ -112,7 +141,7 @@ def get_run(run_id: int) -> dict | None:
 
         steps = conn.execute(
             """
-            SELECT position, kind, text, command, output
+            SELECT position, kind, text, command, output, is_error
             FROM steps
             WHERE run_id = %s
             ORDER BY position

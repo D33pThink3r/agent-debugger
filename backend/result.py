@@ -25,8 +25,19 @@ COMMAND_ERROR = re.compile(
 )
 
 
-def get_result(kind: str, output: str | None) -> str:
-    """Return a step's result: "success", "error" or, if the output can't tell, "unknown"."""
+def get_result(kind: str, output: str | None, is_error: bool | None = None) -> str:
+    """Return a step's result: "success", "error" or, if the output can't tell, "unknown".
+
+    is_error is what the source said about the step (steps.is_error), or None if it doesn't
+    say, like nebius. When it says, it wins over the output's rules: an error is an error,
+    and a function call it didn't mark is a success, even if its output (a file, say) holds
+    a line like "Error: ". A command it didn't mark still goes through the rules below,
+    because a command can print an error and still exit with 0 (a pipe, say).
+    """
+    if is_error is True:
+        return "error"
+    if is_error is False and kind == "function_call":
+        return "success"
     if output is None:
         return "unknown"
     if kind == "edit":

@@ -33,6 +33,14 @@ cp .env.example .env
 docker compose up --build
 ```
 
+`.env` also has `HF_TOKEN`, a Hugging Face access token. It is optional: only importing from SWE-chat needs it, because that dataset is gated. To get one:
+
+1. Sign in on huggingface.co, open https://huggingface.co/datasets/SALT-NLP/SWE-chat and accept the dataset's conditions.
+2. Under Settings → Access Tokens, create a token of type **Fine-grained**, choose the **Custom** preset, and under **Repositories** tick only **Read contents of gated repos you can access**.
+3. Put it into `.env` as `HF_TOKEN=hf_...` and run `docker compose up` again.
+
+Never commit the token or write it into a tracked file.
+
 Start the frontend in a second terminal:
 
 ```

@@ -18,7 +18,9 @@ def hugging_face(monkeypatch: pytest.MonkeyPatch) -> tuple[list[dict], list[Exce
     calls: list[dict] = []
     failures: list[Exception] = []
 
-    def fake_get(url: str, params: dict, timeout: float) -> httpx.Response:
+    def fake_get(
+        url: str, params: dict, headers: dict, timeout: float
+    ) -> httpx.Response:
         calls.append(params)
         if failures:
             raise failures.pop(0)
