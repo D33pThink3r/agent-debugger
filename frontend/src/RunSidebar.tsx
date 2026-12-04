@@ -18,7 +18,13 @@ import { useLoad, useMotion } from "./hooks";
 import { parseRunId, ROUTES, runPath } from "./routes";
 import { RunResultLabel } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
-import { LOADING_RUNS, plural, RUNS, RUNS_NOT_LOADED } from "./text";
+import {
+  LOADING_RUNS,
+  plural,
+  RUN_LIBRARY,
+  RUNS,
+  RUNS_NOT_LOADED,
+} from "./text";
 import { NAV_ICON, SIDEBAR, TOOLTIP_DELAY, WEIGHT } from "./theme";
 import classes from "./RunSidebar.module.css";
 
@@ -174,7 +180,7 @@ export function RunSidebar() {
           <div className={classes.inset}>
             <StatusLine size="sm">No runs yet</StatusLine>
             <Anchor component={Link} to={ROUTES.runs} size="sm">
-              Import runs in the run library
+              Import runs in the {RUN_LIBRARY}
             </Anchor>
           </div>
         )}

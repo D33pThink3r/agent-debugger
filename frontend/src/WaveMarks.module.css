@@ -1,0 +1,23 @@
+/* The timeline's colours (Timeline.module.css): the bars before the playhead in the dimmed
+   ink, the bars after it faint, on the hairline axis; the playhead in the primary colour. */
+.bar {
+  fill: var(--mosaic-color-faint);
+}
+
+.bar[data-played] {
+  fill: var(--mantine-color-dimmed);
+}
+
+.axis {
+  stroke: var(--mosaic-color-hairline);
+  stroke-width: var(--mosaic-border-width);
+}
+
+.playhead {
+  stroke: var(--mantine-primary-color-filled);
+  stroke-linecap: round;
+}
+
+.grip {
+  fill: var(--mantine-primary-color-filled);
+}

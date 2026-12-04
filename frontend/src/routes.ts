@@ -2,7 +2,7 @@ import { generatePath } from "react-router";
 
 // The app's page addresses, for routes and links.
 export const ROUTES = {
-  // The start page. It leads to the run library until the homepage (#44) fills it.
+  // The start page: the homepage (#44).
   home: "/",
   // The run library: the table of imported runs.
   runs: "/runs",

@@ -9,6 +9,10 @@ export const APP_NAME = "Agent Run Debugger";
 // landmark, since both list the runs.
 export const RUNS = "Runs";
 
+// The same page inside a sentence or a link that leads to it ("Back to the run library"),
+// on the homepage, the 404 page and the empty run sidebar.
+export const RUN_LIBRARY = "run library";
+
 // The run library's import button, and the popup it opens.
 export const IMPORT_RUNS = "Import runs";
 

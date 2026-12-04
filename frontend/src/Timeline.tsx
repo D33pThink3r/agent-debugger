@@ -10,10 +10,11 @@ import { Box, Slider } from "@mantine/core";
 import { clamp, useElementSize } from "@mantine/hooks";
 import { getAenTitle, isTask, type Aen } from "./aens";
 import { KINDS } from "./stepKinds";
-import { getResult, getResultInk } from "./stepResults";
-import { HAIRLINE, HAIRLINE_INK, TARGET_SIZE, TIMELINE, WEIGHT } from "./theme";
+import { getResult } from "./stepResults";
+import { HAIRLINE, TARGET_SIZE, TIMELINE, WEIGHT } from "./theme";
 import classes from "./Timeline.module.css";
-import { waveBarHeight } from "./wave";
+import { getTimelineRows, waveBarHeight } from "./wave";
+import { ResultStrip } from "./WaveMarks";
 
 interface TimelineProps {
   aens: Aen[];
@@ -27,10 +28,8 @@ interface TimelineProps {
 // It is also half a target wide, so the first and last AEN, whose segments stop at the
 // track's ends, still get a 24 px target with half a step's room (§1 Targets).
 const INSET = Math.max(TIMELINE.grip, TARGET_SIZE) / 2;
-const STRIP_TOP = TIMELINE.waveHeight + TIMELINE.stripGap;
-const STRIP_BOTTOM = STRIP_TOP + TIMELINE.stripHeight;
 // The wave, the strip and the notches under it.
-const DRAWING_HEIGHT = STRIP_BOTTOM + TIMELINE.notch;
+const { stripTop: STRIP_TOP, height: DRAWING_HEIGHT } = getTimelineRows(0);
 
 // "Task", or a step's title and kind: what screen readers hear from the playhead.
 function getTimelineLabel(aen: Aen): string {
@@ -117,44 +116,19 @@ export function Timeline({
   );
   // The strip, its notches and the marks are one per step and don't depend on the centre,
   // so they are built again only when the run or the scale changes (§4 browser performance).
-  const strip = useMemo(() => {
-    // A segment fills its step's room, cut at both ends of the track, with a gap between.
-    const segments = aens.map((aen, index) => {
-      const start = Math.max(0, (index - 0.5) * pxPerAen);
-      const end = Math.min(trackWidth, (index + 0.5) * pxPerAen);
-      return {
-        x: start + TIMELINE.segmentGap / 2,
-        width: Math.max(0, end - start - TIMELINE.segmentGap),
-        result: getResult(aen),
-      };
-    });
-    return (
-      <g>
-        {segments.map((segment, index) => (
-          <rect
-            key={index}
-            x={segment.x}
-            y={STRIP_TOP}
-            width={segment.width}
-            height={TIMELINE.stripHeight}
-            fill={segment.result ? getResultInk(segment.result) : HAIRLINE_INK}
-          />
-        ))}
-        {/* A notch under each error, so an error reads apart without its colour. */}
-        {segments.map((segment, index) => {
-          if (segment.result !== "error") return null;
-          const x = index * pxPerAen;
-          return (
-            <polygon
-              key={index}
-              points={`${x - TIMELINE.notch},${STRIP_BOTTOM} ${x + TIMELINE.notch},${STRIP_BOTTOM} ${x},${DRAWING_HEIGHT}`}
-              fill={getResultInk("error")}
-            />
-          );
-        })}
-      </g>
-    );
-  }, [aens, pxPerAen, trackWidth]);
+  // A segment fills its step's room, cut at both ends of the track.
+  const strip = useMemo(
+    () => (
+      <ResultStrip
+        results={aens.map((aen) => getResult(aen))}
+        centreOf={(index) => index * pxPerAen}
+        perAen={pxPerAen}
+        width={trackWidth}
+        top={STRIP_TOP}
+      />
+    ),
+    [aens, pxPerAen, trackWidth],
+  );
   const marks = useMemo(() => {
     const tickInterval = pxPerAen > 0 ? getTickInterval(pxPerAen) : 0;
     return aens.map((_, index) => ({

@@ -30,6 +30,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { getAenTitle, type Aen } from "./aens";
+import { getArrowhead } from "./graphShapes";
 import { useMotion } from "./hooks";
 import { getProvenance, type AenFile, type Provenance } from "./provenance";
 import { KINDS } from "./stepKinds";
@@ -114,19 +115,6 @@ function getAenY(provenance: Provenance, index: number): number {
 // The bottom of the last lane and the room under it, in the graph's px.
 function getLanesBottom(provenance: Provenance): number {
   return getNodeY(provenance.lanes.length - 1) + GRAPH.nodeHeight + GRAPH.top;
-}
-
-// An arrowhead whose tip is at (x, y), pointing right or down.
-function getArrowhead(
-  x: number,
-  y: number,
-  direction: "right" | "down",
-): string {
-  const length = GRAPH.arrow;
-  const half = length * 0.6;
-  return direction === "right"
-    ? `M ${x - length} ${y - half} L ${x} ${y} L ${x - length} ${y + half} Z`
-    : `M ${x - half} ${y - length} L ${x} ${y} L ${x + half} ${y - length} Z`;
 }
 
 // The keys that move the centre from a node (§1 keyboard), as the timeline's playhead does.
@@ -709,7 +697,10 @@ export default function RunGraph({ aside, ...props }: RunGraphProps) {
   const provenance = useMemo(() => getProvenance(props.aens), [props.aens]);
 
   return (
-    <Box className={classes.layout}>
+    <Box
+      className={classes.layout}
+      style={{ "--graph-edge-width": `${GRAPH.edgeWidth}px` }}
+    >
       <Group gap="md" mb="xs" wrap="wrap" className={classes.legend}>
         <Group gap="xs" wrap="nowrap">
           <LegendLine variant="order" />

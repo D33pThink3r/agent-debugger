@@ -1,0 +1,88 @@
+/* The hero: stacked on a phone, the words and the picture side by side from md, centred
+   against each other so neither leaves an empty corner. */
+/* minmax(0, …): a column never grows to its content, because the picture takes the width
+   it measures. */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-xl);
+  align-items: center;
+}
+
+@media (min-width: $mantine-breakpoint-md) {
+  .hero {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    min-height: 28rem;
+  }
+}
+
+/* Larger than the app's other page headings, as the one line the page is for, and it
+   grows with the screen (§2 visual hierarchy). */
+.headline {
+  font-size: clamp(2rem, 1.25rem + 2.5vw, 3rem);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+/* The features: one region on the raised surface in a hairline frame (§2 Gestalt:
+   enclosed), split by hairlines. One column on a phone; from md, two, with the first
+   feature across both. */
+.features {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--mosaic-color-surface);
+  overflow: hidden;
+}
+
+.featuresTitle {
+  padding: var(--mantine-spacing-lg) var(--mantine-spacing-lg) 0;
+}
+
+.feature {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+  min-width: 0;
+  padding: var(--mantine-spacing-lg);
+}
+
+.feature + .feature {
+  border-top: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+}
+
+/* The drawing sits at the bottom of its feature, so the drawings of a row line up. */
+.drawing {
+  margin-top: auto;
+  min-width: 0;
+}
+
+@media (min-width: $mantine-breakpoint-md) {
+  .features {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .featuresTitle,
+  .feature[data-wide] {
+    grid-column: 1 / -1;
+  }
+
+  /* The wide feature: its words beside its drawing. */
+  .feature[data-wide] {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+  }
+
+  .feature[data-wide] .drawing {
+    margin-top: 0;
+  }
+
+  /* The two features below the wide one share a row: a hairline between them instead
+     of above the second. */
+  .feature:not([data-wide]) + .feature:not([data-wide]) {
+    border-inline-start: var(--mosaic-border-width) solid
+      var(--mosaic-color-hairline);
+  }
+}

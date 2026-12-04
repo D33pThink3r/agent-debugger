@@ -1,0 +1,145 @@
+/* The card band over the timeline's strip. */
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  min-width: 0;
+}
+
+/* The strip scales to the band's width, up to its own (400 px), so its marks stay the
+   timeline's size or a little smaller. */
+.strip {
+  display: block;
+  width: 100%;
+  max-width: 25rem;
+  height: auto;
+  margin-inline: auto;
+  overflow: visible;
+}
+
+/* The card band: the centre card between the quieter side cards, with the arrows. */
+.band {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+}
+
+.card,
+.output {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+  padding: var(--mantine-spacing-sm);
+  border-style: solid;
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mosaic-color-surface);
+}
+
+.card {
+  flex: 0 1 13rem;
+}
+
+/* The previous and next card: the neutral hairline border and dimmed text, so they read as
+   quieter than the centre while every word keeps 4.5:1 (§1 contrast). */
+.card[data-side] {
+  border-width: var(--mosaic-border-width);
+  border-color: var(--mosaic-color-hairline);
+  color: var(--mantine-color-dimmed);
+}
+
+.arrow {
+  flex-shrink: 0;
+  color: var(--mantine-color-dimmed);
+}
+
+/* On a phone the run screen shows only the centre card. */
+@media (max-width: $mantine-breakpoint-sm) {
+  .card[data-side],
+  .arrow {
+    display: none;
+  }
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+}
+
+.cardTitle {
+  white-space: nowrap;
+}
+
+.kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xxs);
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-dimmed);
+  white-space: nowrap;
+}
+
+.cardLine {
+  overflow: hidden;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The graph scales to its column: at 375 px its 14 px text is about 12 px. */
+.graph {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  height: auto;
+  overflow: visible;
+}
+
+.laneName {
+  dominant-baseline: central;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-sm);
+  fill: var(--mantine-color-dimmed);
+}
+
+/* A node's corners are the graph's (Mantine's md radius). */
+.node {
+  fill: var(--mosaic-color-surface);
+  rx: var(--mantine-radius-md);
+}
+
+/* The centre AEN's coral ring, outside its result border, as in the graph, but thinner and
+   with a gap (MINI_GRAPH.ring, set on the drawing in HomeDrawings.tsx). */
+.centreRing {
+  fill: none;
+  stroke: var(--mantine-color-coral-8);
+  stroke-width: var(--mini-graph-ring);
+  rx: calc(var(--mantine-radius-md) + var(--mini-graph-ring-offset));
+}
+
+.nodeLabel {
+  dominant-baseline: central;
+  text-anchor: middle;
+  font-size: var(--mantine-font-size-sm);
+  fill: var(--mantine-color-text);
+}
+
+/* The edges' colours, as in the graph (RunGraph.module.css .edge); their width is
+   GRAPH.edgeWidth, set in HomeDrawings.tsx. */
+.orderEdge {
+  fill: none;
+  stroke: var(--mosaic-color-faint);
+}
+
+.linkEdge {
+  stroke: var(--mantine-color-dimmed);
+}
+
+.arrowHead {
+  fill: var(--mantine-color-dimmed);
+}
