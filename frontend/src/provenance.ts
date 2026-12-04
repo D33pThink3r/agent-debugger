@@ -43,11 +43,15 @@ function getShownFile(step: Step): string | null {
   return parseFileViews(step.output ?? "")[0]?.path ?? null;
 }
 
-// A command such as `python reproduce.py` names a file by a path relative to the working
+// A command such as `python reproduce.py` or `pytest tests/test_x.py::test_y` names a file by a path relative to the working
 // directory. It matches a file already seen whose path ends with that name.
 function getNamedFile(command: string, known: string[]): string | null {
   for (const raw of command.split(/\s+/)) {
-    const token = raw.replace(/^['"]|['"]$/g, "").replace(/^\.\//, "");
+    // pytest names a test as path::test, so the file is the part before "::".
+    const token = raw
+      .replace(/^['"]|['"]$/g, "")
+      .replace(/^\.\//, "")
+      .split("::")[0];
     if (!token.includes(".")) continue; // a file name, not a flag or a directory
     const match = known.find((path) => path.endsWith(`/${token}`));
     if (match) return match;

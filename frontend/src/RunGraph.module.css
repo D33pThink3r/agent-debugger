@@ -1,3 +1,34 @@
+/* The legend over the graph and the card, then the two side by side from sm, so their
+   tops line up (§2 Gestalt). On a phone the card sits under the graph. */
+.layout {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Rows of a wrapped legend sit close, so they read as one group. */
+.legend {
+  row-gap: var(--mantine-spacing-xxs);
+}
+
+.legendLine {
+  flex-shrink: 0;
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .body {
+    flex-direction: row;
+  }
+}
+
 /* The graph's frame: a region of its own beside the card (§2 Gestalt: enclosed). */
 .graph {
   position: relative;
@@ -15,6 +46,24 @@
   --xy-controls-button-color: var(--mantine-color-text);
   --xy-controls-button-color-hover: var(--mantine-color-text);
   --xy-attribution-background-color: transparent;
+  --xy-controls-box-shadow: none;
+}
+
+/* The zoom buttons in the app's shapes: a hairline box with a node's corners, 8 px from the
+   frame's edge, each button on the 4 px grid and over the 24 px target (§1 targets). */
+.graph :global(.react-flow__panel) {
+  margin: var(--mantine-spacing-xs);
+}
+
+.graph :global(.react-flow__controls) {
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-md);
+  overflow: hidden;
+}
+
+.graph :global(.react-flow__controls-button) {
+  width: var(--graph-control-size);
+  height: var(--graph-control-size);
 }
 
 .fill {
@@ -29,7 +78,6 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 2px;
   box-sizing: border-box;
   width: var(--node-width);
   height: var(--node-height);
@@ -41,17 +89,30 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  /* React Flow turns pointer events off on nodes it can't select or drag; the button
+     handles its own clicks and hover. */
+  pointer-events: auto;
 }
 
 /* The centre AEN: a coral ring, the playhead's colour, and a thicker one than any result's
    border, so it reads by its shape too (§1: colour alone is never enough). */
 .node[data-centre] {
-  box-shadow: 0 0 0 3px var(--mantine-color-coral-8);
+  box-shadow: 0 0 0 var(--graph-centre-ring) var(--mantine-color-coral-8);
 }
 
+/* Only the centre node takes the focus, so the focus outline sits flush on its ring: the
+   ring grows from 3 to 5 px instead of a second ring appearing (§1: the focus stays
+   visible). */
 .node:focus-visible {
   outline: 2px solid var(--mantine-color-coral-8);
-  outline-offset: 5px;
+  outline-offset: var(--graph-centre-ring);
+}
+
+/* The AEN under the pointer, here or on the timeline: the hover tint and a dimmed ring,
+   which the coral centre ring outranks (§2 visual hierarchy). */
+.node[data-hovered] {
+  background-color: var(--mosaic-color-hover);
+  box-shadow: 0 0 0 2px var(--mantine-color-dimmed);
 }
 
 /* The handles only anchor the edges; nobody connects nodes here. */
@@ -97,7 +158,8 @@
   border-right: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
   background-color: var(--mantine-color-body);
   pointer-events: none;
-  z-index: 5;
+  /* Over React Flow's nodes and edges (z-index up to 1 here), under its panels (5). */
+  z-index: 4;
 }
 
 .laneLabel {

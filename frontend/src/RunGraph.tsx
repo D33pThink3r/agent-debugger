@@ -1,12 +1,15 @@
 import {
   createContext,
   use,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type FocusEvent,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { Box, Group, Text } from "@mantine/core";
@@ -44,7 +47,12 @@ import classes from "./RunGraph.module.css";
 interface RunGraphProps {
   aens: Aen[];
   centre: number; // the centre AEN's index, shared with the cards and the timeline
+  hovered: number | null; // the AEN under the pointer, here or on the timeline
   onSelect: (index: number) => void;
+  onHover: (index: number | null) => void;
+  onOpenFull: () => void; // opens the centre AEN's Full content
+  minHeight: number; // the graph's least height, in px
+  aside: ReactNode; // the centre AEN's card, beside the graph
 }
 
 interface AenNodeData extends Record<string, unknown> {
@@ -55,19 +63,28 @@ interface AenNodeData extends Record<string, unknown> {
 
 type AenNode = Node<AenNodeData, "aen">;
 
+// "Comes next", or a file link.
+type EdgeVariant = "order" | "link";
+
 interface ProvenanceEdgeData extends Record<string, unknown> {
-  variant: "order" | "link";
+  variant: EdgeVariant;
   routed: boolean; // a link that skips a column, drawn through the gaps between nodes
   current: boolean; // a link to or from the centre AEN
 }
 
 type ProvenanceEdge = Edge<ProvenanceEdgeData, "provenance">;
 
-// What every node needs but no node owns: the centre, and how to move it.
+// What every node needs but no node owns: the centre, the hovered AEN, and what a node
+// can do to them.
 interface GraphState {
   centre: number;
+  hovered: number | null;
   total: number;
   onSelect: (index: number) => void;
+  onHover: (index: number | null) => void;
+  onOpenFull: () => void;
+  // Pans to the centre AEN if it is out of view, such as when Tab lands on it.
+  revealCentre: () => void;
   // Set by a key press on a node, so the next centre node takes the focus; a click on the
   // timeline doesn't move the focus into the graph.
   focusNext: RefObject<boolean>;
@@ -83,6 +100,24 @@ function getNodeX(index: number): number {
 
 function getNodeY(lane: number): number {
   return GRAPH.top + lane * GRAPH.laneHeight;
+}
+
+// The bottom of the last lane and the room under it, in the graph's px.
+function getLanesBottom(provenance: Provenance): number {
+  return getNodeY(provenance.lanes.length - 1) + GRAPH.nodeHeight + GRAPH.top;
+}
+
+// An arrowhead whose tip is at (x, y), pointing right or down.
+function getArrowhead(
+  x: number,
+  y: number,
+  direction: "right" | "down",
+): string {
+  const length = GRAPH.arrow;
+  const half = length * 0.6;
+  return direction === "right"
+    ? `M ${x - length} ${y - half} L ${x} ${y} L ${x - length} ${y + half} Z`
+    : `M ${x - half} ${y - length} L ${x} ${y} L ${x + half} ${y - length} Z`;
 }
 
 // The keys that move the centre from a node (§1 keyboard), as the timeline's playhead does.
@@ -125,6 +160,17 @@ function getNodeLabel(
   return parts.join(", ");
 }
 
+// A browser scrolls a focused element into view inside React Flow's own boxes, which only
+// the graph's pan should move. This puts them back, from the node up to the frame.
+function undoFocusScroll(event: FocusEvent<HTMLElement>) {
+  let element: HTMLElement | null = event.currentTarget;
+  while (element && !element.classList.contains(classes.graph)) {
+    element.scrollTop = 0;
+    element.scrollLeft = 0;
+    element = element.parentElement;
+  }
+}
+
 function AenNodeView({ data }: NodeProps<AenNode>) {
   const graph = use(GraphContext);
   const ref = useRef<HTMLButtonElement>(null);
@@ -143,6 +189,8 @@ function AenNodeView({ data }: NodeProps<AenNode>) {
   const result = getResult(aen);
   const style = result === null ? null : RESULT_STYLES[result];
   const ResultIcon = style?.icon ?? null;
+  // The pointer is over this AEN, on the timeline or here.
+  const isHovered = graph.hovered === index && !isCentre;
 
   function onKeyDown(event: KeyboardEvent) {
     if (graph === null) return;
@@ -172,18 +220,26 @@ function AenNodeView({ data }: NodeProps<AenNode>) {
         isConnectable={false}
         className={classes.handle}
       />
-      {/* A result is the border's colour with its icon, as on the cards: colour is
-          never the only cue (§1). */}
+      {/* A result is the border's colour with its icon, as on the cards, or the word
+          Unknown: colour is never the only cue (§1). A click (or Enter or Space) makes the
+          node the centre AEN; on the centre AEN it opens its Full content. */}
       <button
         ref={ref}
         type="button"
         className={`${classes.node} nodrag`}
         data-centre={isCentre || undefined}
+        data-hovered={isHovered || undefined}
         aria-current={isCentre ? "step" : undefined}
         aria-label={label}
         tabIndex={isCentre ? 0 : -1}
-        onClick={() => graph.onSelect(index)}
+        onClick={() => (isCentre ? graph.onOpenFull() : graph.onSelect(index))}
         onKeyDown={onKeyDown}
+        onFocus={(event) => {
+          undoFocusScroll(event);
+          graph.revealCentre();
+        }}
+        onMouseEnter={() => graph.onHover(index)}
+        onMouseLeave={() => graph.onHover(null)}
         style={
           {
             "--node-width": `${GRAPH.nodeWidth}px`,
@@ -193,8 +249,8 @@ function AenNodeView({ data }: NodeProps<AenNode>) {
           } as CSSProperties
         }
       >
-        <Group component="span" gap={4} wrap="nowrap" justify="space-between">
-          <Text span size="sm" fw={WEIGHT.strong} truncate>
+        <Group component="span" gap="xxs" wrap="nowrap" justify="space-between">
+          <Text span size="sm" fw={WEIGHT.medium} truncate>
             {getAenTitle(aen)}
           </Text>
           {ResultIcon && (
@@ -204,8 +260,13 @@ function AenNodeView({ data }: NodeProps<AenNode>) {
               aria-hidden
             />
           )}
+          {result === "unknown" && (
+            <Text span size="xs" c="dimmed" aria-hidden>
+              {RESULT_STYLES.unknown.label}
+            </Text>
+          )}
         </Group>
-        <Group component="span" gap={4} wrap="nowrap">
+        <Group component="span" gap="xxs" wrap="nowrap">
           <KindIcon {...ICON} color={MUTED_COLOR} aria-hidden />
           <Text span size="xs" c="dimmed" truncate>
             {kindLabel}
@@ -257,7 +318,7 @@ function ProvenanceEdgeView({
   data,
 }: EdgeProps<ProvenanceEdge>) {
   if (data === undefined) return null;
-  const a = GRAPH.arrow;
+  const arrowLength = GRAPH.arrow;
   const isLink = data.variant === "link";
   let path: string;
   let arrow: string;
@@ -270,21 +331,21 @@ function ProvenanceEdgeView({
         [channelX, sourceY],
         [channelX, gapY],
         [targetX, gapY],
-        [targetX, targetY - a],
+        [targetX, targetY - arrowLength],
       ],
       GRAPH.cornerRadius,
     );
-    arrow = `M ${targetX - a * 0.6} ${targetY - a} L ${targetX} ${targetY} L ${targetX + a * 0.6} ${targetY - a} Z`;
+    arrow = getArrowhead(targetX, targetY, "down");
   } else {
     [path] = getBezierPath({
       sourceX,
       sourceY,
       sourcePosition,
-      targetX: isLink ? targetX - a : targetX,
+      targetX: isLink ? targetX - arrowLength : targetX,
       targetY,
       targetPosition,
     });
-    arrow = `M ${targetX - a} ${targetY - a * 0.6} L ${targetX} ${targetY} L ${targetX - a} ${targetY + a * 0.6} Z`;
+    arrow = getArrowhead(targetX, targetY, "right");
   }
   return (
     <>
@@ -378,19 +439,29 @@ function LaneLabels({
   );
 }
 
-interface FlowProps extends RunGraphProps {
+type GraphCanvasProps = Omit<RunGraphProps, "aside"> & {
   provenance: Provenance;
-  minHeight: number;
-}
+};
 
-function Flow({ aens, centre, onSelect, provenance, minHeight }: FlowProps) {
+// The graph itself: React Flow in its frame, with the lane names and the zoom buttons.
+function GraphCanvas({
+  aens,
+  centre,
+  hovered,
+  onSelect,
+  onHover,
+  onOpenFull,
+  minHeight,
+  provenance,
+}: GraphCanvasProps) {
   const { ref, width, height } = useElementSize<HTMLDivElement>();
   const { wide, narrow, narrowBelow } = GRAPH.laneLabelWidth;
   const gutter = width < narrowBelow ? narrow : wide;
-  const { setCenter, getZoom } = useReactFlow<AenNode, ProvenanceEdge>();
+  const { setCenter, getViewport } = useReactFlow<AenNode, ProvenanceEdge>();
   const motion = useMotion();
   const [ready, setReady] = useState(false);
-  const panned = useRef(false);
+  // Whether the first view has been set; after it, the zoom is the user's.
+  const viewSet = useRef(false);
   const focusNext = useRef(false);
 
   const nodes = useMemo<AenNode[]>(
@@ -413,45 +484,88 @@ function Flow({ aens, centre, onSelect, provenance, minHeight }: FlowProps) {
     [provenance, centre],
   );
 
-  // The centre AEN stays in view: when the timeline, a card's arrow or a key moves it, the
-  // graph pans to it, at the user's zoom (#15: the graph and the timeline stay in sync).
-  // Sideways it sits in the middle of the room right of the lane names. Up and down, all
-  // lanes stay centred while they fit, else the centre's lane is.
-  useEffect(() => {
+  // Puts the centre AEN in the middle of the room right of the lane names, at the given
+  // zoom. Up and down, all lanes stay centred while they fit, else the centre's lane is.
+  const showCentre = useCallback(
+    (zoom: number, duration: number) => {
+      const lanesBottom = getLanesBottom(provenance);
+      const x = getNodeX(centre) + GRAPH.nodeWidth / 2 - gutter / 2 / zoom;
+      const y =
+        lanesBottom * zoom <= height
+          ? lanesBottom / 2
+          : getNodeY(provenance.laneOf[centre]) + GRAPH.nodeHeight / 2;
+      void setCenter(x, y, { zoom, duration });
+    },
+    [centre, gutter, height, provenance, setCenter],
+  );
+
+  // The overview around the centre AEN: every lane fits if it can (§2 overview first),
+  // but the zoom stays readable. The first view, and the zoom buttons' fit button.
+  const showOverview = useCallback(
+    (duration: number) => {
+      const zoom = clamp(
+        height / getLanesBottom(provenance),
+        GRAPH.minFitZoom,
+        1,
+      );
+      showCentre(zoom, duration);
+    },
+    [height, provenance, showCentre],
+  );
+
+  // Pans to the centre AEN only when it is out of view or near a side, at the zoom the
+  // user chose, so a clicked node stays under the pointer.
+  const revealCentre = useCallback(() => {
     if (!ready || width === 0 || height === 0) return;
-    const lanesBottom =
-      getNodeY(provenance.lanes.length - 1) + GRAPH.nodeHeight + GRAPH.top;
-    // The first view fits every lane if it can (§2 overview first); later ones keep the
-    // zoom the user chose.
-    const zoom = panned.current
-      ? getZoom()
-      : clamp(height / lanesBottom, GRAPH.minFitZoom, 1);
-    const x = getNodeX(centre) + GRAPH.nodeWidth / 2 - gutter / 2 / zoom;
-    const y =
-      lanesBottom * zoom <= height
-        ? lanesBottom / 2
-        : getNodeY(provenance.laneOf[centre]) + GRAPH.nodeHeight / 2;
-    // The first view appears in place; later ones glide, unless motion is reduced.
-    void setCenter(x, y, {
-      zoom,
-      duration: panned.current ? motion.duration : 0,
-    });
-    panned.current = true;
+    const { x, y, zoom } = getViewport();
+    const left = x + getNodeX(centre) * zoom;
+    const top = y + getNodeY(provenance.laneOf[centre]) * zoom;
+    const margin = GRAPH.viewMargin;
+    const inView =
+      left >= gutter + margin &&
+      left + GRAPH.nodeWidth * zoom <= width - margin &&
+      // Up and down the lanes are centred and the top one sits near the edge, so the
+      // node only has to be whole.
+      top >= 0 &&
+      top + GRAPH.nodeHeight * zoom <= height;
+    if (!inView) showCentre(zoom, motion.duration);
   }, [
     ready,
-    centre,
     width,
     height,
+    getViewport,
+    centre,
     provenance,
-    setCenter,
-    getZoom,
-    motion.duration,
     gutter,
+    showCentre,
+    motion.duration,
   ]);
 
+  // The centre AEN stays in view wherever it moves from: the timeline, a card's arrow, a
+  // key or a click (#15: the graph and the timeline stay in sync). The first view appears
+  // in place; later pans glide, unless motion is reduced (useMotion).
+  useEffect(() => {
+    if (!ready || width === 0 || height === 0) return;
+    if (viewSet.current) {
+      revealCentre();
+      return;
+    }
+    viewSet.current = true;
+    showOverview(0);
+  }, [ready, width, height, revealCentre, showOverview]);
+
   const state = useMemo<GraphState>(
-    () => ({ centre, total: aens.length, onSelect, focusNext }),
-    [centre, aens.length, onSelect],
+    () => ({
+      centre,
+      hovered,
+      total: aens.length,
+      onSelect,
+      onHover,
+      onOpenFull,
+      revealCentre,
+      focusNext,
+    }),
+    [centre, hovered, aens.length, onSelect, onHover, onOpenFull, revealCentre],
   );
 
   return (
@@ -461,7 +575,11 @@ function Flow({ aens, centre, onSelect, provenance, minHeight }: FlowProps) {
         className={classes.graph}
         role="group"
         aria-label="Provenance graph"
-        style={{ "--graph-min-height": `${minHeight}px` }}
+        style={{
+          "--graph-min-height": `${minHeight}px`,
+          "--graph-centre-ring": `${GRAPH.centreRing}px`,
+          "--graph-control-size": `${GRAPH.controlSize}px`,
+        }}
       >
         {/* Pinned to the frame's edges, so React Flow has a height to measure also where
             the frame's own height comes only from its min-height (a phone's column). React
@@ -485,15 +603,23 @@ function Flow({ aens, centre, onSelect, provenance, minHeight }: FlowProps) {
             zoomOnScroll={false}
             panOnScroll
             zoomOnDoubleClick={false}
-            minZoom={0.25}
-            maxZoom={1.5}
+            minZoom={GRAPH.minZoom}
+            maxZoom={GRAPH.maxZoom}
+            // The zoom buttons sit bottom right, where the lanes leave room, so React
+            // Flow's credit moves to the top.
+            attributionPosition="top-right"
             // Every node stays drawn, also out of view: culling would unmount the focused
             // node while the graph pans to it, and the keyboard focus would be lost (§1).
             // A node is one small button, and React Flow re-renders only the nodes that
             // change, so a run of hundreds of steps stays light (§4).
           >
             <LaneLabels provenance={provenance} width={gutter} />
-            <Controls position="top-right" showInteractive={false} />
+            {/* Fit shows the overview (decision 9), not the whole run. */}
+            <Controls
+              position="bottom-right"
+              showInteractive={false}
+              onFitView={() => showOverview(motion.duration)}
+            />
           </ReactFlow>
         </div>
       </Box>
@@ -502,18 +628,26 @@ function Flow({ aens, centre, onSelect, provenance, minHeight }: FlowProps) {
 }
 
 // One sample of each line, so the legend reads like the graph (§2: label every mark).
-function LegendLine({ variant }: { variant: "order" | "link" }) {
-  const a = GRAPH.arrow;
+function LegendLine({ variant }: { variant: EdgeVariant }) {
+  const { width, height } = GRAPH.legendLine;
+  const middle = height / 2;
+  const end = width - 1;
+  const lineEnd = variant === "link" ? end - GRAPH.arrow : end;
   return (
-    <svg width={28} height={12} aria-hidden style={{ flexShrink: 0 }}>
+    <svg
+      width={width}
+      height={height}
+      aria-hidden
+      className={classes.legendLine}
+    >
       <path
-        d={`M 1 6 L ${variant === "link" ? 27 - a : 27} 6`}
+        d={`M 1 ${middle} L ${lineEnd} ${middle}`}
         className={classes.edge}
         data-variant={variant}
       />
       {variant === "link" && (
         <path
-          d={`M ${27 - a} ${6 - a * 0.6} L 27 6 L ${27 - a} ${6 + a * 0.6} Z`}
+          d={getArrowhead(end, middle, "right")}
           className={classes.arrow}
         />
       )}
@@ -525,20 +659,14 @@ function LegendLine({ variant }: { variant: "order" | "link" }) {
 // file it works on. A faint line joins each AEN to the next; a darker arrow runs from the
 // step that last changed a file to each later step that works on that file, so an error
 // can be followed back to the change it builds on. Selecting a node makes it the centre
-// AEN, so the card beside the graph and the timeline follow.
-export default function RunGraph({
-  aens,
-  centre,
-  onSelect,
-  minHeight,
-}: RunGraphProps & { minHeight: number }) {
-  const provenance = useMemo(() => getProvenance(aens), [aens]);
+// AEN, so the card beside the graph (aside) and the timeline follow. The legend spans the
+// graph and the card, so their tops line up.
+export default function RunGraph({ aside, ...props }: RunGraphProps) {
+  const provenance = useMemo(() => getProvenance(props.aens), [props.aens]);
 
   return (
-    <Box
-      style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}
-    >
-      <Group gap="md" mb="xs" wrap="wrap">
+    <Box className={classes.layout}>
+      <Group gap="md" mb="xs" wrap="wrap" className={classes.legend}>
         <Group gap="xs" wrap="nowrap">
           <LegendLine variant="order" />
           <Text size="xs" c="dimmed">
@@ -554,19 +682,16 @@ export default function RunGraph({
         {provenance.links.length === 0 && (
           <Text size="xs" c="dimmed">
             No step builds on another step's change to a file, so only the order
-            is drawn.
+            is drawn
           </Text>
         )}
       </Group>
-      <ReactFlowProvider>
-        <Flow
-          aens={aens}
-          centre={centre}
-          onSelect={onSelect}
-          provenance={provenance}
-          minHeight={minHeight}
-        />
-      </ReactFlowProvider>
+      <Box className={classes.body}>
+        <ReactFlowProvider>
+          <GraphCanvas {...props} provenance={provenance} />
+        </ReactFlowProvider>
+        {aside}
+      </Box>
     </Box>
   );
 }

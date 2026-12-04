@@ -1,8 +1,7 @@
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Box,
   Center,
-  Flex,
   Group,
   Stack,
   Tabs,
@@ -29,6 +28,16 @@ const RunGraph = lazy(() => import("./RunGraph"));
 
 type RunTab = "steps" | "graph";
 
+// Rendered as a Suspense fallback: tells its parent while the graph is loading, so the
+// parent's status line, already on the page, can say so.
+function LoadingSignal({ onChange }: { onChange: (loading: boolean) => void }) {
+  useEffect(() => {
+    onChange(true);
+    return () => onChange(false);
+  }, [onChange]);
+  return null;
+}
+
 interface RunViewProps {
   run: Run;
 }
@@ -39,6 +48,8 @@ export function RunView({ run }: RunViewProps) {
   const [centre, setCentre] = useState(0);
   const [tab, setTab] = useState<RunTab>("steps");
   const [fullOpen, setFullOpen] = useState(false);
+  // Whether the Graph tab is waiting for React Flow to load.
+  const [graphLoading, setGraphLoading] = useState(false);
   // The AEN under the pointer on the timeline, named in the run overview before a click.
   const [hovered, setHovered] = useState<number | null>(null);
   // The centre card's "Full content" button. After Previous or Next in the popup, the
@@ -66,6 +77,10 @@ export function RunView({ run }: RunViewProps) {
     setCentre(centre + 1);
   }
 
+  function openFull() {
+    setFullOpen(true);
+  }
+
   // The centre AEN's card: in the middle of the band on the Steps tab, beside the graph on
   // the Graph tab. Only one tab is rendered at a time, so one ref serves both.
   const centreCard = (
@@ -73,9 +88,21 @@ export function RunView({ run }: RunViewProps) {
       aen={current}
       faded={false}
       diff={diff}
-      onOpenFull={() => setFullOpen(true)}
+      onOpenFull={openFull}
       fullContentRef={fullContentRef}
     />
+  );
+  // Beside the graph, so selecting a node shows its AEN without leaving the graph; under
+  // it on a phone.
+  const graphAside = (
+    <Box
+      className={classes.band}
+      mod="fill"
+      w={{ sm: GRAPH.cardWidth }}
+      style={{ flexShrink: 0 }}
+    >
+      {centreCard}
+    </Box>
   );
 
   return (
@@ -159,31 +186,30 @@ export function RunView({ run }: RunViewProps) {
         </Tabs.Panel>
 
         <Tabs.Panel value="graph">
-          {/* The graph and the centre AEN side by side, so selecting a node shows its AEN
-              without leaving the graph; on a phone the card sits under the graph. */}
-          <Flex
-            direction={{ base: "column", sm: "row" }}
-            gap="md"
-            className={classes.row}
-            style={{ "--band-height": `${BAND_HEIGHT}px` }}
-          >
-            <Suspense fallback={<StatusLine>Loading graph …</StatusLine>}>
+          {/* The status line is in the panel before its message, so screen readers
+              announce "Loading graph …" (§1 live updates). */}
+          <Box className={classes.graphPanel} aria-busy={graphLoading}>
+            <StatusLine>{graphLoading ? "Loading graph …" : null}</StatusLine>
+            <Suspense
+              fallback={
+                <>
+                  <LoadingSignal onChange={setGraphLoading} />
+                  {graphAside}
+                </>
+              }
+            >
               <RunGraph
                 aens={aens}
                 centre={centre}
+                hovered={hovered}
                 onSelect={setCentre}
+                onHover={setHovered}
+                onOpenFull={openFull}
                 minHeight={isPhone ? GRAPH.phoneHeight : BAND_HEIGHT}
+                aside={graphAside}
               />
             </Suspense>
-            <Box
-              className={classes.band}
-              mod="fill"
-              w={{ sm: GRAPH.cardWidth }}
-              style={{ flexShrink: 0 }}
-            >
-              {centreCard}
-            </Box>
-          </Flex>
+          </Box>
         </Tabs.Panel>
       </Tabs>
 

@@ -345,6 +345,16 @@ export const GRAPH = {
   // The first view zooms out until every lane fits, but no further than this, so the
   // nodes' text stays readable; past it the graph follows the centre's lane instead.
   minFitZoom: 0.6,
+  // How far the user can zoom out (a long run at a glance) and in.
+  minZoom: 0.25,
+  maxZoom: 1.5,
+  // The graph pans to the centre AEN when it comes closer than this to a side of the view
+  // (or is cut at the top or bottom), else it stays put, so a clicked node stays under
+  // the pointer.
+  viewMargin: 32,
+  centreRing: 3, // the coral ring around the centre AEN, thicker than any result border
+  controlSize: 28, // a zoom button, on the 4 px grid and over TARGET_SIZE
+  legendLine: { width: 28, height: 12 }, // a line's sample in the legend
 } as const;
 // The run sidebar (#14): its width in px, wide enough for most run names in monospace, and
 // its toggle in the navbar, far over TARGET_SIZE. Below the breakpoint (a phone) the open
