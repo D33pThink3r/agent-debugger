@@ -188,10 +188,14 @@ export function Timeline({
         ? "-100%"
         : "-50%";
 
+  // Whether a pointer is over the timeline. The hovered AEN can also come from the graph
+  // (#15), which the timeline must leave alone.
+  const pointerOver = useRef(false);
+
   // In a window the wave slides under a still pointer whenever the centre changes, so the
   // AEN under it is no longer the hovered one. The next pointer move sets it again.
   useEffect(() => {
-    if (windowed) onHover(null);
+    if (windowed && pointerOver.current) onHover(null);
   }, [centre, windowed, onHover]);
 
   // A pointer's x from the start of the whole run's content, or null before it is shown.
@@ -250,6 +254,7 @@ export function Timeline({
   }
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
+    pointerOver.current = true;
     const start = pan.current;
     if (!start) {
       onHover(getIndexAt(event.clientX));
@@ -292,7 +297,10 @@ export function Timeline({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
-      onPointerLeave={() => onHover(null)}
+      onPointerLeave={() => {
+        pointerOver.current = false;
+        onHover(null);
+      }}
       // A press moves focus into Slider too (its root, which hands arrow keys to the
       // playhead), and the browser can still call that focus visible when the last input
       // was a key, so focus during a press doesn't count.

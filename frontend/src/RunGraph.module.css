@@ -1,0 +1,173 @@
+/* The legend over the graph and the card, then the two side by side from sm, so their
+   tops line up (§2 Gestalt). On a phone the card sits under the graph. */
+.layout {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Rows of a wrapped legend sit close, so they read as one group. */
+.legend {
+  row-gap: var(--mantine-spacing-xxs);
+}
+
+.legendLine {
+  flex-shrink: 0;
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .body {
+    flex-direction: row;
+  }
+}
+
+/* The graph's frame: a region of its own beside the card (§2 Gestalt: enclosed). */
+.graph {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--graph-min-height);
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-lg);
+  overflow: hidden;
+  /* React Flow's own colours, in the app's tokens. */
+  --xy-background-color: var(--mantine-color-body);
+  --xy-controls-button-background-color: var(--mosaic-color-surface);
+  --xy-controls-button-background-color-hover: var(--mosaic-color-hover);
+  --xy-controls-button-border-color: var(--mosaic-color-hairline);
+  --xy-controls-button-color: var(--mantine-color-text);
+  --xy-controls-button-color-hover: var(--mantine-color-text);
+  --xy-attribution-background-color: transparent;
+  --xy-controls-box-shadow: none;
+}
+
+/* The zoom buttons in the app's shapes: a hairline box with a node's corners, 8 px from the
+   frame's edge, each button on the 4 px grid and over the 24 px target (§1 targets). */
+.graph :global(.react-flow__panel) {
+  margin: var(--mantine-spacing-xs);
+}
+
+.graph :global(.react-flow__controls) {
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-md);
+  overflow: hidden;
+}
+
+.graph :global(.react-flow__controls-button) {
+  width: var(--graph-control-size);
+  height: var(--graph-control-size);
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+}
+
+/* A step's node. Only the centre AEN is in the tab order (a roving tab stop), so Tab
+   passes the graph in one press; ← → Home End move between steps (§1 keyboard). */
+.node {
+  composes: hoverSurface from "./hover.module.css";
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--node-width);
+  height: var(--node-height);
+  padding: 0 var(--mantine-spacing-xs);
+  border: var(--node-border) solid var(--node-color);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mosaic-color-surface);
+  color: var(--mantine-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  /* React Flow turns pointer events off on nodes it can't select or drag; the button
+     handles its own clicks and hover. */
+  pointer-events: auto;
+}
+
+/* The centre AEN: a coral ring, the playhead's colour, and a thicker one than any result's
+   border, so it reads by its shape too (§1: colour alone is never enough). */
+.node[data-centre] {
+  box-shadow: 0 0 0 var(--graph-centre-ring) var(--mantine-color-coral-8);
+}
+
+/* Only the centre node takes the focus, so the focus outline sits flush on its ring: the
+   ring grows from 3 to 5 px instead of a second ring appearing (§1: the focus stays
+   visible). */
+.node:focus-visible {
+  outline: 2px solid var(--mantine-color-coral-8);
+  outline-offset: var(--graph-centre-ring);
+}
+
+/* The AEN under the pointer, here or on the timeline: the hover tint and a dimmed ring,
+   which the coral centre ring outranks (§2 visual hierarchy). */
+.node[data-hovered] {
+  background-color: var(--mosaic-color-hover);
+  box-shadow: 0 0 0 2px var(--mantine-color-dimmed);
+}
+
+/* The handles only anchor the edges; nobody connects nodes here. */
+.handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.edge {
+  fill: none;
+  stroke-width: 1.5;
+}
+
+.edge[data-variant="order"] {
+  stroke: var(--mosaic-color-faint);
+}
+
+.edge[data-variant="link"] {
+  stroke: var(--mantine-color-dimmed);
+}
+
+.edge[data-current] {
+  stroke: var(--mantine-color-coral-8);
+  stroke-width: 2;
+}
+
+.arrow {
+  fill: var(--mantine-color-dimmed);
+}
+
+.arrow[data-current] {
+  fill: var(--mantine-color-coral-8);
+}
+
+/* The column of lane names: the graph slides under it while it pans sideways, and the
+   names follow it up and down. */
+.laneLabels {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--lane-label-width);
+  border-right: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  background-color: var(--mantine-color-body);
+  pointer-events: none;
+  /* Over React Flow's nodes and edges (z-index up to 1 here), under its panels (5). */
+  z-index: 4;
+}
+
+.laneLabel {
+  position: absolute;
+  left: var(--mantine-spacing-xs);
+  right: var(--mantine-spacing-xs);
+  transform: translateY(-50%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
