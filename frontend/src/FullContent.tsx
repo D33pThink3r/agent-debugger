@@ -514,9 +514,17 @@ export function FullContent({
             ) : step?.command != null ? (
               <Code {...CODE_PROPS}>{step.command}</Code>
             ) : (
-              // The task is long prose, so its lines stop at a readable length.
-              <Text maw={step ? undefined : READING_WIDTH} style={WRAP}>
-                {aen.text}
+              // The task and a message are prose, so their lines stop at a readable length.
+              // A message shows whole here, never cut: the popup is the details on demand
+              // (Message decisions #11, decision 5). Trimmed like the card's text, so blank
+              // lines around it don't show as space here but not there (decision 6).
+              <Text
+                maw={
+                  !step || step.kind === "message" ? READING_WIDTH : undefined
+                }
+                style={WRAP}
+              >
+                {aen.text.trim()}
               </Text>
             )}
           </Section>
