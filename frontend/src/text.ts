@@ -4,6 +4,7 @@ import {
   errorDetail,
   isHuggingFaceError,
   isInvalidRequest,
+  isNotLoggedIn,
   type RunSource,
 } from "./api";
 
@@ -59,6 +60,19 @@ export const RUN_LIBRARY = "run library";
 // The run library's import button, and the popup it opens.
 export const IMPORT_RUNS = "Import runs";
 
+// The login page's name and button, and the navbar's link to it; the navbar's logout button.
+export const LOG_IN = "Log in";
+export const LOG_OUT = "Log out";
+
+// A login key the backend refused, under the key's field: what is wrong, and how to fix it.
+export const WRONG_LOGIN_KEY =
+  "That login key isn't right. Check it for typos, or scan the QR code on the poster again.";
+
+// What to do when a change was refused because the login ended (it timed out, or this
+// browser logged out in another tab), after the sentence that says what failed.
+export const LOGIN_ENDED_HINT =
+  "Your login has ended: log in again, then try again.";
+
 // What to do when a backend request fails, after the sentence that says what failed.
 export const BACKEND_DOWN_HINT =
   "Check that the backend is running, then try again.";
@@ -81,6 +95,7 @@ function asSentence(text: string): string {
 // backend refused gets its reason too, such as a SWE-chat session whose transcript is too
 // large. Without the backend's words, the general hint.
 export function failureHint(error: unknown): string {
+  if (isNotLoggedIn(error)) return LOGIN_ENDED_HINT;
   const detail = errorDetail(error);
   if (
     detail !== null &&

@@ -147,6 +147,12 @@ export const theme = createTheme({
     // the popup has room for on a short screen. In CSS as --mosaic-dataset-list-height. On a
     // phone the list fills the screen instead (DatasetRuns.module.css).
     datasetListHeight: "min(32rem, 60dvh)",
+    // The login card's widest size, in CSS as --mosaic-login-width: room for the larger
+    // text a laptop shows (SIZES in LoginPage.tsx).
+    loginWidth: "32rem",
+    // The login card's distance below the navbar: a share of the screen's height, between
+    // the xl spacing and 8rem. In CSS as --mosaic-login-offset.
+    loginOffset: "clamp(var(--mantine-spacing-xl), 12vh, 8rem)",
   },
   components: {
     // A progress track on the warm hairline, not Mantine's cool grey.
@@ -195,6 +201,8 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mosaic-underline-thickness": theme.other.underlineThickness,
     "--mosaic-disabled-opacity": String(theme.other.disabledOpacity),
     "--mosaic-dataset-list-height": theme.other.datasetListHeight,
+    "--mosaic-login-width": theme.other.loginWidth,
+    "--mosaic-login-offset": theme.other.loginOffset,
   },
   light: {
     "--mantine-color-body": theme.other.canvas,

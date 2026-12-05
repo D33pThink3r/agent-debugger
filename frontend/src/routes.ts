@@ -8,6 +8,8 @@ export const ROUTES = {
   runs: "/runs",
   // The run page: one run, by its id (runPath gives a run's address).
   run: "/runs/:runId",
+  // The login page. The poster's QR code opens it as /login#key=<the demo login key>.
+  login: "/login",
 } as const;
 
 // The address of one run's run page.

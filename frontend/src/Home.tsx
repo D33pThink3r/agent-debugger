@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { Button, Container, Stack, Text, Title } from "@mantine/core";
+import { Button, Container, Group, Stack, Text, Title } from "@mantine/core";
 import { IconArrowRight } from "@tabler/icons-react";
 import { Link } from "react-router";
 import { HeroWave } from "./HeroWave";
@@ -8,16 +8,17 @@ import {
   FailingStepDrawing,
   GraphDrawing,
 } from "./HomeDrawings";
+import { useLoginState } from "./loginStore";
 import { ROUTES } from "./routes";
-import { RUN_LIBRARY } from "./text";
+import { LOG_IN, RUN_LIBRARY } from "./text";
 import { NAV_ICON, READING_WIDTH, WEIGHT } from "./theme";
 import classes from "./Home.module.css";
 
-// The homepage (#44): what the tool is for, before sign-in (#36). It lists no runs and has
-// no import, because those move behind the login; one button leads to the run library
-// until #36 makes it "Sign in".
+// The homepage (#44): what the tool is for. It lists no runs and has no import; one button
+// leads to the run library, and a second to the login page while logged out (#36).
 export default function Home() {
   const featuresTitleId = useId();
+  const loginState = useLoginState();
   return (
     <Container size="lg" w="100%" px={0} py={{ base: "md", sm: "xl" }}>
       <Stack gap="xl">
@@ -38,14 +39,32 @@ export default function Home() {
             {/* A real link (§1 semantics) with Mantine's focus ring, 50 px tall (lg), above
                 the 24 px target (§1 targets). The arrow has the words next to it (§2
                 icons). */}
-            <Button
-              component={Link}
-              to={ROUTES.runs}
-              size="lg"
-              rightSection={<IconArrowRight {...NAV_ICON} aria-hidden />}
-            >
-              Open the {RUN_LIBRARY}
-            </Button>
+            {/* Logged out, "Log in" sits next to it as the quieter second action (§2 visual
+                hierarchy); it leads to the run library afterwards, where runs are imported.
+                It is the row's last item, so appearing moves nothing (§4 CLS). On a phone it
+                would wrap to a row of its own and push the picture down, so there only the
+                navbar's "Log in" is shown. */}
+            <Group gap="sm">
+              <Button
+                component={Link}
+                to={ROUTES.runs}
+                size="lg"
+                rightSection={<IconArrowRight {...NAV_ICON} aria-hidden />}
+              >
+                Open the {RUN_LIBRARY}
+              </Button>
+              {loginState === "logged-out" && (
+                <Button
+                  component={Link}
+                  to={ROUTES.login}
+                  size="lg"
+                  variant="default"
+                  visibleFrom="xs"
+                >
+                  {LOG_IN}
+                </Button>
+              )}
+            </Group>
           </Stack>
           <HeroWave />
         </div>

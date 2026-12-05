@@ -45,9 +45,16 @@ Swiss law (eCH-0059) and EU law (EN 301 549) both require WCAG 2.1. Aim for leve
 - **Optimise:** fewer requests, caching, minification, code splitting.
 - **Long lists (our inference):** render only the visible cards, since a run can have hundreds of steps. Exception: the provenance graph draws every node, because unmounting the focused node would lose the keyboard focus (§1); see graph decision 10.
 
-## 5. Accounts and sessions (later)
+## 5. Accounts and sessions (#36)
 
-Sessions, passwords and passkeys matter only if we add user accounts. We don't need logins for the first milestone.
+There are no user accounts. One shared demo login key (`DEMO_LOGIN_KEY`) logs anyone in, typed on `/login` or scanned from the poster's QR code (`/login#key=…`).
+
+- **Only changes need a login.** Imports, and later agent messages, answer 401 without one. Reading runs stays public, so a visitor can look around first.
+- **Sessions live on the server.** The cookie `__Host-session` (HttpOnly, Secure, SameSite=Lax) holds a random token, and the database keeps only its SHA-256 hash. A login ends after 1 day idle or 3 days at most. Logout deletes the row, and an hourly task removes ended ones.
+- **The key never reaches a log.** The QR code puts it in the URL fragment, which the browser never sends, and the page removes it from the address bar right away. Codes, tokens and cookies are never logged.
+- **CSRF and CORS:** every POST, PUT, PATCH and DELETE with an unknown Origin gets a 403, since all teams share the site `ivia.isginf.ch`. CORS allows only our frontend's origin, with credentials.
+- **One answer for every failed login** ("Wrong login key"), compared with `secrets.compare_digest`, so nothing leaks through the message or the timing.
+- **UI:** the login page sits near the top, not centred, so the error under the field moves nothing (§4 CLS). The error says what is wrong and how to fix it, and the focus returns to the field (§2 error messages, §1 keyboard). Logged out, the import popup offers the login instead of tabs that would be refused (§2 Nielsen: error prevention). When a login ends during an import, the popup and the navbar switch back to "Log in" without a reload.
 
 ## Applied to the run screen (Q10)
 

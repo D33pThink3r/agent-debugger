@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import psycopg
@@ -149,3 +150,60 @@ def get_run(run_id: int) -> dict | None:
             (run_id,),
         ).fetchall()
     return {**run, "steps": steps}
+
+
+def delete_timed_out_login_sessions(idle_timeout: timedelta) -> None:
+    """Delete the login sessions that have timed out. Nothing reads them again."""
+    with connect() as conn:
+        conn.execute(
+            "DELETE FROM sessions WHERE expires_at <= now() OR last_seen <= now() - %s",
+            (idle_timeout,),
+        )
+
+
+def create_login_session(token_hash: bytes, lifetime: timedelta) -> None:
+    """Store a new login session that ends `lifetime` from now, however active it is."""
+    with connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO sessions (token_hash, expires_at)
+            VALUES (%s, now() + %s)
+            """,
+            (token_hash, lifetime),
+        )
+
+
+def login_session_is_live(
+    token_hash: bytes, idle_timeout: timedelta, last_seen_precision: timedelta
+) -> bool:
+    """Whether the login session exists and hasn't timed out. Marks it as seen, at most once
+    per `last_seen_precision`."""
+    with connect() as conn:
+        live = (
+            conn.execute(
+                """
+                SELECT 1 FROM sessions
+                WHERE token_hash = %s
+                  AND expires_at > now()
+                  AND last_seen > now() - %s
+                """,
+                (token_hash, idle_timeout),
+            ).fetchone()
+            is not None
+        )
+
+        if live:
+            conn.execute(
+                """
+                UPDATE sessions SET last_seen = now()
+                WHERE token_hash = %s AND last_seen < now() - %s
+                """,
+                (token_hash, last_seen_precision),
+            )
+    return live
+
+
+def delete_login_session(token_hash: bytes) -> None:
+    """Delete a login session. Does nothing if it doesn't exist."""
+    with connect() as conn:
+        conn.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash,))

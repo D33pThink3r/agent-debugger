@@ -1,12 +1,12 @@
 import { useRef, useState } from "react";
 import { Box, Group, List, Loader, Stack, Text } from "@mantine/core";
 import { IconCheck } from "@tabler/icons-react";
-import { importRunFiles, MAX_UPLOAD_FILES } from "./api";
+import { importRunFiles, isNotLoggedIn, MAX_UPLOAD_FILES } from "./api";
 import { ErrorIcon, ErrorMessage } from "./ErrorMessage";
 import { FileDropZone } from "./FileDropZone";
 import { OpenRunLink, RunRegion } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
-import { BACKEND_DOWN_HINT, plural } from "./text";
+import { BACKEND_DOWN_HINT, LOGIN_ENDED_HINT, plural } from "./text";
 import {
   ERROR_TEXT_COLOR,
   ICON,
@@ -105,11 +105,12 @@ export function RunUpload({ onImported }: RunUploadProps) {
           );
         });
         if (results.some((result) => result.error === null)) onImported();
-      } catch {
+      } catch (error) {
+        const loginEnded = isNotLoggedIn(error);
         batch.forEach((item) =>
           setStatus(item.key, {
             status: "error",
-            message: "Not uploaded",
+            message: loginEnded ? LOGIN_ENDED_HINT : "Not uploaded",
             sendAgain: true,
           }),
         );

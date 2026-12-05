@@ -1,5 +1,7 @@
+import asyncio
 import logging
 import os
+import secrets
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
 from functools import lru_cache
@@ -7,10 +9,23 @@ from typing import Annotated, NamedTuple
 
 import httpx
 import psycopg
-from fastapi import FastAPI, HTTPException, Path, Query, Response, UploadFile
+from fastapi import (
+    Cookie,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 import db
+import login_sessions
 from align import compare_steps
 import swe_chat
 from hugging_face import FileTooLargeError, HuggingFaceAccessError, UnexpectedAnswerError
@@ -20,25 +35,141 @@ from result import get_result
 from swe_chat import NotImportableError, TranscriptNotFoundError
 
 
+# How often the backend deletes the login sessions that have timed out.
+LOGIN_SESSION_CLEANUP_INTERVAL_SECONDS = 3600
+
+
+async def clean_up_login_sessions_regularly() -> None:
+    """Delete the timed-out login sessions now and then every
+    LOGIN_SESSION_CLEANUP_INTERVAL_SECONDS, until the backend stops. A failed run is logged,
+    and the next one tries again."""
+    while True:
+        try:
+            # In a thread: the database call would otherwise block every other request.
+            await asyncio.to_thread(login_sessions.delete_timed_out_login_sessions)
+        except Exception:
+            logger.exception("Deleting the timed-out login sessions failed")
+        await asyncio.sleep(LOGIN_SESSION_CLEANUP_INTERVAL_SECONDS)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # The cluster has no database until #18, so the app must start without one.
-    if db.DATABASE_URL:
-        db.create_tables()
-    yield
+    db.create_tables()
+    cleanup = asyncio.create_task(clean_up_login_sessions_regularly())
+    try:
+        yield
+    finally:
+        cleanup.cancel()
 
 
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Mosaic API", lifespan=lifespan)
 
-cors_origins = os.getenv("CORS_ORIGINS", "*")
+# The frontends allowed to call the API with the login session cookie. Never "*": browsers refuse
+# credentials with a wildcard, and it would let any site act as the logged-in user.
+CORS_ORIGINS = [
+    o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in cors_origins.split(",")],
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# The methods that change data.
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+@app.middleware("http")
+async def check_origin(request: Request, call_next):
+    """Refuse a request that changes data when a browser sent it from a page that isn't one
+    of our frontends (cross-site request forgery)."""
+    origin = request.headers.get("origin")
+    if request.method in UNSAFE_METHODS and origin is not None and origin not in CORS_ORIGINS:
+        return JSONResponse(status_code=403, content={"detail": "Unknown origin"})
+    return await call_next(request)
+
+
+# The cookie that holds the login session's token. "__Host-" makes the browser refuse it
+# unless it is Secure, has Path=/ and no Domain, so no other ivia.isginf.ch app can set it.
+LOGIN_SESSION_COOKIE = "__Host-session"
+LoginSessionCookie = Annotated[str | None, Cookie(alias=LOGIN_SESSION_COOKIE)]
+# The cookie's attributes, for setting it and for deleting it: a browser deletes a cookie
+# only when they match, so both read them from here.
+LOGIN_SESSION_COOKIE_ATTRIBUTES = {
+    "path": "/",
+    "secure": True,
+    "httponly": True,
+    "samesite": "lax",
+}
+# The shared demo login key. Empty (not set): no one can log in.
+DEMO_LOGIN_KEY = os.getenv("DEMO_LOGIN_KEY", "")
+# One answer for every failed login, so it never tells why it failed.
+LOGIN_FAILED_MESSAGE = "Wrong login key"
+
+
+class Login(BaseModel):
+    key: str
+
+
+def is_demo_login_key(key: str) -> bool:
+    """Whether the key is the demo login key. In constant time, so the time an answer takes
+    doesn't tell how much of a guess was right. False if no demo login key is set."""
+    return bool(DEMO_LOGIN_KEY) and secrets.compare_digest(
+        key.encode(), DEMO_LOGIN_KEY.encode()
+    )
+
+
+# The 401's message for a request that changes data from a browser that isn't logged in.
+NOT_LOGGED_IN_MESSAGE = "Log in to change data"
+
+
+def require_login(login_token: LoginSessionCookie = None) -> None:
+    """Answer 401 unless this browser is logged in. Every endpoint that changes data
+    depends on it, so the backend checks the login, not only the frontend."""
+    with database_errors():
+        logged_in = login_sessions.is_logged_in(login_token)
+    if not logged_in:
+        raise HTTPException(status_code=401, detail=NOT_LOGGED_IN_MESSAGE)
+
+
+# For an endpoint's dependencies: dependencies=[LOGIN_REQUIRED].
+LOGIN_REQUIRED = Depends(require_login)
+
+
+@app.post("/auth/login", status_code=204)
+def login(login: Login, response: Response, login_token: LoginSessionCookie = None):
+    """Log in with the demo login key: start a login session and set its cookie."""
+    if not is_demo_login_key(login.key):
+        raise HTTPException(status_code=401, detail=LOGIN_FAILED_MESSAGE)
+    with database_errors():
+        # A new login session on every login; the one this browser had before ends.
+        login_sessions.end_login_session(login_token)
+        token = login_sessions.start_login_session()
+    response.set_cookie(
+        LOGIN_SESSION_COOKIE,
+        token,
+        max_age=int(login_sessions.ABSOLUTE_TIMEOUT.total_seconds()),
+        **LOGIN_SESSION_COOKIE_ATTRIBUTES,
+    )
+
+
+@app.get("/auth/me")
+def me(login_token: LoginSessionCookie = None):
+    """Whether this browser is logged in. Being logged out is not an error, so always 200."""
+    with database_errors():
+        return {"logged_in": login_sessions.is_logged_in(login_token)}
+
+
+@app.post("/auth/logout", status_code=204)
+def logout(response: Response, login_token: LoginSessionCookie = None):
+    """End this browser's login session and remove its cookie."""
+    with database_errors():
+        login_sessions.end_login_session(login_token)
+    response.delete_cookie(LOGIN_SESSION_COOKIE, **LOGIN_SESSION_COOKIE_ATTRIBUTES)
 
 
 @app.get("/healthz")
@@ -101,7 +232,9 @@ def already_imported(response: Response, run_id: int) -> dict:
     return {"id": run_id}
 
 
-@app.post("/api/runs/import/nebius/{row}", status_code=201)
+@app.post(
+    "/api/runs/import/nebius/{row}", status_code=201, dependencies=[LOGIN_REQUIRED]
+)
 def import_nebius_run(response: Response, row: int = Path(ge=0)):
     # Each nebius row is one run, so importing it again returns the stored run.
     with database_errors():
@@ -131,7 +264,7 @@ MAX_UPLOAD_FILE_BYTES = MAX_UPLOAD_FILE_MB * 1024 * 1024
 IMPORT_FAILED_MESSAGE = "The run could not be imported"
 
 
-@app.post("/api/runs/import/files")
+@app.post("/api/runs/import/files", dependencies=[LOGIN_REQUIRED])
 def import_run_files(files: list[UploadFile]):
     # Each file is imported on its own, and the results are in the order of the files.
     # Uploading a file again stores its run again. Once the file count is checked, every
@@ -307,7 +440,9 @@ def list_swe_chat_sessions(
     }
 
 
-@app.post("/api/runs/import/swe-chat/{row}", status_code=201)
+@app.post(
+    "/api/runs/import/swe-chat/{row}", status_code=201, dependencies=[LOGIN_REQUIRED]
+)
 def import_swe_chat_session(response: Response, row: int = Path(ge=0)):
     """Import the SWE-chat session in this row: 201 with the new run's id, 200 with the
     stored run's id if the session is already imported, 404 for a row the dataset doesn't

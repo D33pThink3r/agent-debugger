@@ -104,6 +104,7 @@ export class ApiError extends Error {
 
 // The status codes the frontend tells apart, as backend/main.py sends them.
 const STATUS = {
+  notLoggedIn: 401, // a change from a browser that isn't logged in (require_login)
   notFound: 404, // no run with this id
   invalid: 422, // an id the backend doesn't accept, or a SWE-chat session it can't import
   huggingFace: 502, // Hugging Face couldn't be reached or sent something unexpected
@@ -111,6 +112,11 @@ const STATUS = {
 
 function hasStatus(error: unknown, ...statuses: number[]): boolean {
   return error instanceof ApiError && statuses.includes(error.status);
+}
+
+// The backend refused a change because this browser isn't logged in, or its login ended.
+export function isNotLoggedIn(error: unknown): boolean {
+  return hasStatus(error, STATUS.notLoggedIn);
 }
 
 // The backend has no run with the asked id: it doesn't exist, or isn't a valid id.
@@ -151,12 +157,51 @@ const API_URL = import.meta.env.DEV
   ? "http://localhost:8000"
   : `https://be.${window.location.hostname}`;
 
+const LOGIN_PATH = "/auth/login";
+
+// Called on every 401 but a refused login key: the login session ended, so whoever keeps
+// the login state (loginStore.ts) hears it from one place, for every request that changes
+// data.
+let onNotLoggedIn = () => {};
+export function whenNotLoggedIn(callback: () => void): void {
+  onNotLoggedIn = callback;
+}
+
+// credentials: "include" sends the login session's cookie with every request, although the
+// backend is on another origin (be.<host>), and keeps the cookie that logging in sets.
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, options);
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    credentials: "include",
+  });
   if (!response.ok) {
+    if (response.status === STATUS.notLoggedIn && path !== LOGIN_PATH) {
+      onNotLoggedIn();
+    }
     throw new ApiError(response.status, await readDetail(response));
   }
+  // 204 No Content (logging in and out) has no body to read.
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+// Whether this browser is logged in. Being logged out is an answer, not an error.
+export async function getLoggedIn(): Promise<boolean> {
+  const result = await request<{ logged_in: boolean }>("/auth/me");
+  return result.logged_in;
+}
+
+// Log in with the shared demo login key. A wrong key is an ApiError with isNotLoggedIn.
+export function logIn(key: string): Promise<void> {
+  return request<void>(LOGIN_PATH, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key }),
+  });
+}
+
+export function logOut(): Promise<void> {
+  return request<void>("/auth/logout", { method: "POST" });
 }
 
 export async function importNebiusRun(row: number): Promise<number> {
