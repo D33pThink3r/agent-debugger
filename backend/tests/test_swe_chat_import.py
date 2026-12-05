@@ -11,6 +11,7 @@ import pytest
 import db
 import swe_chat
 from conftest import client
+from hugging_face import FILTER_URL, ROWS_URL
 
 TRANSCRIPT = (Path(__file__).parent / "fixtures" / "claude-code-transcript.jsonl").read_bytes()
 TOO_LARGE = swe_chat.MAX_TRANSCRIPT_BYTES + 1
@@ -57,6 +58,12 @@ ROWS = [
 ]
 
 
+def is_importable_row(row: dict) -> bool:
+    """What swe_chat.IMPORTABLE_WHERE keeps: a Claude Code session with a transcript path."""
+    path = row.get("transcript_path")
+    return row["agent"] == swe_chat.CLAUDE_CODE and path is not None and path != ""
+
+
 class FakeHuggingFace:
     def __init__(self) -> None:
         self.row_calls: list[dict] = []
@@ -69,14 +76,17 @@ def hugging_face(monkeypatch: pytest.MonkeyPatch) -> FakeHuggingFace:
     fake = FakeHuggingFace()
 
     def fake_get(url: str, params: dict, headers: dict, timeout: float):
-        fake.row_calls.append(params)
-        start, end = params["offset"], min(params["offset"] + params["length"], len(ROWS))
-        rows = [
-            {"row_idx": i, "row": ROWS[i], "truncated_cells": []} for i in range(start, end)
-        ]
+        fake.row_calls.append({"url": url, **params})
+        found = list(enumerate(ROWS))
+        if url == FILTER_URL:
+            # Hugging Face's /filter: the rows its where clause keeps, with their row numbers.
+            assert params["where"] == swe_chat.IMPORTABLE_WHERE
+            found = [(i, row) for i, row in found if is_importable_row(row)]
+        page = found[params["offset"] : params["offset"] + params["length"]]
+        rows = [{"row_idx": i, "row": row, "truncated_cells": []} for i, row in page]
         return httpx.Response(
             200,
-            json={"rows": rows, "num_rows_total": len(ROWS)},
+            json={"rows": rows, "num_rows_total": len(found)},
             request=httpx.Request("GET", url),
         )
 
@@ -137,11 +147,13 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
 def test_the_session_list(hugging_face, database):
     database["ids"]["s-failed"] = 7
 
-    response = client.get("/api/datasets/swe-chat/sessions", params={"offset": 0, "limit": 3})
+    response = client.get("/api/datasets/swe-chat/sessions", params={"offset": 0, "limit": 2})
 
     assert response.status_code == 200
+    # Only the sessions that can be imported, each with its row in the whole dataset: the
+    # Gemini CLI session in row 1 is left out. total counts the importable sessions.
     assert response.json() == {
-        "total": len(ROWS),
+        "total": sum(is_importable_row(row) for row in ROWS),
         "sessions": [
             {
                 "row": 0,
@@ -153,18 +165,7 @@ def test_the_session_list(hugging_face, database):
                 "score": 72.0,
                 "solved": True,
                 "importable": True,
-                "run_id": None,
-            },
-            {
-                "row": 1,
-                "session_id": "s-gemini",
-                "repo": "acme/widgets",
-                "created_at": "2026-01-22T10:00:00Z",
-                "agent": "Gemini CLI",
-                "tool_call_count": 3,
-                "score": 90.0,
-                "solved": True,
-                "importable": False,
+                "why_not_importable": None,
                 "run_id": None,
             },
             {
@@ -177,20 +178,47 @@ def test_the_session_list(hugging_face, database):
                 "score": None,
                 "solved": False,
                 "importable": True,
+                "why_not_importable": None,
                 "run_id": 7,
             },
         ],
     }
-    # Asked with /rows on the sessions config, by row number.
+    # Asked with /filter on the sessions config, from the first importable session on.
     assert hugging_face.row_calls == [
         {
+            "url": FILTER_URL,
             "dataset": "SALT-NLP/SWE-chat",
             "config": "sessions",
             "split": "train",
+            "where": swe_chat.IMPORTABLE_WHERE,
             "offset": 0,
-            "length": 3,
+            "length": 2,
         }
     ]
+
+
+def test_the_session_list_leaves_out_sessions_that_cannot_be_imported(hugging_face, database):
+    response = client.get("/api/datasets/swe-chat/sessions", params={"offset": 0, "limit": 50})
+
+    sessions = response.json()["sessions"]
+    assert [s["session_id"] for s in sessions] == [
+        "s-solved", "s-failed", "s-large", "s-large-unsaid", "s-odd", "s-gone", "s-nul",
+        "s-escape",
+    ]
+    # Hugging Face can't check a transcript path, so a path that leaves the dataset is
+    # listed, and the row says why it can't be imported.
+    escape = sessions[-1]
+    assert escape["importable"] is False
+    assert escape["why_not_importable"] == "The session's transcript path is not valid"
+
+
+def test_import_looks_up_the_row_in_the_whole_dataset(hugging_face, database):
+    # Row 2 is the second importable session, but the import asks for row 2 itself.
+    assert client.post("/api/runs/import/swe-chat/2").status_code == 201
+
+    assert hugging_face.row_calls[0]["url"] == ROWS_URL
+    assert hugging_face.row_calls[0]["offset"] == 2
+    assert database["saved"][0]["swe_chat_session"] == "s-failed"
 
 
 def test_a_session_page_is_fetched_once(hugging_face, database):
@@ -312,26 +340,9 @@ def test_the_token_goes_with_the_transcript_request(hugging_face, database, monk
     assert sent == [{"Authorization": "Bearer hf_test_token"}]
 
 
-def test_a_page_with_rows_without_a_transcript_still_lists_every_row(hugging_face, database):
-    response = client.get("/api/datasets/swe-chat/sessions", params={"offset": 5, "limit": 5})
-
-    assert response.status_code == 200
-    sessions = response.json()["sessions"]
-    assert [(s["row"], s["session_id"], s["importable"]) for s in sessions] == [
-        (5, "s-no-path", False),
-        (6, "s-empty-path", False),
-        (7, "s-odd", True),
-        (8, "s-gone", True),
-        (9, "s-nul", True),
-    ]
-    # A number in session_success is a score like a numeric string.
-    assert [s["score"] for s in sessions[:2]] == [80.0, 80.0]
-
-
 def test_import_a_session_whose_transcript_path_leaves_the_dataset(hugging_face, database):
-    listed = client.get("/api/datasets/swe-chat/sessions", params={"offset": 10, "limit": 1})
-    assert listed.json()["sessions"][0]["importable"] is False
-
+    # The list shows it as not importable
+    # (test_the_session_list_leaves_out_sessions_that_cannot_be_imported).
     response = client.post("/api/runs/import/swe-chat/10")
 
     assert response.status_code == 422

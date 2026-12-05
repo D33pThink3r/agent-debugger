@@ -29,6 +29,13 @@ DATASET = "SALT-NLP/SWE-chat"
 FILES_URL = f"https://huggingface.co/datasets/{DATASET}/resolve/main/"
 # The agent column of a Claude Code session, exactly as the dataset writes it.
 CLAUDE_CODE = "Claude Code"
+# The sessions the import popup lists, as a where clause for Hugging Face's /filter: Claude
+# Code sessions with a transcript path, the checks of Session.why_not_importable that
+# Hugging Face can make. A path that leaves the dataset is still listed, and its row says so.
+IMPORTABLE_WHERE = (
+    f"\"agent\" = '{CLAUDE_CODE}' AND \"transcript_path\" IS NOT NULL"
+    " AND \"transcript_path\" != ''"
+)
 # A session whose score (session_success) is this or more counts as solved.
 SOLVED_SCORE = 70
 MAX_TRANSCRIPT_MB = 5
@@ -151,14 +158,34 @@ NEEDED_COLUMNS = {"session_id", "agent", "transcript_path"}
 
 
 def fetch_sessions(offset: int, length: int) -> tuple[list[Session], int]:
-    """Fetch up to `length` sessions in one request, from row `offset` on, with the
+    """Fetch up to `length` sessions in one request, from dataset row `offset` on, with the
     dataset's number of sessions. Past the last row, the list is empty.
 
     The dataset is gated, so the request carries HF_TOKEN. Raises like
     hugging_face.fetch_rows (UnexpectedAnswerError also for a row read_session can't read).
     """
+    return fetch_matching_sessions(offset, length, where=None)
+
+
+def fetch_importable_sessions(offset: int, length: int) -> tuple[list[Session], int]:
+    """Like fetch_sessions, but only the sessions IMPORTABLE_WHERE matches: offset and the
+    number of sessions count those, and each session keeps its row in the whole dataset,
+    which is the row an import asks for."""
+    return fetch_matching_sessions(offset, length, where=IMPORTABLE_WHERE)
+
+
+def fetch_matching_sessions(
+    offset: int, length: int, where: str | None
+) -> tuple[list[Session], int]:
+    """fetch_sessions and fetch_importable_sessions: every session, or those `where` keeps."""
     rows, total = hugging_face.fetch_rows(
-        DATASET, "sessions", offset, length, whole_columns=NEEDED_COLUMNS, send_token=True
+        DATASET,
+        "sessions",
+        offset,
+        length,
+        whole_columns=NEEDED_COLUMNS,
+        send_token=True,
+        where=where,
     )
     return [read_session(row, values) for row, values in rows], total
 

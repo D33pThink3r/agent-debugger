@@ -16,7 +16,7 @@ import { Link } from "react-router";
 import { ResultLabel } from "./ResultLabel";
 import { runPath } from "./routes";
 import { RESULT_STYLES, type ResultLabelStyle } from "./stepResults";
-import { TARGET_SIZE, WEIGHT, WRAP } from "./theme";
+import { TARGET_SIZE, WEIGHT } from "./theme";
 import classes from "./RunTableParts.module.css";
 
 // The API says solved: true or false; filters and Result columns use these words.
@@ -156,7 +156,12 @@ export function TaskCell({
     // The Task column takes the space the others leave (width 100%), and maxWidth 0 stops
     // a long title from widening it, so the title is cut instead.
     <Table.Td style={{ width: "100%", maxWidth: 0, minWidth: TASK_MIN_WIDTH }}>
-      <Text inherit ff="monospace" style={WRAP}>
+      <Text
+        inherit
+        ff="monospace"
+        className={classes.taskName}
+        title={instanceId}
+      >
         {runId === undefined ? (
           instanceId
         ) : (

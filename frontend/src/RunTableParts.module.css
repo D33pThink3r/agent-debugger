@@ -19,6 +19,25 @@
   text-decoration-line: underline;
 }
 
+/* A task's name. On a phone it stays on one line and is cut, as its title is: a long name,
+   such as a SWE-chat session id, would wrap to several lines of monospace and make each row
+   tall, so the list would show only a few runs (§2 visual hierarchy). The title attribute
+   shows it whole on hover, and screen readers read it in full anyway. From sm a long name
+   wraps anywhere instead, so it never widens the table: the same rule as WRAP in theme.ts,
+   which CSS can't import, so keep the two in step. */
+.taskName {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .taskName {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* Stretched over the row, so a click anywhere in it opens the run. */
 .runName::after {
   content: "";

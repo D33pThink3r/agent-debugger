@@ -132,7 +132,10 @@ def test_nebius_refused_by_hugging_face_is_a_502_like_any_other_error(monkeypatc
     response = client.get(NEBIUS_PAGE)
 
     assert response.status_code == 502
-    assert response.json() == {"detail": "Hugging Face could not be reached"}
+    # The whole message for the person, with what to do: waiting can fix this one.
+    assert response.json() == {
+        "detail": "Hugging Face could not be reached. Try again in a moment"
+    }
 
 
 @pytest.mark.parametrize(

@@ -30,6 +30,9 @@ components:
     health: /healthz
     extraEnvFrom:
     - secretRef: mosaic-pg-app
+    # HF_TOKEN for the gated SWE-chat dataset. Created by hand in the namespace, never in
+    # the repo: kubectl create secret generic mosaic-hf --from-literal=HF_TOKEN=...
+    - secretRef: mosaic-hf
     extraEnv:
       DATABASE_URL: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)"
     ingress:
