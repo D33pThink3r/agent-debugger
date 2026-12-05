@@ -214,7 +214,8 @@ export const resolver: CSSVariablesResolver = (theme) => ({
 });
 
 // Shared style values that are not Mantine props.
-// Long lines wrap anywhere, so a path or URL never forces a sideways scroll.
+// Long lines wrap anywhere, so a path or URL never forces a sideways scroll. .taskName in
+// RunTableParts.module.css has the same rule from sm: keep the two in step.
 export const WRAP = {
   whiteSpace: "pre-wrap",
   overflowWrap: "anywhere",
@@ -292,9 +293,10 @@ export const DATASET_ROW_ESTIMATE = 72;
 // width it can, so a width on a cell is ignored; a header cell's content holds the column
 // open instead, and the cells' horizontal padding (TABLE_SPACING) adds 32. The last column:
 // the Import button (68 px), and from sm "Imported" and "Open" (103 px). The Result column,
-// from sm: the wider result, "Solved" (67 px). Each on the 4 px grid.
+// from sm: the widest result, a SWE-chat session's "No score" (80 px; "Solved" is 67).
+// Each on the 4 px grid.
 export const IMPORT_COLUMN_WIDTH = { base: 68, sm: 104 } as const;
-export const RESULT_COLUMN_WIDTH = 68;
+export const RESULT_COLUMN_WIDTH = 80;
 // The run screen's AEN band, in px: its least height is the tallest closed centre card in
 // the sample run (212 px, a rejected edit whose summary wraps at 360 px), on the 4 px
 // grid. On a taller screen the band grows to fill it (#13).

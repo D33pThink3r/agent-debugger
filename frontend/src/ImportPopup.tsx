@@ -1,6 +1,7 @@
-import { Modal, Tabs } from "@mantine/core";
+import { useState } from "react";
+import { Modal, SegmentedControl, Stack, Tabs } from "@mantine/core";
 import { useWindowEvent } from "@mantine/hooks";
-import { DatasetRuns } from "./DatasetRuns";
+import { DATASETS, type DatasetChoice } from "./datasets";
 import { usePopupSettings } from "./hooks";
 import { RunUpload } from "./RunUpload";
 import { IMPORT_RUNS } from "./text";
@@ -18,6 +19,10 @@ interface ImportPopupProps {
 // "Open" link leads to a run page, which takes the library and this popup off the screen.
 export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
   const { isPhone, closeButtonSize, motion } = usePopupSettings();
+  // The dataset the first tab lists. Kept while the popup is closed, as the lists are.
+  const [choice, setChoice] = useState<DatasetChoice>(DATASETS[0].value);
+  const chosen =
+    DATASETS.find((dataset) => dataset.value === choice) ?? DATASETS[0];
 
   // A file dropped anywhere but the dropzone would make the browser open it and leave the
   // app. While the popup is open, such a drop is refused: the cursor shows it, and nothing
@@ -58,7 +63,25 @@ export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
           <Tabs.Tab value="upload">Upload files</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="dataset" className={phoneFill.fill}>
-          <DatasetRuns onImported={onImported} />
+          {/* More room under the switch than between the status line and the list, so the
+              status line reads as part of the list it describes (§2 Gestalt proximity). */}
+          <Stack gap="md" className={phoneFill.fill}>
+            {/* One list at a time, chosen with the same control as the run library's filter
+                (§2 Nielsen: consistency). Each dataset keeps its loaded rows and imports
+                while the other is shown (datasetRunsStore.ts). At its own width, on the
+                left, rather than stretched across the popup like a heading. */}
+            <SegmentedControl
+              aria-label="Dataset"
+              data={DATASETS.map(({ value, label }) => ({ value, label }))}
+              value={choice}
+              onChange={(value) => setChoice(value as DatasetChoice)}
+              transitionDuration={motion.duration}
+              transitionTimingFunction={motion.timingFunction}
+              style={{ alignSelf: "flex-start" }}
+            />
+            {/* A key per dataset, so each starts with its own scroll and focus. */}
+            <chosen.List key={chosen.value} onImported={onImported} />
+          </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="upload">
           <RunUpload onImported={onImported} />

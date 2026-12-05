@@ -1,9 +1,11 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentType,
   type ReactNode,
   type Ref,
 } from "react";
@@ -22,24 +24,17 @@ import {
   useVirtualizer,
   type Range,
 } from "@tanstack/react-virtual";
-import type { DatasetRun } from "./api";
 import {
-  hasMoreRuns,
-  importDatasetRun,
-  loadNextPage,
-  useDatasetRuns,
-  type DatasetRunsState,
+  hasMoreRows,
+  type DatasetRow,
+  type DatasetRowsState,
+  type DatasetStore,
   type RowImport,
 } from "./datasetRunsStore";
 import { ErrorMessage } from "./ErrorMessage";
-import {
-  OpenRunLink,
-  RunRegion,
-  RunResultLabel,
-  TaskCell,
-} from "./RunTableParts";
+import { OpenRunLink, RunRegion } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
-import { failureHint } from "./text";
+import { failureHint, NUMBER_FORMAT } from "./text";
 import {
   DATASET_ROW_ESTIMATE,
   FOCUS_RING_ROOM,
@@ -64,23 +59,44 @@ const COLUMN_COUNT = 3;
 // aria-rowindex counts from 1, and the header row is row 1, so the first run is row 2.
 const FIRST_RUN_ROW_INDEX = 2;
 
-// Counts in the reader's own format, for example "80,036".
-const NUMBER_FORMAT = new Intl.NumberFormat();
-
-// People count from 1: dataset row 0 is run 1.
-function runNumber(run: DatasetRun): string {
-  return NUMBER_FORMAT.format(run.row + 1);
+// One dataset the import popup lists (datasets.tsx): its store, its words, and how its rows
+// look. The list, its loading, focus and import handling are the same for every dataset.
+export interface DatasetList<T extends DatasetRow> {
+  store: DatasetStore<T>;
+  name: string; // the rows, in a sentence: "nebius runs", "SWE-chat sessions"
+  noun: string; // one row, in a sentence: "run", "session"
+  mainHeader: string; // the first column's header: "Task", "Session"
+  // The first cell: what the row is, then `children`, which the list adds (the result
+  // below sm, an import's error).
+  MainCell: ComponentType<{ row: T; children: ReactNode }>;
+  Result: ComponentType<{ row: T }>; // the Result column, and below sm in the first cell
+  // Why the row can't be imported, for the person, or null if it can. The row shows it and
+  // turns its Import button off.
+  whyNotImportable: (row: T) => string | null;
 }
 
-// The status line: "Loading dataset runs …" before the first page, then "40 of 80,036 runs
+// "nebius runs" → "Nebius runs", at the start of a sentence or a name.
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// People count from 1: dataset row 0 is run 1.
+function rowNumber({ row }: DatasetRow): string {
+  return NUMBER_FORMAT.format(row + 1);
+}
+
+// The status line: "Loading nebius runs …" before the first page, then "40 of 80,036 runs
 // loaded". Empty while the first page failed: the error is in the list.
-function describeRuns({ runs, total, nextPage }: DatasetRunsState): string {
+function describeRows(
+  { rows, total, nextPage }: DatasetRowsState<DatasetRow>,
+  { name, noun }: Pick<DatasetList<DatasetRow>, "name" | "noun">,
+): string {
   if (total === null) {
-    return nextPage.status === "loading" ? "Loading dataset runs …" : "";
+    return nextPage.status === "loading" ? `Loading ${name} …` : "";
   }
-  if (total === 0) return "No runs";
-  const loaded = NUMBER_FORMAT.format(runs.length);
-  return `${loaded} of ${NUMBER_FORMAT.format(total)} runs loaded`;
+  if (total === 0) return `No ${noun}s`;
+  const loaded = NUMBER_FORMAT.format(rows.length);
+  return `${loaded} of ${NUMBER_FORMAT.format(total)} ${noun}s loaded`;
 }
 
 // Shown in place of the Import button: the row's state, "Imported", and a link to the run's
@@ -122,52 +138,65 @@ function useTakeFocus(take: boolean) {
   }, []);
 }
 
-interface DatasetRunRowProps {
-  run: DatasetRun;
-  index: number; // in the loaded runs
+interface DatasetRowProps<T extends DatasetRow> {
+  dataset: DatasetList<T>;
+  row: T;
+  index: number; // in the loaded rows
   rowImport: RowImport | undefined;
   // Its Import button or "Open" link takes the focus (useTakeFocus): after its import, because
-  // the button the focus was on is gone, or as the first new run after "Load more runs".
+  // the button the focus was on is gone, or as the first new row after "Load more".
   takeFocus: boolean;
   measureRef: (row: HTMLTableRowElement | null) => void; // the list measures the row
-  onImport: (run: DatasetRun) => void;
+  onImport: (row: T) => void;
 }
 
-function DatasetRunRow({
-  run,
+function DatasetRowView<T extends DatasetRow>({
+  dataset,
+  row,
   index,
   rowImport,
   takeFocus,
   measureRef,
   onImport,
-}: DatasetRunRowProps) {
+}: DatasetRowProps<T>) {
+  const { MainCell, Result, noun } = dataset;
   const actionRef = useTakeFocus(takeFocus);
-  const runId = rowImport?.status === "imported" ? rowImport.runId : run.run_id;
+  const reasonId = useId();
+  const runId = rowImport?.status === "imported" ? rowImport.runId : row.run_id;
+  const whyNot = dataset.whyNotImportable(row);
   // For screen readers, after "Import" or "Open": tells rows with the same task apart.
-  const hiddenLabel = `run ${runNumber(run)}`;
+  const hiddenLabel = `${noun} ${rowNumber(row)}`;
   return (
     <Table.Tr
       ref={measureRef}
       data-index={index}
       aria-rowindex={index + FIRST_RUN_ROW_INDEX}
     >
-      <TaskCell instanceId={run.instance_id} title={run.task_title}>
+      <MainCell row={row}>
+        {/* Says why its Import button is off, in the backend's words (§2 Nielsen: help
+            users recognize errors). The button points to it, so a screen reader reads it
+            with the button too (§1). */}
+        {whyNot !== null && (
+          <Text size="sm" c="dimmed" id={reasonId}>
+            {whyNot}
+          </Text>
+        )}
         <Box hiddenFrom="sm" fz="sm">
-          <RunResultLabel solved={run.solved} />
+          <Result row={row} />
         </Box>
-        {/* Next to the run it belongs to (§2 error messages). Not announced here: the row
+        {/* Next to the row it belongs to (§2 error messages). Not announced here: the row
             is rendered again each time it scrolls into view, so handleImport announces the
             failure once (§1 live updates). */}
         {rowImport?.status === "error" && (
           <Box mt="xs">
             <ErrorMessage size="sm" announce={false}>
-              The run could not be imported. {failureHint(rowImport.error)}
+              The {noun} could not be imported. {failureHint(rowImport.error)}
             </ErrorMessage>
           </Box>
         )}
-      </TaskCell>
+      </MainCell>
       <Table.Td visibleFrom="sm" style={NOWRAP}>
-        <RunResultLabel solved={run.solved} />
+        <Result row={row} />
       </Table.Td>
       <Table.Td ta="right">
         {runId !== null ? (
@@ -177,13 +206,17 @@ function DatasetRunRow({
             runId={runId}
           />
         ) : (
-          // Quiet, so a list of them doesn't outshout the runs (§2 visual hierarchy).
+          // Quiet, so a list of them doesn't outshout the rows (§2 visual hierarchy). Off
+          // for a row the backend can't import, which the first cell says (§2 Nielsen:
+          // error prevention); it keeps its place, so the column doesn't shift (§4 CLS).
           <Button
             ref={actionRef}
             variant="default"
             size="xs"
+            disabled={whyNot !== null}
+            aria-describedby={whyNot === null ? undefined : reasonId}
             loading={rowImport?.status === "importing"}
-            onClick={() => onImport(run)}
+            onClick={() => onImport(row)}
           >
             Import
             <VisuallyHidden component="span">{` ${hiddenLabel}`}</VisuallyHidden>
@@ -214,19 +247,23 @@ function SpacerRow({ height }: { height: number }) {
 // scroll (§1 keyboard). Nothing once every run is loaded, or while the first page loads,
 // which the status line says.
 function ListEnd({
-  datasetRuns,
+  datasetRows,
+  name,
+  noun,
   focusWaiting,
   onLoad,
   ref,
 }: {
-  datasetRuns: DatasetRunsState;
-  // A run waits for the focus, because it was on "Load more runs" or "Try again" when the
+  datasetRows: DatasetRowsState<DatasetRow>;
+  name: string; // the dataset's words (DatasetList)
+  noun: string;
+  // A row waits for the focus, because it was on "Load more" or "Try again" when the
   // page started loading. If the page fails instead, the new "Try again" takes it.
   focusWaiting: boolean;
   onLoad: () => void;
   ref: Ref<HTMLDivElement>;
 }) {
-  const { runs, nextPage } = datasetRuns;
+  const { rows, nextPage } = datasetRows;
   const retryRef = useTakeFocus(focusWaiting && nextPage.status === "error");
   let content: ReactNode = null;
   if (nextPage.status === "error") {
@@ -235,23 +272,23 @@ function ListEnd({
       // (§2 error messages, #12 readable line length).
       <Box maw={READING_WIDTH}>
         <ErrorMessage size="sm" onRetry={onLoad} retryRef={retryRef}>
-          {runs.length === 0 ? "The dataset runs" : "More dataset runs"} could
-          not be loaded. {failureHint(nextPage.error)}
+          {rows.length === 0 ? `The ${name}` : `More ${name}`} could not be
+          loaded. {failureHint(nextPage.error)}
         </ErrorMessage>
       </Box>
     );
   } else if (nextPage.status === "loading") {
-    if (runs.length > 0) {
+    if (rows.length > 0) {
       content = (
         <Text size="sm" c="dimmed">
-          Loading more runs …
+          Loading more {noun}s …
         </Text>
       );
     }
-  } else if (hasMoreRuns(datasetRuns)) {
+  } else if (hasMoreRows(datasetRows)) {
     content = (
       <Button variant="default" size="xs" onClick={onLoad}>
-        Load more runs
+        Load more {noun}s
       </Button>
     );
   }
@@ -269,17 +306,23 @@ function ListEnd({
   );
 }
 
-interface DatasetRunsProps {
+interface DatasetRunsProps<T extends DatasetRow> {
+  dataset: DatasetList<T>;
   onImported: () => void; // a run was stored, so the run library loads again
 }
 
-// The import popup's first tab: the nebius dataset as one list that scrolls, with an Import
-// button per run. Only the rows in view are rendered (§4 long lists), and the next page loads
-// as the reader nears the end. The loaded runs are kept outside the popup (datasetRunsStore.ts).
-export function DatasetRuns({ onImported }: DatasetRunsProps) {
-  const datasetRuns = useDatasetRuns();
-  const { runs, total, nextPage, imports } = datasetRuns;
-  const hasMore = hasMoreRuns(datasetRuns);
+// The import popup's first tab: one dataset as one list that scrolls, with an Import button
+// per row. Only the rows in view are rendered (§4 long lists), and the next page loads as the
+// reader nears the end. The loaded rows are kept outside the popup (datasetRunsStore.ts).
+// Give it a key per dataset, so a switch to another starts with its own scroll and focus.
+export function DatasetRuns<T extends DatasetRow>({
+  dataset,
+  onImported,
+}: DatasetRunsProps<T>) {
+  const { store, name, noun, mainHeader } = dataset;
+  const datasetRows = store.useRows();
+  const { rows: runs, total, nextPage, imports } = datasetRows;
+  const hasMore = hasMoreRows(datasetRows);
   // The row imported last, whose "Open" takes the focus.
   const [lastImported, setLastImported] = useState<number | null>(null);
   // Told to screen readers: an import started or finished (§1 live updates).
@@ -365,22 +408,23 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
     if (listEndRef.current?.contains(document.activeElement)) {
       setPendingFocusIndex(runs.length);
     }
-    void loadNextPage();
+    void store.loadNextPage();
   }
 
-  async function handleImport(run: DatasetRun) {
-    setAnnouncement(`Importing run ${runNumber(run)} …`);
-    const result = await importDatasetRun(run.row);
+  async function handleImport(run: T) {
+    const label = `${noun} ${rowNumber(run)}`;
+    setAnnouncement(`Importing ${label} …`);
+    const result = await store.importRow(run.row);
     if (result.status === "imported") {
       // The row now shows "Imported" and its "Open" link.
       setLastImported(run.row);
-      setAnnouncement(`Run ${runNumber(run)} imported`);
+      setAnnouncement(`${capitalize(label)} imported`);
       onImported();
     } else {
       // The row shows the error and what to do but doesn't announce it, so this says both
       // (§2 error messages).
       setAnnouncement(
-        `Run ${runNumber(run)} could not be imported. ${failureHint(result.error)}`,
+        `${capitalize(label)} could not be imported. ${failureHint(result.error)}`,
       );
     }
   }
@@ -399,9 +443,10 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
     }
     const run = runs[item.index];
     rows.push(
-      <DatasetRunRow
+      <DatasetRowView
         key={item.key}
-        run={run}
+        dataset={dataset}
+        row={run}
         index={item.index}
         rowImport={imports[run.row]}
         takeFocus={item.index === pendingFocusIndex || run.row === lastImported}
@@ -419,7 +464,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
   return (
     <Stack gap="sm" className={phoneFill.fill}>
       <VisuallyHidden role="status">{announcement}</VisuallyHidden>
-      <StatusLine>{describeRuns(datasetRuns)}</StatusLine>
+      <StatusLine>{describeRows(datasetRows, dataset)}</StatusLine>
 
       {/* The region draws the list's focus ring (DatasetRuns.module.css, §1 keyboard). */}
       <RunRegion className={`${phoneFill.fill} ${classes.region}`}>
@@ -435,7 +480,7 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
           }}
           tabIndex={0}
           role="region"
-          aria-label="Dataset runs"
+          aria-label={capitalize(name)}
           aria-busy={nextPage.status === "loading"}
         >
           {/* The header stays in view while the runs scroll under it. Screen readers get
@@ -447,10 +492,10 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
           >
             <Table.Thead ref={headerRef}>
               <Table.Tr aria-rowindex={1}>
-                <Table.Th>Task</Table.Th>
+                <Table.Th>{mainHeader}</Table.Th>
                 {/* Below the sm breakpoint the result moves under the task, so the task gets
                     the width (as the run library's date). The Box holds the column as wide as
-                    "Solved", so it doesn't change as solved rows scroll in (§4 CLS). */}
+                    the widest result, so it doesn't change as rows scroll in (§4 CLS). */}
                 <Table.Th visibleFrom="sm" style={NOWRAP}>
                   <Box miw={RESULT_COLUMN_WIDTH}>Result</Box>
                 </Table.Th>
@@ -482,7 +527,9 @@ export function DatasetRuns({ onImported }: DatasetRunsProps) {
           </Table>
           <ListEnd
             ref={listEndRef}
-            datasetRuns={datasetRuns}
+            datasetRows={datasetRows}
+            name={name}
+            noun={noun}
             focusWaiting={pendingFocusIndex !== null}
             onLoad={loadMore}
           />

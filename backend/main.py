@@ -63,6 +63,11 @@ def database_errors() -> Iterator[None]:
         raise HTTPException(status_code=503, detail=DATABASE_DOWN_MESSAGE) from e
 
 
+# The 502's message when Hugging Face can't be reached. The frontend shows a 502's detail as
+# it is, so the message says what to do too: waiting can fix this one, unlike a missing token.
+HUGGING_FACE_DOWN_MESSAGE = "Hugging Face could not be reached. Try again in a moment"
+
+
 @contextmanager
 def hugging_face_errors() -> Iterator[None]:
     """Turn 'Hugging Face can't be reached, sent something we can't read, or doesn't have
@@ -73,7 +78,7 @@ def hugging_face_errors() -> Iterator[None]:
     except HuggingFaceAccessError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
     except httpx.HTTPError as e:
-        raise HTTPException(status_code=502, detail="Hugging Face could not be reached") from e
+        raise HTTPException(status_code=502, detail=HUGGING_FACE_DOWN_MESSAGE) from e
     except (UnexpectedAnswerError, NebiusError, TranscriptNotFoundError) as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
 
@@ -166,7 +171,8 @@ def import_run_files(files: list[UploadFile]):
 # sends a nebius page with the runs' full trajectories, about 70 KB each, and the backend
 # reads all of it to send only a summary.
 MAX_DATASET_PAGE = 50
-# The most pages each of get_dataset_page (nebius) and get_swe_chat_page keeps. A page holds
+# The most pages each of get_dataset_page (nebius), get_swe_chat_page and
+# get_importable_swe_chat_page keeps. A page holds
 # at most MAX_DATASET_PAGE rows (DatasetRun or swe_chat.Session), usually a few hundred bytes
 # each, so about 15 KB, and each cache about 4 MB. An estimate, not a bound: a task title is
 # one line of the task, and a session's repo a name, but no length is enforced.
@@ -248,9 +254,20 @@ class SweChatPage(NamedTuple):
 # aren't kept. A session is a few hundred bytes without its transcript, which is never cached.
 @lru_cache(maxsize=DATASET_PAGE_CACHE_SIZE)
 def get_swe_chat_page(offset: int, limit: int) -> SweChatPage:
-    """Return the page of up to `limit` SWE-chat sessions from row `offset` on, fetched from
-    Hugging Face the first time and then kept in memory. Raises like swe_chat.fetch_sessions."""
+    """Return the page of up to `limit` SWE-chat sessions from dataset row `offset` on,
+    fetched from Hugging Face the first time and then kept in memory. The import looks a
+    row up with it. Raises like swe_chat.fetch_sessions."""
     sessions, total = swe_chat.fetch_sessions(offset, limit)
+    return SweChatPage(tuple(sessions), total)
+
+
+# Its own cache, because its offset counts importable sessions, not dataset rows.
+@lru_cache(maxsize=DATASET_PAGE_CACHE_SIZE)
+def get_importable_swe_chat_page(offset: int, limit: int) -> SweChatPage:
+    """Like get_swe_chat_page, but only the sessions that can be imported, from the
+    `offset`-th of them on (swe_chat.fetch_importable_sessions). The import popup lists
+    these. Raises like swe_chat.fetch_importable_sessions."""
+    sessions, total = swe_chat.fetch_importable_sessions(offset, limit)
     return SweChatPage(tuple(sessions), total)
 
 
@@ -259,8 +276,11 @@ def list_swe_chat_sessions(
     offset: int = Query(0, ge=0),
     limit: int = Query(ge=1, le=MAX_DATASET_PAGE),
 ):
+    # Only the sessions that can be imported: the others are spread through the dataset, and
+    # a list of them would be mostly rows without an Import. offset and total count the
+    # importable sessions; each keeps its dataset row, which the import takes.
     with hugging_face_errors():
-        page = get_swe_chat_page(offset, limit)
+        page = get_importable_swe_chat_page(offset, limit)
     # Not cached: read on every request, so a session imported a moment ago shows its run id.
     with database_errors():
         run_ids = db.find_swe_chat_runs([s.session_id for s in page.sessions])
@@ -277,6 +297,8 @@ def list_swe_chat_sessions(
                 "score": s.score,
                 "solved": s.solved,
                 "importable": s.importable,
+                # Why it can't be imported, for the person; null if it can.
+                "why_not_importable": s.why_not_importable,
                 # null until this session is imported.
                 "run_id": run_ids.get(s.session_id),
             }

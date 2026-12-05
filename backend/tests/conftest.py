@@ -1,7 +1,7 @@
 """What the backend tests share: the test client, a run, and steps and pairs as the code
 passes them. Also fixtures that run before every test, in every file: one clears the pages
-of dataset runs (get_dataset_page) and of SWE-chat sessions (get_swe_chat_page) that the
-backend keeps, one unsets HF_TOKEN.
+of dataset runs (get_dataset_page) and of SWE-chat sessions (get_swe_chat_page and
+get_importable_swe_chat_page) that the backend keeps, one unsets HF_TOKEN.
 
 pytest loads this file first. The tests import from it, as `from conftest import ...`.
 """
@@ -24,6 +24,7 @@ def clear_page_caches():
     test gets another's pages."""
     main.get_dataset_page.cache_clear()
     main.get_swe_chat_page.cache_clear()
+    main.get_importable_swe_chat_page.cache_clear()
 
 
 @pytest.fixture(autouse=True)

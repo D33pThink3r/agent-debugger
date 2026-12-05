@@ -25,6 +25,10 @@ export interface Run {
   steps: Step[];
 }
 
+// Where a stored run came from, as backend/main.py get_source says: a dataset, or an
+// uploaded run file.
+export type RunSource = "nebius" | "swe-chat" | "file";
+
 // One row of the run library: a run without its task text and steps.
 export type RunSummary = Pick<
   Run,
@@ -32,6 +36,8 @@ export type RunSummary = Pick<
 > & {
   task_title: string | null; // getTaskSummary's line, from the backend; null if there is none
   step_count: number;
+  source: RunSource;
+  score: number | null; // SWE-chat's session score; null for other sources and unscored sessions
 };
 
 // One run of the nebius dataset, as the import popup lists it.
@@ -48,6 +54,29 @@ export interface DatasetPage {
   runs: DatasetRun[];
 }
 
+// One SWE-chat session, as the import popup lists it. SWE-chat has no task title, so the
+// list shows the repo, date, tool calls and score instead.
+export interface SweChatSession {
+  row: number; // the dataset row, counted from 0
+  session_id: string;
+  repo: string | null;
+  created_at: string | null; // ISO 8601, as the dataset writes it
+  agent: string; // the coding agent that ran the session
+  tool_call_count: number | null;
+  score: number | null; // the dataset's session_success; null if it has none
+  solved: boolean; // the score is high enough (SOLVED_SCORE in backend/swe_chat.py)
+  // The list holds only Claude Code sessions with a transcript, but Hugging Face can't check
+  // the transcript's path, so a rare row is still false.
+  importable: boolean;
+  why_not_importable: string | null; // the backend's reason, for the person; null if importable
+  run_id: number | null; // the stored run if this session was imported, else null
+}
+
+export interface SweChatPage {
+  total: number; // how many sessions the list holds: only those that can be imported
+  sessions: SweChatSession[];
+}
+
 // What happened to one uploaded file: either its run was imported, with the new run's id, or
 // it wasn't, and error says why. retry: the database couldn't be reached, so sending the file
 // again may work. The backend also sends the file's name, which the popup doesn't need.
@@ -61,19 +90,22 @@ export const MAX_UPLOAD_FILES = 20;
 
 // The backend answered with an error (STATUS below names the ones the frontend tells apart).
 // A backend that can't be reached throws a TypeError instead.
+// detail: the backend's own words for what went wrong, when it sent them as a string.
 export class ApiError extends Error {
   readonly status: number;
+  readonly detail: string | null;
 
-  constructor(status: number) {
+  constructor(status: number, detail: string | null = null) {
     super(`Request failed with status ${status}`);
     this.status = status;
+    this.detail = detail;
   }
 }
 
 // The status codes the frontend tells apart, as backend/main.py sends them.
 const STATUS = {
   notFound: 404, // no run with this id
-  invalid: 422, // an id the backend doesn't accept, such as one too large
+  invalid: 422, // an id the backend doesn't accept, or a SWE-chat session it can't import
   huggingFace: 502, // Hugging Face couldn't be reached or sent something unexpected
 } as const;
 
@@ -91,13 +123,39 @@ export function isHuggingFaceError(error: unknown): boolean {
   return hasStatus(error, STATUS.huggingFace);
 }
 
+// The backend refused the request as it was asked, such as a session it can't import.
+export function isInvalidRequest(error: unknown): boolean {
+  return hasStatus(error, STATUS.invalid);
+}
+
+// The backend's own words for an error, if it sent them.
+export function errorDetail(error: unknown): string | null {
+  return error instanceof ApiError ? error.detail : null;
+}
+
+// FastAPI sends {"detail": "..."} with an error; a validation error's detail is a list,
+// which isn't for people, so only a string is kept.
+async function readDetail(response: Response): Promise<string | null> {
+  try {
+    const body: unknown = await response.json();
+    if (typeof body === "object" && body !== null && "detail" in body) {
+      return typeof body.detail === "string" ? body.detail : null;
+    }
+  } catch {
+    // No JSON body: nothing to add.
+  }
+  return null;
+}
+
 const API_URL = import.meta.env.DEV
   ? "http://localhost:8000"
   : `https://be.${window.location.hostname}`;
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, options);
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    throw new ApiError(response.status, await readDetail(response));
+  }
   return (await response.json()) as T;
 }
 
@@ -118,16 +176,37 @@ export function getRun(id: number): Promise<Run> {
   return request<Run>(`/api/runs/${id}`);
 }
 
-// One page of the dataset's runs, from row `offset` on.
+export async function importSweChatSession(row: number): Promise<number> {
+  const result = await request<{ id: number }>(
+    `/api/runs/import/swe-chat/${row}`,
+    { method: "POST" },
+  );
+  return result.id;
+}
+
+function pageParams(offset: number, limit: number): URLSearchParams {
+  return new URLSearchParams({ offset: String(offset), limit: String(limit) });
+}
+
+// One page of the nebius dataset's runs, from row `offset` on.
 export function listDatasetRuns(
   offset: number,
   limit: number,
 ): Promise<DatasetPage> {
-  const params = new URLSearchParams({
-    offset: String(offset),
-    limit: String(limit),
-  });
-  return request<DatasetPage>(`/api/datasets/nebius/runs?${params}`);
+  return request<DatasetPage>(
+    `/api/datasets/nebius/runs?${pageParams(offset, limit)}`,
+  );
+}
+
+// One page of the SWE-chat sessions that can be imported, from the `offset`-th of them on:
+// the offset counts those sessions, not dataset rows. Each keeps its dataset row.
+export function listSweChatSessions(
+  offset: number,
+  limit: number,
+): Promise<SweChatPage> {
+  return request<SweChatPage>(
+    `/api/datasets/swe-chat/sessions?${pageParams(offset, limit)}`,
+  );
 }
 
 // Up to MAX_UPLOAD_FILES run files in one request, with one result per file, in their order.
