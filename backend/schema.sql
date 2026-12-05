@@ -20,6 +20,13 @@ CREATE TABLE IF NOT EXISTS steps (
     UNIQUE (run_id, position)
 );
 
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash BYTEA   PRIMARY KEY,  -- SHA-256 of the cookie's token; the token is never stored
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen  TIMESTAMPTZ NOT NULL DEFAULT now(),  -- for the idle timeout
+    expires_at TIMESTAMPTZ NOT NULL                 -- the absolute timeout
+);
+
 -- Columns added after the first deploy. The deployed database keeps its data, so a new
 -- column is only ever added, never by changing the CREATE TABLE above.
 -- The SWE-chat session a run came from; one stored run per session.

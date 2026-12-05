@@ -1,0 +1,46 @@
+/* From a fixed distance below the navbar, not centred: centred, the whole card would move
+   up when an error appears under the field, and the field with it (§4 CLS). */
+.page {
+  padding-block: var(--mosaic-login-offset) var(--mantine-spacing-xl);
+}
+
+/* The login form in two frames, one inside the other (§2 Gestalt: enclosed): an outer band
+   in the hover tint that also holds the link below the card, and the card itself on the
+   raised surface. The inner corner is the outer one less the band's padding, so the two
+   curves run parallel. */
+.frame {
+  --login-frame-padding: var(--mantine-spacing-xs);
+
+  width: 100%;
+  max-width: var(--mosaic-login-width);
+  padding: var(--login-frame-padding);
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-xl);
+  background-color: var(--mosaic-color-hover);
+}
+
+/* Kept in the layout but not shown, nor read out, while the first login check runs. */
+.frame[data-checking] {
+  visibility: hidden;
+}
+
+.card {
+  padding: var(--mantine-spacing-xl) var(--mantine-spacing-lg);
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: calc(var(--mantine-radius-xl) - var(--login-frame-padding));
+  background-color: var(--mosaic-color-surface);
+}
+
+/* More room at the sides where the card is wider (SIZES in LoginPage.tsx). */
+@media (min-width: $mantine-breakpoint-sm) {
+  .card {
+    padding-inline: var(--mantine-spacing-xl);
+  }
+}
+
+/* The link under the card, inside the outer band. */
+.footer {
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-md)
+    calc(var(--mantine-spacing-md) - var(--login-frame-padding));
+  text-align: center;
+}

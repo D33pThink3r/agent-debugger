@@ -1,7 +1,8 @@
 """What the backend tests share: the test client, a run, and steps and pairs as the code
-passes them. Also fixtures that run before every test, in every file: one clears the pages
-of dataset runs (get_dataset_page) and of SWE-chat sessions (get_swe_chat_page and
-get_importable_swe_chat_page) that the backend keeps, one unsets HF_TOKEN.
+passes them. Also fixtures that run before every test, in every file: one logs the test in
+(require_login), one clears the pages of dataset runs (get_dataset_page) and of SWE-chat
+sessions (get_swe_chat_page and get_importable_swe_chat_page) that the backend keeps, one
+unsets HF_TOKEN.
 
 pytest loads this file first. The tests import from it, as `from conftest import ...`.
 """
@@ -16,6 +17,15 @@ client = TestClient(main.app)
 
 # The task of nebius_run. It is one line, so it is also the run's task title.
 TASK = "Fix the bug"
+
+
+@pytest.fixture(autouse=True)
+def logged_in():
+    """Run every test logged in, so the endpoints that change data let it through. A test
+    of being logged out removes this with `main.app.dependency_overrides.clear()`."""
+    main.app.dependency_overrides[main.require_login] = lambda: None
+    yield
+    main.app.dependency_overrides.clear()
 
 
 @pytest.fixture(autouse=True)

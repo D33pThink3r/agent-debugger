@@ -28,6 +28,10 @@ _Avoid_: Trajectory file, upload (for the file)
 One coding session in the SWE-chat dataset (SALT-NLP/SWE-chat on Hugging Face, gated: the backend needs `HF_TOKEN`), a row of its `sessions` table with a transcript file. Only Claude Code sessions can be imported, each as one run: importing a session twice keeps one stored run. Its first prompt is the run's task, and its session id is the run's `instance_id`.
 _Avoid_: Chat, conversation, dataset run (that is nebius's)
 
+**Login session**:
+What lets one browser change data (import runs, message agents) after logging in with the shared demo key, typed on the login page or carried in the poster's QR code. It lives in the `__Host-session` cookie and a row of our `sessions` table, and ends after a day without requests, three days after login, or at logout. Reading runs needs none.
+_Avoid_: Session (alone: a SWE-chat session is something else), account, user
+
 **Source**:
 Where a stored run came from: `nebius` (a dataset run), `swe-chat` (a SWE-chat session) or `file` (a run file). Not stored: the backend reads it from the run's columns.
 _Avoid_: Origin, provider, dataset (for a run file)
