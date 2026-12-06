@@ -13,10 +13,11 @@ import {
   type SweChatSession,
 } from "./api";
 
-// Rows per page. The backend allows up to MAX_DATASET_PAGE (backend/main.py) and keeps each
-// page it got from Hugging Face by its offset and limit, so every request asks for one whole
-// page at a multiple of this.
-const DATASET_PAGE_SIZE = 20;
+// nebius runs per page. The backend allows up to MAX_DATASET_PAGE (backend/main.py) and keeps
+// each page it got from Hugging Face by its offset and limit. Every page before the last is
+// whole, so every request asks for a whole page at a multiple of this. A SWE-chat page's
+// size is the backend's.
+const NEBIUS_PAGE_SIZE = 20;
 
 // What every dataset's row has: its place in the dataset, and the stored run if it was
 // imported before.
@@ -25,11 +26,13 @@ export interface DatasetRow {
   run_id: number | null; // the stored run if this row was imported, else null
 }
 
-// One page of the rows a dataset's list holds, and how many it holds: every row of nebius,
-// only the importable sessions of SWE-chat.
+// One page of the rows a dataset's list holds: every row of nebius, only the importable
+// sessions of SWE-chat, so a SWE-chat page can hold none.
 export interface RowPage<T> {
-  total: number;
   rows: T[];
+  // How many rows the list holds: nebius knows it, SWE-chat not until its last page.
+  total: number | null;
+  nextCursor: number | null; // where the next page starts; null after the last page
 }
 
 // A row's import in the popup, with the stored run's id once it is imported. A row imported
@@ -47,8 +50,9 @@ export type NextPage =
 
 export interface DatasetRowsState<T> {
   rows: T[]; // in dataset order, from the list's first row
-  total: number | null; // how many rows the list holds (RowPage); null until the first page
-  nextOffset: number; // where the next page starts, counted in the list's rows
+  firstPageLoaded: boolean;
+  total: number | null; // how many rows the list holds (RowPage); null while not known
+  nextCursor: number | null; // where the next page starts (RowPage); null once all are loaded
   nextPage: NextPage;
   imports: Readonly<Record<number, RowImport>>; // by dataset row
 }
@@ -69,22 +73,22 @@ export interface DatasetStore<T extends DatasetRow> {
 
 // The dataset has rows that aren't loaded yet; before the first page, it may.
 export function hasMoreRows({
-  total,
-  nextOffset,
-}: Pick<DatasetRowsState<unknown>, "total" | "nextOffset">): boolean {
-  return total === null || nextOffset < total;
+  nextCursor,
+}: Pick<DatasetRowsState<unknown>, "nextCursor">): boolean {
+  return nextCursor !== null;
 }
 
-// A store for one dataset: fetchPage gets a page of its rows, importRun stores one as a run
-// and returns the run's id.
+// A store for one dataset: fetchPage gets the page from `cursor` on (0 for the first page,
+// then the page before's nextCursor), importRun stores a row as a run and returns its id.
 export function createDatasetStore<T extends DatasetRow>(
-  fetchPage: (offset: number, limit: number) => Promise<RowPage<T>>,
+  fetchPage: (cursor: number) => Promise<RowPage<T>>,
   importRun: (row: number) => Promise<number>,
 ): DatasetStore<T> {
   let state: DatasetRowsState<T> = {
     rows: [],
+    firstPageLoaded: false,
     total: null,
-    nextOffset: 0,
+    nextCursor: 0,
     nextPage: { status: "idle" },
     imports: {},
   };
@@ -111,15 +115,16 @@ export function createDatasetStore<T extends DatasetRow>(
     useRows: () => useSyncExternalStore(subscribe, () => state),
 
     async loadNextPage() {
-      if (state.nextPage.status === "loading" || !hasMoreRows(state)) return;
-      const offset = state.nextOffset;
+      const cursor = state.nextCursor;
+      if (state.nextPage.status === "loading" || cursor === null) return;
       update({ nextPage: { status: "loading" } });
       try {
-        const page = await fetchPage(offset, DATASET_PAGE_SIZE);
+        const page = await fetchPage(cursor);
         update({
           rows: [...state.rows, ...page.rows],
+          firstPageLoaded: true,
           total: page.total,
-          nextOffset: offset + DATASET_PAGE_SIZE,
+          nextCursor: page.nextCursor,
           nextPage: { status: "idle" },
         });
       } catch (error) {
@@ -142,19 +147,24 @@ export function createDatasetStore<T extends DatasetRow>(
 }
 
 // The nebius dataset's runs.
-export const nebiusStore = createDatasetStore<DatasetRun>(
-  async (offset, limit) => {
-    const page = await listDatasetRuns(offset, limit);
-    return { total: page.total, rows: page.runs };
-  },
-  importNebiusRun,
-);
+// Its cursor is the dataset row, and every row is listed.
+export const nebiusStore = createDatasetStore<DatasetRun>(async (cursor) => {
+  const page = await listDatasetRuns(cursor, NEBIUS_PAGE_SIZE);
+  const end = cursor + page.runs.length;
+  return {
+    rows: page.runs,
+    total: page.total,
+    // No runs: past the end, or a page that would never move on.
+    nextCursor: page.runs.length > 0 && end < page.total ? end : null,
+  };
+}, importNebiusRun);
 
-// SWE-chat's sessions.
+// SWE-chat's sessions that can be imported. The backend reads the dataset a page of rows at
+// a time and picks them out, so their number is known only once the last page is in.
 export const sweChatStore = createDatasetStore<SweChatSession>(
-  async (offset, limit) => {
-    const page = await listSweChatSessions(offset, limit);
-    return { total: page.total, rows: page.sessions };
+  async (cursor) => {
+    const page = await listSweChatSessions(cursor);
+    return { rows: page.sessions, total: null, nextCursor: page.next_cursor };
   },
   importSweChatSession,
 );

@@ -11,7 +11,8 @@ import pytest
 import db
 import swe_chat
 from conftest import client
-from hugging_face import FILTER_URL, ROWS_URL
+import main
+from hugging_face import ROWS_URL
 
 TRANSCRIPT = (Path(__file__).parent / "fixtures" / "claude-code-transcript.jsonl").read_bytes()
 TOO_LARGE = swe_chat.MAX_TRANSCRIPT_BYTES + 1
@@ -58,12 +59,6 @@ ROWS = [
 ]
 
 
-def is_importable_row(row: dict) -> bool:
-    """What swe_chat.IMPORTABLE_WHERE keeps: a Claude Code session with a transcript path."""
-    path = row.get("transcript_path")
-    return row["agent"] == swe_chat.CLAUDE_CODE and path is not None and path != ""
-
-
 class FakeHuggingFace:
     def __init__(self) -> None:
         self.row_calls: list[dict] = []
@@ -77,16 +72,12 @@ def hugging_face(monkeypatch: pytest.MonkeyPatch) -> FakeHuggingFace:
 
     def fake_get(url: str, params: dict, headers: dict, timeout: float):
         fake.row_calls.append({"url": url, **params})
-        found = list(enumerate(ROWS))
-        if url == FILTER_URL:
-            # Hugging Face's /filter: the rows its where clause keeps, with their row numbers.
-            assert params["where"] == swe_chat.IMPORTABLE_WHERE
-            found = [(i, row) for i, row in found if is_importable_row(row)]
-        page = found[params["offset"] : params["offset"] + params["length"]]
+        assert url == ROWS_URL
+        page = list(enumerate(ROWS))[params["offset"] : params["offset"] + params["length"]]
         rows = [{"row_idx": i, "row": row, "truncated_cells": []} for i, row in page]
         return httpx.Response(
             200,
-            json={"rows": rows, "num_rows_total": len(found)},
+            json={"rows": rows, "num_rows_total": len(ROWS)},
             request=httpx.Request("GET", url),
         )
 
@@ -144,16 +135,21 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
     return stored
 
 
-def test_the_session_list(hugging_face, database):
+SESSIONS_URL = "/api/datasets/swe-chat/sessions"
+
+
+def test_the_session_list(hugging_face, database, monkeypatch):
+    # Pages of 3 dataset rows, so the 11 fake rows make several pages.
+    monkeypatch.setattr(main, "SWE_CHAT_ROWS_PER_PAGE", 3)
     database["ids"]["s-failed"] = 7
 
-    response = client.get("/api/datasets/swe-chat/sessions", params={"offset": 0, "limit": 2})
+    response = client.get(SESSIONS_URL, params={"cursor": 0})
 
     assert response.status_code == 200
-    # Only the sessions that can be imported, each with its row in the whole dataset: the
-    # Gemini CLI session in row 1 is left out. total counts the importable sessions.
+    # Rows 0 to 2, without the Gemini CLI session in row 1, which can't be imported. Each
+    # session keeps its row in the dataset, and the next page starts after the rows read.
     assert response.json() == {
-        "total": sum(is_importable_row(row) for row in ROWS),
+        "next_cursor": 3,
         "sessions": [
             {
                 "row": 0,
@@ -183,33 +179,46 @@ def test_the_session_list(hugging_face, database):
             },
         ],
     }
-    # Asked with /filter on the sessions config, from the first importable session on.
+    # One request to /rows on the sessions config, for the page's rows.
     assert hugging_face.row_calls == [
         {
-            "url": FILTER_URL,
+            "url": ROWS_URL,
             "dataset": "SALT-NLP/SWE-chat",
             "config": "sessions",
             "split": "train",
-            "where": swe_chat.IMPORTABLE_WHERE,
             "offset": 0,
-            "length": 2,
+            "length": 3,
         }
     ]
 
 
-def test_the_session_list_leaves_out_sessions_that_cannot_be_imported(hugging_face, database):
-    response = client.get("/api/datasets/swe-chat/sessions", params={"offset": 0, "limit": 50})
+# Pages of 1 row read the Gemini CLI row alone, a page without a session to list; pages of
+# 100 read the whole fake dataset at once.
+@pytest.mark.parametrize("page_rows", [1, 3, 100])
+def test_paging_through_the_list_gives_every_importable_session_once(
+    hugging_face, database, monkeypatch, page_rows
+):
+    monkeypatch.setattr(main, "SWE_CHAT_ROWS_PER_PAGE", page_rows)
+    listed, cursors, cursor = [], [], 0
+    while cursor is not None:
+        page = client.get(SESSIONS_URL, params={"cursor": cursor}).json()
+        listed += [s["session_id"] for s in page["sessions"]]
+        cursors.append(cursor)
+        cursor = page["next_cursor"]
 
-    sessions = response.json()["sessions"]
-    assert [s["session_id"] for s in sessions] == [
+    # In dataset order, without the Gemini CLI session (row 1), the ones without a transcript
+    # path (rows 5 and 6) or with a path that leaves the dataset (row 10).
+    assert listed == [
         "s-solved", "s-failed", "s-large", "s-large-unsaid", "s-odd", "s-gone", "s-nul",
-        "s-escape",
     ]
-    # Hugging Face can't check a transcript path, so a path that leaves the dataset is
-    # listed, and the row says why it can't be imported.
-    escape = sessions[-1]
-    assert escape["importable"] is False
-    assert escape["why_not_importable"] == "The session's transcript path is not valid"
+    # Each page starts where the one before stopped reading, until the last row.
+    assert cursors == list(range(0, len(ROWS), page_rows))
+
+
+def test_a_cursor_past_the_last_row_is_an_empty_last_page(hugging_face, database):
+    response = client.get(SESSIONS_URL, params={"cursor": len(ROWS)})
+
+    assert response.json() == {"next_cursor": None, "sessions": []}
 
 
 def test_import_looks_up_the_row_in_the_whole_dataset(hugging_face, database):
@@ -222,10 +231,10 @@ def test_import_looks_up_the_row_in_the_whole_dataset(hugging_face, database):
 
 
 def test_a_session_page_is_fetched_once(hugging_face, database):
-    first = client.get("/api/datasets/swe-chat/sessions", params={"limit": 2}).json()
+    first = client.get(SESSIONS_URL).json()
 
     database["ids"]["s-solved"] = 9
-    second = client.get("/api/datasets/swe-chat/sessions", params={"limit": 2}).json()
+    second = client.get(SESSIONS_URL).json()
 
     assert len(hugging_face.row_calls) == 1
     # The run ids are read every time, so a session imported meanwhile shows its run.

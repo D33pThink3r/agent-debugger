@@ -16,7 +16,7 @@ from conftest import client, nebius_run
 # Not a real token.
 TOKEN = "hf_test_token"
 NEBIUS_PAGE = "/api/datasets/nebius/runs?limit=1"
-SWE_CHAT_PAGE = "/api/datasets/swe-chat/sessions?limit=1"
+SWE_CHAT_PAGE = "/api/datasets/swe-chat/sessions"
 # A sessions row with only the columns read_session needs.
 SESSION = {
     "session_id": "s-1",
@@ -132,10 +132,44 @@ def test_nebius_refused_by_hugging_face_is_a_502_like_any_other_error(monkeypatc
     response = client.get(NEBIUS_PAGE)
 
     assert response.status_code == 502
-    # The whole message for the person, with what to do: waiting can fix this one.
-    assert response.json() == {
-        "detail": "Hugging Face could not be reached. Try again in a moment"
-    }
+    assert response.json() == {"detail": HUGGING_FACE_ERROR_ANSWER}
+
+
+# The whole messages for the person, with what to do: waiting can fix both.
+HUGGING_FACE_ERROR_ANSWER = "Hugging Face could not answer right now. Try again in a moment"
+HUGGING_FACE_UNREACHABLE = "Hugging Face could not be reached. Try again in a moment"
+
+
+@pytest.mark.parametrize("url", [NEBIUS_PAGE, SWE_CHAT_PAGE])
+def test_an_error_answer_is_logged_with_its_status_and_text(monkeypatch, caplog, url):
+    # What Hugging Face answers while it builds a dataset's index for /filter (#50).
+    error_text = '{"error":"the dataset index is loading, this may take longer than usual"}'
+
+    def fake_get(url: str, params: dict, headers: dict, timeout: float):
+        return httpx.Response(503, text=error_text, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", fake_get)
+
+    response = client.get(url)
+
+    assert response.status_code == 502
+    # Not "could not be reached": it did answer. Its words are for the log, not the person.
+    assert response.json() == {"detail": HUGGING_FACE_ERROR_ANSWER}
+    assert "503" in caplog.text
+    assert error_text in caplog.text
+
+
+@pytest.mark.parametrize("url", [NEBIUS_PAGE, SWE_CHAT_PAGE])
+def test_no_answer_at_all_is_could_not_be_reached(monkeypatch, url):
+    def fake_get(url: str, params: dict, headers: dict, timeout: float):
+        raise httpx.ConnectTimeout("timed out", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", fake_get)
+
+    response = client.get(url)
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": HUGGING_FACE_UNREACHABLE}
 
 
 @pytest.mark.parametrize(
