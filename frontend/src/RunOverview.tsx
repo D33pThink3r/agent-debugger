@@ -63,9 +63,9 @@ function Figure({ children, dimmed = false, ml }: FigureProps) {
   );
 }
 
-// One of the overview's three panels: a quiet surface with a muted title (§2 Gestalt:
-// an enclosed region reads as one group).
-function Panel({ title, aside, children }: PanelProps) {
+// One of the overview's three panels, and of the comparison's summary (#20): a quiet surface
+// with a muted title (§2 Gestalt: an enclosed region reads as one group).
+export function Panel({ title, aside, children }: PanelProps) {
   const theme = useMantineTheme();
   return (
     <Paper withBorder radius="lg" p="md" bg={theme.other.surface}>

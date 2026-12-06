@@ -1,3 +1,10 @@
+/* One AEN's sections, in their own scroll box, so the title and Previous and Next stay put. */
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 /* The fold in a long output: a full-width row where lines are left out, like hidden lines
    in a diff. Canvas colour and a muted label, so key lines stay the only colour (§2). */
 .fold {

@@ -21,7 +21,19 @@ export function isTask(aen: Aen): aen is TaskAen {
 
 export function getAenTitle(aen: Aen): string {
   if (isTask(aen)) return "Task";
-  return `Step ${aen.position + 1}`;
+  return getStepTitle(aen.position);
+}
+
+// A step's title by its position (from 0), as people count: "Step 1" first.
+export function getStepTitle(position: number): string {
+  return `Step ${position + 1}`;
+}
+
+// A step in one line, to recognise it at a glance: a command's first line, or the first
+// line of the text for a step without a command. A centre card shows it for a command (and
+// any kind without its own summary), and the comparison (#20) shows it on every card.
+export function getStepSummary(step: Step): string {
+  return (step.command ?? step.text).trim().split("\n")[0];
 }
 
 // The first line after "ISSUE:", or of the whole text without that marker.

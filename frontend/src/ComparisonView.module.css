@@ -1,0 +1,81 @@
+/* Run A's column, the middle column with each row's mark, and Run B's column. The column
+   headers and every row share it, so the columns line up all the way down. */
+.columns {
+  --mark: var(--mosaic-comparison-mark);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--mark) minmax(0, 1fr);
+  column-gap: var(--mantine-spacing-xs);
+  padding-inline: var(--mantine-spacing-sm);
+}
+
+@media (min-width: $mantine-breakpoint-sm) {
+  .columns {
+    --mark: var(--mosaic-comparison-mark-wide);
+  }
+}
+
+/* The column headers stay under the navbar while the rows scroll, so each column keeps its
+   run's name (§2 visual hierarchy). */
+.header {
+  position: sticky;
+  top: var(--app-shell-header-offset, 0px);
+  z-index: var(--mosaic-z-raised);
+  background-color: var(--mantine-color-body);
+}
+
+.headerColumns {
+  padding-block: var(--mantine-spacing-sm);
+  border-bottom: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+}
+
+/* Only the rows on screen are rendered, each placed at its offset (§4 long lists). */
+.list {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+/* The first divergence: the coral ring and wash, with its words above the cards, so it
+   doesn't rely on colour alone (§1). The padding is outside the columns' own, so its cards
+   line up with every other row's. */
+.divergence {
+  padding-block: var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--mosaic-divergence-wash);
+  outline: var(--mosaic-underline-thickness) solid var(--mosaic-divergence-ink);
+  outline-offset: calc(-1 * var(--mosaic-underline-thickness));
+}
+
+.divergenceLabel {
+  padding-inline: var(--mantine-spacing-sm);
+  padding-bottom: var(--mantine-spacing-xs);
+}
+
+/* An empty slot with a dashed border, the dropzone's, so it reads as a place where a step
+   could be: across from a step only the other run has, and before the runs are chosen. */
+.emptySlot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--mantine-spacing-md);
+  border: var(--mosaic-border-width) dashed var(--mosaic-color-drop-border);
+  border-radius: var(--mantine-radius-lg);
+  text-align: center;
+}
+
+.mark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mantine-spacing-xxs);
+  text-align: center;
+}

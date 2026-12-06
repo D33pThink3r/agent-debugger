@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { AppShell, Anchor, Group, useMantineTheme } from "@mantine/core";
 import { NavLink, Route, Routes } from "react-router";
+import ComparePage from "./ComparePage";
 import Home from "./Home";
 import { LoginControl } from "./LoginControl";
 import { LoginPage } from "./LoginPage";
@@ -10,8 +11,8 @@ import { NotFound } from "./NotFound";
 import RunLibrary from "./RunLibrary";
 import RunPage from "./RunPage";
 import { RunSidebar, RunSidebarToggle, useRunSidebar } from "./RunSidebar";
-import { ROUTES } from "./routes";
-import { APP_NAME, RUNS } from "./text";
+import { comparePath, ROUTES } from "./routes";
+import { APP_NAME, COMPARISON, RUNS } from "./text";
 import { SIDEBAR, WEIGHT } from "./theme";
 import classes from "./App.module.css";
 
@@ -63,6 +64,10 @@ export default function App() {
             >
               {RUNS}
             </Anchor>
+            {/* Not `end`: it is marked on every comparison too. */}
+            <Anchor component={NavLink} to={comparePath()} {...NAV_LINK_PROPS}>
+              {COMPARISON}
+            </Anchor>
           </Group>
           {/* A Group, like the nav, so the link's padding counts toward its height. */}
           <Group ml="auto">
@@ -93,6 +98,7 @@ export default function App() {
           {/* A page with the run sidebar is listed in RunSidebar.tsx. */}
           <Route path={ROUTES.run} element={<RunPage route="run" />} />
           <Route path={ROUTES.graph} element={<RunPage route="graph" />} />
+          <Route path={ROUTES.compare} element={<ComparePage />} />
           <Route path={ROUTES.login} element={<LoginPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

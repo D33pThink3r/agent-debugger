@@ -95,16 +95,23 @@ export function NotFound() {
         This address isn't a page in the app, or the run it points to doesn't
         exist. The {RUN_LIBRARY} lists every run that has been imported.
       </Text>
-      {/* A real link (§1 semantics), reached with Tab, with Mantine's focus ring. Mantine's
-          button is 36 px tall, above TARGET_SIZE (§1 targets). Its icon has the words
-          next to it (§2 icons). */}
-      <Button
-        component={Link}
-        to={ROUTES.runs}
-        leftSection={<IconArrowLeft {...NAV_ICON} aria-hidden />}
-      >
-        Back to the {RUN_LIBRARY}
-      </Button>
+      <BackToLibraryButton />
     </Stack>
+  );
+}
+
+// The way back from a page that can't show what its address asks for: here, and a
+// comparison of runs of different tasks (#20). A real link (§1 semantics), reached with Tab,
+// with Mantine's focus ring. Mantine's button is 36 px tall, above TARGET_SIZE (§1 targets).
+// Its icon has the words next to it (§2 icons).
+export function BackToLibraryButton() {
+  return (
+    <Button
+      component={Link}
+      to={ROUTES.runs}
+      leftSection={<IconArrowLeft {...NAV_ICON} aria-hidden />}
+    >
+      Back to the {RUN_LIBRARY}
+    </Button>
   );
 }

@@ -16,7 +16,7 @@ import { useLoginState } from "./loginStore";
 import { ROUTES } from "./routes";
 import { RunUpload } from "./RunUpload";
 import { IMPORT_RUNS, LOG_IN } from "./text";
-import { READING_WIDTH, WEIGHT } from "./theme";
+import { ALIGN_START, READING_WIDTH, WEIGHT } from "./theme";
 import phoneFill from "./phoneFill.module.css";
 
 interface ImportPopupProps {
@@ -122,7 +122,7 @@ export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
                 onChange={(value) => setChoice(value as DatasetChoice)}
                 transitionDuration={motion.duration}
                 transitionTimingFunction={motion.timingFunction}
-                style={{ alignSelf: "flex-start" }}
+                style={ALIGN_START}
               />
               {/* A key per dataset, so each starts with its own scroll and focus. */}
               <chosen.List key={chosen.value} onImported={onImported} />

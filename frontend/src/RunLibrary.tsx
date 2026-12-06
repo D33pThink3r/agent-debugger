@@ -1,8 +1,10 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   Anchor,
   Button,
+  Checkbox,
   Group,
+  rem,
   SegmentedControl,
   Stack,
   Table,
@@ -11,12 +13,23 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { listRuns, type RunSource, type RunSummary } from "./api";
-import { ErrorMessage } from "./ErrorMessage";
-import { useLoad, useMotion } from "./hooks";
-import { ImportPopup } from "./ImportPopup";
+import { useNavigate } from "react-router";
+import type { RunSource, RunSummary } from "./api";
 import {
+  arrangeForPicking,
+  describeSelection,
+  type PickableRun,
+} from "./comparison";
+import { ErrorMessage } from "./ErrorMessage";
+import { useMotion } from "./hooks";
+import { useRunList } from "./runList";
+import { ImportPopup } from "./ImportPopup";
+import { comparePath } from "./routes";
+import {
+  CompareRunsButton,
+  describeRun,
   getRunResult,
+  OVER_ROW_LINK,
   RUN_RESULT_STYLES,
   RunRegion,
   RunResultLabel,
@@ -26,7 +39,9 @@ import {
 } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
 import {
+  CHOOSE,
   DATE_TIME_FORMAT,
+  DETAIL_SEPARATOR,
   IMPORT_RUNS,
   formatScore,
   LOADING_RUNS,
@@ -35,7 +50,7 @@ import {
   RUNS,
   RUNS_NOT_LOADED,
 } from "./text";
-import { NOWRAP, TABULAR } from "./theme";
+import { NOWRAP, TABULAR, TARGET_SIZE } from "./theme";
 
 const ALL = "all";
 type ResultFilter = typeof ALL | RunResult;
@@ -116,7 +131,7 @@ function RunSourceLabel({ run }: { run: RunSummary }) {
       {RUN_SOURCES[run.source].label}
       {run.score !== null && (
         <Text span inherit c="dimmed">
-          {` · ${formatScore(run.score)}`}
+          {`${DETAIL_SEPARATOR}${formatScore(run.score)}`}
         </Text>
       )}
     </>
@@ -131,6 +146,12 @@ function ImportDate({ run }: { run: RunSummary }) {
   );
 }
 
+// Choosing two runs to compare (#20): the first picked run, and what a tick does.
+interface Picking {
+  picked: number | null;
+  onPick: (runId: number) => void;
+}
+
 // Result, Steps and Imported stay on one line, so only the task title gets cut. Step counts
 // and dates also get digits of equal width, so they line up.
 const NUMBER_STYLE = { ...NOWRAP, ...TABULAR } as const;
@@ -138,9 +159,11 @@ const NUMBER_STYLE = { ...NOWRAP, ...TABULAR } as const;
 function RunTable({
   runs,
   labelledBy,
+  picking,
 }: {
-  runs: RunSummary[];
+  runs: PickableRun<RunSummary>[];
   labelledBy: string;
+  picking: Picking | null; // while choosing runs to compare (#20)
 }) {
   return (
     <RunRegion>
@@ -148,6 +171,12 @@ function RunTable({
       <Table aria-labelledby={labelledBy}>
         <Table.Thead>
           <Table.Tr>
+            {/* The checkboxes' column: its name for screen readers, the boxes say the rest. */}
+            {picking && (
+              <Table.Th>
+                <VisuallyHidden>{CHOOSE} runs to compare</VisuallyHidden>
+              </Table.Th>
+            )}
             <Table.Th>Task</Table.Th>
             <Table.Th style={NOWRAP}>Result</Table.Th>
             {/* Below the sm breakpoint the source moves under the task, as the date does, so
@@ -165,37 +194,67 @@ function RunTable({
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {runs.map((run) => (
-            <RunRow key={run.id}>
-              <TaskCell
-                instanceId={run.instance_id}
-                title={run.task_title}
-                runId={run.id}
+          {runs.map(({ run, pickable }) => {
+            const isPicked = picking?.picked === run.id;
+            return (
+              <RunRow
+                key={run.id}
+                selected={isPicked}
+                unpickable={picking !== null && !pickable}
               >
-                {/* The Source and Imported headers are hidden here, so screen readers get
+                {/* A real checkbox, so Tab, Space and a click choose the run, and screen
+                  readers hear whether it is chosen (§1 keyboard, semantics). Its name
+                  tells runs of the same task apart by their result and step count.
+                  TARGET_SIZE, the smallest target (§1 targets). A run of another task can't be
+                  chosen once one is (§2 error prevention). */}
+                {picking && (
+                  <Table.Td>
+                    <Checkbox
+                      size={rem(TARGET_SIZE)}
+                      className={OVER_ROW_LINK}
+                      data-run-id={run.id}
+                      checked={isPicked}
+                      disabled={!pickable}
+                      onChange={() => picking.onPick(run.id)}
+                      aria-label={`${CHOOSE} ${describeRun(run)}`}
+                    />
+                  </Table.Td>
+                )}
+                <TaskCell
+                  instanceId={run.instance_id}
+                  title={run.task_title}
+                  runId={run.id}
+                >
+                  {/* The Source and Imported headers are hidden here, so screen readers get
                     the words. */}
-                <Text size="xs" c="dimmed" hiddenFrom="sm" style={NUMBER_STYLE}>
-                  <VisuallyHidden component="span">Source </VisuallyHidden>
+                  <Text
+                    size="xs"
+                    c="dimmed"
+                    hiddenFrom="sm"
+                    style={NUMBER_STYLE}
+                  >
+                    <VisuallyHidden component="span">Source </VisuallyHidden>
+                    <RunSourceLabel run={run} />
+                    {DETAIL_SEPARATOR}
+                    <VisuallyHidden component="span">Imported </VisuallyHidden>
+                    <ImportDate run={run} />
+                  </Text>
+                </TaskCell>
+                <Table.Td style={NOWRAP}>
+                  <RunResultLabel solved={run.solved} />
+                </Table.Td>
+                <Table.Td visibleFrom="sm" style={NUMBER_STYLE}>
                   <RunSourceLabel run={run} />
-                  {" · "}
-                  <VisuallyHidden component="span">Imported </VisuallyHidden>
+                </Table.Td>
+                <Table.Td ta="right" style={NUMBER_STYLE}>
+                  {run.step_count}
+                </Table.Td>
+                <Table.Td visibleFrom="sm" c="dimmed" style={NUMBER_STYLE}>
                   <ImportDate run={run} />
-                </Text>
-              </TaskCell>
-              <Table.Td style={NOWRAP}>
-                <RunResultLabel solved={run.solved} />
-              </Table.Td>
-              <Table.Td visibleFrom="sm" style={NUMBER_STYLE}>
-                <RunSourceLabel run={run} />
-              </Table.Td>
-              <Table.Td ta="right" style={NUMBER_STYLE}>
-                {run.step_count}
-              </Table.Td>
-              <Table.Td visibleFrom="sm" c="dimmed" style={NUMBER_STYLE}>
-                <ImportDate run={run} />
-              </Table.Td>
-            </RunRow>
-          ))}
+                </Table.Td>
+              </RunRow>
+            );
+          })}
         </Table.Tbody>
       </Table>
     </RunRegion>
@@ -205,14 +264,48 @@ function RunTable({
 export default function RunLibrary() {
   const motion = useMotion();
   const [importOpened, importPopup] = useDisclosure(false);
-  // Goes up after each import in the popup, so the list loads again without a reload.
-  const [importCount, setImportCount] = useState(0);
-  // After an import, the table stays until the new list replaces it, so nothing jumps.
-  const { state, reload } = useLoad(listRuns, [importCount]);
+  // The app's run list. After an import it loads again in the background, so the table
+  // stays until the new list replaces it and nothing jumps.
+  const { state, runs, reload, refresh } = useRunList();
+  // Opening the run library loads the list again, so runs imported elsewhere, such as in
+  // another tab, show up. Not when the list is still loading for the first time.
+  useEffect(() => {
+    if (state.status === "ready") refresh();
+  }, []); // only when the run library opens
   const [chosenFilter, setFilter] = useState<RunFilter>(NO_FILTER);
   const titleId = useId();
+  const hintId = useId();
+  const navigate = useNavigate();
+  // Choosing runs to compare (#20): "Compare runs" shows a checkbox on each run. The first
+  // run ticked is Run A; it moves to the top with its task's other runs under it, and the
+  // rest can't be ticked (arrangeForPicking). Ticking a second run opens the comparison.
+  const [comparing, setComparing] = useState(false);
+  const [picked, setPicked] = useState<number | null>(null);
+  // The run whose checkbox was last ticked or unticked.
+  const toggled = useRef<number | null>(null);
+  const compareButton = useRef<HTMLButtonElement>(null);
+  const toggleComparing = () => {
+    setComparing(!comparing);
+    setPicked(null);
+    toggled.current = null;
+  };
+  const pick = (runId: number) => {
+    toggled.current = runId;
+    if (picked === null) setPicked(runId);
+    else if (picked === runId) setPicked(null);
+    else navigate(comparePath(picked, runId));
+  };
+  // The checkbox ticked or unticked keeps the focus as its row moves, to the top or back to
+  // its place (§1 keyboard).
+  useEffect(() => {
+    if (toggled.current === null) return;
+    const checkbox = document.querySelector<HTMLInputElement>(
+      `input[data-run-id="${toggled.current}"]`,
+    );
+    // A run a filter hides is gone once unticked: the focus goes back to Compare runs.
+    (checkbox ?? compareButton.current)?.focus();
+  }, [picked]);
 
-  const runs = state.status === "ready" ? state.data : [];
   // Shown (disabled) while loading too, so the control itself holds the row's height and
   // nothing jumps when the runs arrive (§4 CLS).
   const showFilter = state.status === "loading" || runs.length > 0;
@@ -229,6 +322,16 @@ export default function RunLibrary() {
     ? chosenFilter
     : { ...chosenFilter, source: ALL };
   const shown = runs.filter((run) => matchesFilter(run, filter));
+  // The runs in the table: while comparing, the ticked run first, then its task's other
+  // runs, all shown even where a filter would hide them, so none of the runs it can be
+  // compared with is out of sight; then the rest the filters let through, out of reach.
+  const forPicking = arrangeForPicking(runs, comparing ? picked : null);
+  const pickedRun = forPicking.find(({ run }) => run.id === picked)?.run;
+  const arranged = forPicking.filter(
+    ({ run, pickable }) =>
+      (pickedRun !== undefined && pickable) || matchesFilter(run, filter),
+  );
+  const pickedTaskCount = forPicking.filter(({ pickable }) => pickable).length;
 
   return (
     // More space between the title and the run list than inside the list (§2 grouping).
@@ -246,7 +349,7 @@ export default function RunLibrary() {
       <ImportPopup
         opened={importOpened}
         onClose={importPopup.close}
-        onImported={() => setImportCount((n) => n + 1)}
+        onImported={refresh}
       />
 
       <Stack gap="sm">
@@ -281,12 +384,33 @@ export default function RunLibrary() {
           </Group>
         )}
 
+        {/* "Compare runs", as in the run sidebar, and while it is pressed, what to do next,
+            announced (§1 live updates) and named as the button's description. A row of its
+            own with the button first, so the hint moves nothing (§4 CLS). */}
+        {showFilter && (
+          <Group gap="sm" wrap="nowrap">
+            <CompareRunsButton
+              ref={compareButton}
+              pressed={comparing}
+              onToggle={toggleComparing}
+              aria-describedby={hintId}
+              disabled={state.status === "loading"}
+            />
+            <Text id={hintId} size="sm" c="dimmed" aria-live="polite">
+              {comparing && describeSelection(forPicking, picked)}
+            </Text>
+          </Group>
+        )}
+
         {/* On its own line under the filters, as in the import popup, so it never moves when
-            a filter appears or the row wraps on a phone (§4 CLS, §2 consistency). */}
+            a filter appears or the row wraps on a phone (§4 CLS, §2 consistency). Once a run
+            is ticked, it says which task's runs are listed first. */}
         <StatusLine>
           {state.status === "loading" && LOADING_RUNS}
           {state.status === "ready" &&
-            describeRuns(shown.length, runs.length, filter)}
+            (pickedRun
+              ? `${plural(pickedTaskCount, "run")} of ${pickedRun.instance_id}`
+              : describeRuns(shown.length, runs.length, filter))}
         </StatusLine>
 
         {state.status === "ready" && runs.length === 0 && (
@@ -299,7 +423,7 @@ export default function RunLibrary() {
         )}
 
         {/* The filter matches nothing: offer the way back instead of repeating the status line. */}
-        {runs.length > 0 && shown.length === 0 && (
+        {runs.length > 0 && arranged.length === 0 && (
           <RunRegion padded>
             {/* A text link, so it lines up with the region's padding. */}
             <Anchor
@@ -317,7 +441,13 @@ export default function RunLibrary() {
           <ErrorMessage onRetry={reload}>{RUNS_NOT_LOADED}</ErrorMessage>
         )}
 
-        {shown.length > 0 && <RunTable runs={shown} labelledBy={titleId} />}
+        {arranged.length > 0 && (
+          <RunTable
+            runs={arranged}
+            labelledBy={titleId}
+            picking={comparing ? { picked, onPick: pick } : null}
+          />
+        )}
       </Stack>
     </Stack>
   );
