@@ -15,6 +15,7 @@ import {
 import { Box, Group, Text } from "@mantine/core";
 import { clamp, useElementSize } from "@mantine/hooks";
 import {
+  ControlButton,
   Controls,
   getBezierPath,
   Handle,
@@ -23,6 +24,7 @@ import {
   ReactFlowProvider,
   useReactFlow,
   useViewport,
+  useViewportStore,
   type Edge,
   type EdgeProps,
   type Node,
@@ -30,7 +32,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { getAenTitle, type Aen } from "./aens";
-import { getArrowhead } from "./graphShapes";
+import { getArrowhead, getFitZoom, getViewCentre } from "./graphShapes";
 import { useMotion } from "./hooks";
 import { getProvenance, type AenFile, type Provenance } from "./provenance";
 import { KINDS } from "./stepKinds";
@@ -57,6 +59,7 @@ interface RunGraphProps {
   centreNodeRef: RefObject<HTMLButtonElement | null>;
   minHeight: number; // the graph's least height, in px
   aside: ReactNode; // the centre AEN's card, beside the graph
+  asideToggle: ReactNode; // shows and hides the card, at the right end of the legend
 }
 
 interface AenNodeData extends Record<string, unknown> {
@@ -101,6 +104,11 @@ const PITCH = GRAPH.nodeWidth + GRAPH.columnGap;
 
 function getNodeX(index: number): number {
   return index * PITCH;
+}
+
+// From the first AEN's left edge to the last one's right edge, in the graph's px.
+function getRunWidth(total: number): number {
+  return getNodeX(total - 1) + GRAPH.nodeWidth;
 }
 
 function getNodeY(lane: number): number {
@@ -261,8 +269,9 @@ function AenNodeView({ data }: NodeProps<AenNode>) {
               aria-hidden
             />
           )}
+          {/* 12 px, so a three-digit step's title still fits beside it. */}
           {result === "unknown" && (
-            <Text span size="sm" c="dimmed" aria-hidden>
+            <Text span size="xs" c="dimmed" aria-hidden>
               {RESULT_STYLES.unknown.label}
             </Text>
           )}
@@ -440,7 +449,7 @@ function LaneLabels({
   );
 }
 
-type GraphCanvasProps = Omit<RunGraphProps, "aside"> & {
+type GraphCanvasProps = Omit<RunGraphProps, "aside" | "asideToggle"> & {
   provenance: Provenance;
 };
 
@@ -486,50 +495,42 @@ function GraphCanvas({
     [provenance, centre],
   );
 
-  // Puts the centre AEN in the middle of the room right of the lane names, at the given
-  // zoom, but never shows empty room the run doesn't fill: sideways the view stops at the
-  // first and last AEN (a run's start sits at the left), and up and down at the first and
-  // last lane, or centres all lanes while they fit.
+  // Puts the centre AEN in the middle of the view at the given zoom (getViewCentre).
   const showCentre = useCallback(
     (zoom: number, duration: number) => {
-      const pad = GRAPH.columnGap;
-      // Where the view's centre may go, in the graph's px: from the first AEN at the
-      // left, right of the lane names, to the last AEN at the right edge.
-      const minX = -pad + (width / 2 - gutter) / zoom;
-      const maxX =
-        getNodeX(aens.length - 1) + GRAPH.nodeWidth + pad - width / 2 / zoom;
-      const centredX =
-        getNodeX(centre) + GRAPH.nodeWidth / 2 - gutter / 2 / zoom;
-      // A run narrower than the view starts at the left.
-      const x = maxX < minX ? minX : clamp(centredX, minX, maxX);
-      const lanesBottom = getLanesBottom(provenance);
-      const halfView = height / 2 / zoom;
-      const y =
-        lanesBottom * zoom <= height
-          ? lanesBottom / 2
-          : clamp(
-              getAenY(provenance, centre) + GRAPH.nodeHeight / 2,
-              halfView,
-              lanesBottom - halfView,
-            );
+      const { x, y } = getViewCentre({
+        zoom,
+        frame: { width, height },
+        gutter,
+        pad: GRAPH.columnGap,
+        runWidth: getRunWidth(aens.length),
+        runHeight: getLanesBottom(provenance),
+        node: {
+          left: getNodeX(centre),
+          top: getAenY(provenance, centre),
+          width: GRAPH.nodeWidth,
+          height: GRAPH.nodeHeight,
+        },
+      });
       void setCenter(x, y, { zoom, duration });
     },
     [aens.length, centre, gutter, width, height, provenance, setCenter],
   );
 
-  // The zoom at which the lanes fill the frame's height, between the given least zoom and
-  // GRAPH.maxFillZoom.
-  const getFitZoom = useCallback(
-    (least: number) =>
-      clamp(height / getLanesBottom(provenance), least, GRAPH.maxFillZoom),
-    [height, provenance],
-  );
-
-  // The fit button: every lane fits if it can (§2 overview first), but the zoom stays
-  // readable (GRAPH.minFitZoom).
-  const showOverview = useCallback(
-    (duration: number) => showCentre(getFitZoom(GRAPH.minFitZoom), duration),
-    [getFitZoom, showCentre],
+  // The first view and the fit button: the whole run if it fits at GRAPH.minFitZoom, else the
+  // centre AEN at that zoom.
+  const showFit = useCallback(
+    (duration: number) => {
+      const zoom = getFitZoom(
+        {
+          width: getRunWidth(aens.length) + 2 * GRAPH.columnGap,
+          height: getLanesBottom(provenance),
+        },
+        { width: width - gutter, height },
+      );
+      showCentre(zoom, duration);
+    },
+    [aens.length, provenance, width, gutter, height, showCentre],
   );
 
   // Pans to the centre AEN only when it is out of view or near a side, at the zoom the
@@ -570,10 +571,8 @@ function GraphCanvas({
       return;
     }
     viewSet.current = true;
-    // The lanes fill the frame's height, so a large screen shows larger nodes, but never
-    // below 100 %, so a small one keeps their full size (GRAPH.minFitZoom).
-    showCentre(getFitZoom(1), 0);
-  }, [ready, width, height, revealCentre, showCentre, getFitZoom]);
+    showFit(0);
+  }, [ready, width, height, revealCentre, showFit]);
 
   const state = useMemo<GraphState>(
     () => ({
@@ -645,18 +644,47 @@ function GraphCanvas({
             // change, so a run of hundreds of steps stays light (§4).
           >
             <LaneLabels provenance={provenance} width={gutter} />
-            {/* Fit shows the overview (decision 9), not the whole run. */}
+            {/* React Flow's fit button runs its own fit, down to GRAPH.minZoom, before
+                calling onFitView, so it is replaced with one that only runs ours. */}
             <Controls
               position="bottom-left"
               orientation="horizontal"
               showInteractive={false}
-              onFitView={() => showOverview(motion.duration)}
-            />
+              showFitView={false}
+            >
+              <ControlButton
+                onClick={() => showFit(motion.duration)}
+                aria-label="fit view"
+                title="fit view"
+              >
+                <FitIcon />
+              </ControlButton>
+              <ZoomLevel />
+            </Controls>
           </ReactFlow>
         </div>
       </Box>
     </GraphContext>
   );
+}
+
+// React Flow's own fit icon, which it doesn't export, so the replaced button looks the same.
+function FitIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" aria-hidden>
+      <path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" />
+    </svg>
+  );
+}
+
+// The zoom as a percentage beside the buttons, so + − and a pinch show how far they went.
+// It reads only the zoom, so panning doesn't re-render it. Not a live region: a pinch
+// would announce every step.
+function ZoomLevel() {
+  const percent = useViewportStore((state) =>
+    Math.round(state.transform[2] * 100),
+  );
+  return <span className={classes.zoomLevel}>{percent} %</span>;
 }
 
 // One sample of each line, so the legend reads like the graph (§2: label every mark).
@@ -692,8 +720,13 @@ function LegendLine({ variant }: { variant: EdgeVariant }) {
 // step that last changed a file to each later step that works on that file, so an error
 // can be followed back to the change it builds on. Selecting a node makes it the centre
 // AEN, so the card beside the graph (aside) and the timeline follow. The legend spans the
-// graph and the card, so their tops line up.
-export default function RunGraph({ aside, ...props }: RunGraphProps) {
+// graph and the card, so their tops line up, and the card's toggle at its right end stays
+// in one place whether the card is open or not.
+export default function RunGraph({
+  aside,
+  asideToggle,
+  ...props
+}: RunGraphProps) {
   const provenance = useMemo(() => getProvenance(props.aens), [props.aens]);
 
   return (
@@ -701,25 +734,9 @@ export default function RunGraph({ aside, ...props }: RunGraphProps) {
       className={classes.layout}
       style={{ "--graph-edge-width": `${GRAPH.edgeWidth}px` }}
     >
-      <Group gap="md" mb="xs" wrap="wrap" className={classes.legend}>
-        <Group gap="xs" wrap="nowrap">
-          <LegendLine variant="order" />
-          <Text size="xs" c="dimmed">
-            Next step
-          </Text>
-        </Group>
-        <Group gap="xs" wrap="nowrap">
-          <LegendLine variant="link" />
-          <Text size="xs" c="dimmed">
-            Works on the file an earlier step changed
-          </Text>
-        </Group>
-        {provenance.links.length === 0 && (
-          <Text size="xs" c="dimmed">
-            No step builds on another step's change to a file, so only the order
-            is drawn
-          </Text>
-        )}
+      <Group gap="md" mb="xs" wrap="nowrap" align="center">
+        <Legend provenance={provenance} />
+        <Box ml="auto">{asideToggle}</Box>
       </Group>
       <Box className={classes.body}>
         <ReactFlowProvider>
@@ -728,5 +745,30 @@ export default function RunGraph({ aside, ...props }: RunGraphProps) {
         {aside}
       </Box>
     </Box>
+  );
+}
+
+function Legend({ provenance }: { provenance: Provenance }) {
+  return (
+    <Group gap="md" wrap="wrap" className={classes.legend}>
+      <Group gap="xs" wrap="nowrap">
+        <LegendLine variant="order" />
+        <Text size="xs" c="dimmed">
+          Next step
+        </Text>
+      </Group>
+      <Group gap="xs" wrap="nowrap">
+        <LegendLine variant="link" />
+        <Text size="xs" c="dimmed">
+          Works on the file an earlier step changed
+        </Text>
+      </Group>
+      {provenance.links.length === 0 && (
+        <Text size="xs" c="dimmed">
+          No step builds on another step's change to a file, so only the order
+          is drawn
+        </Text>
+      )}
+    </Group>
   );
 }

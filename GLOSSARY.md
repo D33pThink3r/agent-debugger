@@ -101,7 +101,7 @@ What the agent was asked to do in a run: the problem statement it starts from. O
 _Avoid_: Prompt, issue (for the task itself)
 
 **Timeline**:
-The bar under the AENs on the run screen: a wave with one segment per AEN, the task's first, and each step's in its result's colour. Clicking or dragging it moves the centre AEN.
+The bar under the AENs on the run screen, and under the graph on the graph page: a wave with one segment per AEN, the task's first, and each step's in its result's colour. Clicking or dragging it moves the centre AEN.
 _Avoid_: Scrubber, progress bar, slider (in the UI)
 
 **Playhead**:
@@ -109,11 +109,11 @@ The timeline's position marker, a coral line with a grip, always on the centre A
 _Avoid_: Thumb, cursor, handle
 
 **Run overview**:
-The three panels under the timeline: the current step (or the one under the pointer), the run's steps counted by result, and its AENs counted by kind.
+The three panels under the timeline on the run screen (not on the graph page): the current step (or the one under the pointer), the run's steps counted by result, and its AENs counted by kind.
 _Avoid_: Run summary, stats, dashboard
 
 **Provenance graph**:
-The run screen's Graph tab: one node per AEN, left to right in run order, in one lane per file the run works on, plus a Run lane for the task and the steps that touch no file. Selecting a node makes it the centre AEN.
+The graph page's view of a run (`/runs/<id>/graph`, reached with the run screen's "Graph" button): one node per AEN, left to right in run order, in one lane per file the run works on, plus a Run lane for the task and the steps that touch no file. Selecting a node makes it the centre AEN, which the address keeps as `?step=N` on both pages.
 _Avoid_: Flow chart, DAG, tree
 
 **Lane**:
@@ -125,7 +125,7 @@ An arrow in the provenance graph from the step that last changed a file (an appl
 _Avoid_: Dependency, data flow, edge (in the UI)
 
 **Run sidebar**:
-The panel left of the run screen that lists every imported run, newest first, and marks the open one. Choosing a run opens it in place. Its toggle sits at the far left of the navbar; closed, the sidebar takes no room. The run library has none, since it lists the runs itself.
+The panel left of the run screen and the graph page that lists every imported run, newest first, and marks the open one. Choosing a run opens it in place, on the same page. Its toggle sits at the far left of the navbar; closed, the sidebar takes no room. The run library has none, since it lists the runs itself.
 _Avoid_: Navbar, drawer, run list (for the panel)
 
 **Solved run**:

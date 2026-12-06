@@ -55,15 +55,31 @@
   margin: var(--mantine-spacing-xs);
 }
 
+/* Wraps, so the zoom level gets a row of its own under the buttons and the box stays as
+   narrow as the three buttons, inside the lane names' column. */
 .graph :global(.react-flow__controls) {
+  flex-wrap: wrap;
+  width: calc(3 * var(--graph-control-size));
   border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
   border-radius: var(--mantine-radius-md);
   overflow: hidden;
+  box-sizing: content-box;
 }
 
 .graph :global(.react-flow__controls-button) {
   width: var(--graph-control-size);
   height: var(--graph-control-size);
+}
+
+.zoomLevel {
+  flex-basis: 100%;
+  text-align: center;
+  line-height: 20px;
+  border-top: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .fill {

@@ -91,7 +91,8 @@ export default function App() {
           <Route index element={<Home />} />
           <Route path={ROUTES.runs} element={<RunLibrary />} />
           {/* A page with the run sidebar is listed in RunSidebar.tsx. */}
-          <Route path={ROUTES.run} element={<RunPage />} />
+          <Route path={ROUTES.run} element={<RunPage route="run" />} />
+          <Route path={ROUTES.graph} element={<RunPage route="graph" />} />
           <Route path={ROUTES.login} element={<LoginPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

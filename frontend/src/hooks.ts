@@ -1,7 +1,68 @@
 // Hooks that more than one component shares.
 import { useEffect, useState, type DependencyList } from "react";
 import { useMantineTheme } from "@mantine/core";
-import { useMediaQuery, useReducedMotion } from "@mantine/hooks";
+import {
+  useLocalStorage,
+  useMediaQuery,
+  useReducedMotion,
+} from "@mantine/hooks";
+import { useLocation, useSearchParams } from "react-router";
+import { readStep, STEP_PARAM, writeStep } from "./routes";
+
+// How long the centre AEN rests before the address follows it, in ms. Browsers ignore
+// history updates past about 200 in 10 s, which a drag along a long timeline or a held
+// arrow key would reach.
+export const STEP_WRITE_DELAY = 300;
+
+// Marks the history entries useStepParam writes itself.
+const CENTRE_WRITE = { centreWrite: true } as const;
+
+function isCentreWrite(state: unknown): boolean {
+  return typeof state === "object" && state !== null && "centreWrite" in state;
+}
+
+// The centre AEN, kept in the address as ?step=N (readStep), so the run screen, the graph
+// page, a reload and a shared link all open on the same step. The address is replaced, not
+// pushed, so Back doesn't walk through every step. Any other navigation moves the centre to
+// its step, also one to the step the address still holds while a move waits to be written.
+export function useStepParam(total: number) {
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const addressStep = readStep(params.get(STEP_PARAM), total);
+  const [centre, setCentre] = useState(addressStep);
+  const [seenKey, setSeenKey] = useState(location.key);
+  if (location.key !== seenKey) {
+    setSeenKey(location.key);
+    if (!isCentreWrite(location.state)) setCentre(addressStep);
+  }
+
+  useEffect(() => {
+    if (centre === addressStep) return;
+    const timer = window.setTimeout(
+      () =>
+        setParams((current) => writeStep(current, centre), {
+          replace: true,
+          state: CENTRE_WRITE,
+        }),
+      STEP_WRITE_DELAY,
+    );
+    return () => window.clearTimeout(timer);
+  }, [centre, addressStep, setParams]);
+
+  return [centre, setCentre] as const;
+}
+
+// A panel's open or closed state, kept between visits under `key`: the run sidebar on a
+// wider screen, and the card beside the graph. Read before the first paint, so a closed
+// panel doesn't flash open.
+export function useRememberedOpen(key: string) {
+  const [open, setOpen] = useLocalStorage({
+    key,
+    defaultValue: true,
+    getInitialValueInEffect: false,
+  });
+  return { open, toggle: () => setOpen((current) => !current) };
+}
 
 // The motion duration (in ms) and easing curve for things that move (theme.ts): the popups
 // and the run library's filter. No motion when the user asks for it (§1 motion).

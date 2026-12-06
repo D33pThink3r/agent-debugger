@@ -3,6 +3,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -10,38 +11,62 @@ import {
 } from "react";
 import {
   Box,
+  Button,
   Center,
   Group,
   Stack,
-  Tabs,
   Text,
+  Title,
   UnstyledButton,
   useMantineTheme,
 } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
+import {
+  IconHierarchy2,
+  IconColumns3,
+  IconLayoutSidebarRightCollapse,
+  IconLayoutSidebarRightExpand,
+} from "@tabler/icons-react";
+import { Link } from "react-router";
 import { getAens, getAenTitle, isTask, type Aen } from "./aens";
 import type { Run } from "./api";
 import { getEditDiff } from "./editDiff";
 import { AenCard } from "./AenCard";
 import { ErrorMessage } from "./ErrorMessage";
 import { FullContent } from "./FullContent";
+import { useRememberedOpen, useStepParam } from "./hooks";
+import { PanelToggle } from "./PanelToggle";
+import { runRoutePath, withStep, type RunRoute } from "./routes";
 import { RunFlags } from "./RunFlags";
 import { RunOverview } from "./RunOverview";
 import { StatusLine } from "./StatusLine";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
 import { Timeline } from "./Timeline";
-import { BAND_HEIGHT, GRAPH } from "./theme";
+import {
+  BAND_HEIGHT,
+  GRAPH,
+  MUTED_ICON,
+  SECONDARY_BUTTON,
+  WRAP,
+} from "./theme";
 import classes from "./RunView.module.css";
 
-// React Flow loads only when the Graph tab opens, so the Steps tab doesn't wait for it
-// (§4 code splitting).
+// React Flow loads only on the graph page, so the run screen doesn't wait for it (§4 code
+// splitting).
 const RunGraph = lazy(() => import("./RunGraph"));
 
-type RunTab = "steps" | "graph";
+// The button by the heading leads to the other page, in the same spot on both.
+const OTHER_PAGE = {
+  run: { route: "graph", label: "Graph", icon: IconHierarchy2 },
+  graph: { route: "run", label: "Steps", icon: IconColumns3 },
+} as const satisfies Record<
+  RunRoute,
+  { route: RunRoute; label: string; icon: unknown }
+>;
 
-// The graph's own error state (§2 states): its code arrives only when the tab opens, and
-// that download can fail, such as after a redeploy replaced the file. Without this the
-// whole run screen would go blank. Reloading fetches the current files.
+// The graph's own error state (§2 states): its code arrives only when the graph page opens,
+// and that download can fail, such as after a redeploy replaced the file. Without this the
+// whole page would go blank. Reloading fetches the current files.
 class GraphErrorBoundary extends Component<
   { children: ReactNode },
   { failed: boolean }
@@ -74,28 +99,33 @@ function LoadingSignal({ onChange }: { onChange: (loading: boolean) => void }) {
 
 interface RunViewProps {
   run: Run;
+  route: RunRoute;
 }
 
-export function RunView({ run }: RunViewProps) {
+// The run screen (the AENs in a band) and the graph page share this view: one centre AEN,
+// kept in the address, the timeline and Full content. Moving between the pages keeps it
+// mounted, so the run isn't worked out again.
+export function RunView({ run, route }: RunViewProps) {
   const theme = useMantineTheme();
   const isPhone = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
-  const [centre, setCentre] = useState(0);
-  const [tab, setTab] = useState<RunTab>("steps");
+  // Memoised, so the graph's provenance, which parses every step's output, is worked out
+  // once per run and not on every move of the centre (§4 INP).
+  const aens = useMemo(() => getAens(run), [run]);
+  const [centre, setCentre] = useStepParam(aens.length);
   const [fullOpen, setFullOpen] = useState(false);
-  // Whether the Graph tab is waiting for React Flow to load.
+  // Whether the graph page is waiting for React Flow to load.
   const [graphLoading, setGraphLoading] = useState(false);
-  // The AEN under the pointer on the timeline, named in the run overview before a click.
+  // The AEN under the pointer on the timeline or the graph.
   const [hovered, setHovered] = useState<number | null>(null);
   // The centre card's "Full content" button. After Previous or Next in the popup, the
   // button that opened it is gone, so focus returns to the current one instead.
   const fullContentRef = useRef<HTMLButtonElement>(null);
-  // The graph's centre node, set by the graph while its tab is open.
+  // The graph's centre node, set by the graph while it is shown.
   const centreNodeRef = useRef<HTMLButtonElement>(null);
   const [fullFromGraph, setFullFromGraph] = useState(false);
+  const card = useRememberedOpen("mosaic-graph-card-open");
+  const cardId = useId();
 
-  // Memoised, so the graph's provenance, which parses every step's output, is worked out
-  // once per run and not on every move of the centre (§4 INP).
-  const aens = useMemo(() => getAens(run), [run]);
   const previous: Aen | undefined = aens[centre - 1];
   const current: Aen = aens[centre];
   const next: Aen | undefined = aens[centre + 1];
@@ -115,14 +145,14 @@ export function RunView({ run }: RunViewProps) {
   }
 
   // Full content returns the focus to what opened it: the card's button, or the centre
-  // node of the graph (decision 8 of #15).
+  // node of the graph.
   function openFull(fromGraph: boolean) {
     setFullFromGraph(fromGraph);
     setFullOpen(true);
   }
 
-  // The centre AEN's card: in the middle of the band on the Steps tab, beside the graph on
-  // the Graph tab. Only one tab is rendered at a time, so one ref serves both.
+  // The centre AEN's card: in the middle of the band on the run screen, beside the graph on
+  // the graph page. Only one page is rendered at a time, so one ref serves both.
   const centreCard = (
     <AenCard
       aen={current}
@@ -133,40 +163,49 @@ export function RunView({ run }: RunViewProps) {
     />
   );
   // Beside the graph, so selecting a node shows its AEN without leaving the graph; under
-  // it on a phone.
+  // it on a phone. Closed, it stays mounted, so a reason opened on it stays open.
   const graphAside = (
     <Box
+      id={cardId}
       className={classes.band}
       mod="fill"
       w={{ sm: GRAPH.cardWidth }}
-      style={{ flexShrink: 0 }}
+      style={{ flexShrink: 0, display: card.open ? undefined : "none" }}
     >
       {centreCard}
     </Box>
   );
 
+  const otherPage = OTHER_PAGE[route];
+  const OtherPageIcon = otherPage.icon;
+
   return (
     <Stack gap="sm" w="100%" flex={1}>
-      {/* Two views of the same run, one centre AEN: moving it in either moves it in both,
-          and the timeline and overview below serve both (#15). keepMounted={false}: React
-          Flow measures its frame, and a hidden panel measures 0 × 0. */}
-      <Tabs
-        value={tab}
-        onChange={(value) => setTab(value === "graph" ? "graph" : "steps")}
-        keepMounted={false}
-        classNames={{ root: classes.tabs, panel: classes.panel }}
-      >
-        <Tabs.List>
-          <Tabs.Tab value="steps">Steps</Tabs.Tab>
-          <Tabs.Tab value="graph">Graph</Tabs.Tab>
-        </Tabs.List>
+      {/* The link to the other page sits at the right end on both pages, so it stays in
+          one place, and carries the centre AEN. */}
+      <Group wrap="nowrap" align="center" justify="space-between" gap="md">
+        {/* h2 size, so a long id fits a phone's width. */}
+        <Title order={1} fz="h2" ff="monospace" style={WRAP}>
+          {run.instance_id}
+        </Title>
+        <Button
+          component={Link}
+          to={withStep(runRoutePath(otherPage.route, run.id), centre)}
+          {...SECONDARY_BUTTON}
+          leftSection={<OtherPageIcon {...MUTED_ICON} aria-hidden />}
+          style={{ flexShrink: 0 }}
+        >
+          {otherPage.label}
+        </Button>
+      </Group>
 
-        <Tabs.Panel value="steps">
+      {route === "run" && (
+        <>
           {/* Cards and arrows sit in a band whose height depends only on the screen, so the
-          arrows stay put while stepping through (§2 Nielsen: consistency with standards;
-          controls don't move). The band fills the room the screen has, and the centre
-          card fills the band. A centre card taller than that (an open badge or reason)
-          grows downward. */}
+              arrows stay put while stepping through (§2 Nielsen: consistency with
+              standards; controls don't move). The band fills the room the screen has, and
+              the centre card fills the band. A centre card taller than that (an open badge
+              or reason) grows downward. */}
           <Group
             wrap="nowrap"
             align="stretch"
@@ -216,45 +255,58 @@ export function RunView({ run }: RunViewProps) {
           </Group>
 
           {/* On a phone the buttons sit right under the card's fixed-height slot: near the
-          content and in the same place on every step. */}
+              content and in the same place on every step. */}
           <Box hiddenFrom="sm">
             <PreviousNextButtons
               onPrevious={previous ? goToPrevious : null}
               onNext={next ? goToNext : null}
             />
           </Box>
-        </Tabs.Panel>
+        </>
+      )}
 
-        <Tabs.Panel value="graph">
-          {/* The status line is in the panel before its message, so screen readers
-              announce "Loading graph …" (§1 live updates). */}
-          <Box className={classes.graphPanel} aria-busy={graphLoading}>
-            <StatusLine>{graphLoading ? "Loading graph …" : null}</StatusLine>
-            <GraphErrorBoundary>
-              <Suspense
-                fallback={
-                  <>
-                    <LoadingSignal onChange={setGraphLoading} />
-                    {graphAside}
-                  </>
+      {route === "graph" && (
+        // The status line is on the page before its message, so screen readers announce
+        // "Loading graph …" (§1 live updates).
+        <Box className={classes.graphPanel} aria-busy={graphLoading}>
+          <StatusLine>{graphLoading ? "Loading graph …" : null}</StatusLine>
+          <GraphErrorBoundary>
+            <Suspense
+              fallback={
+                <>
+                  <LoadingSignal onChange={setGraphLoading} />
+                  {graphAside}
+                </>
+              }
+            >
+              <RunGraph
+                aens={aens}
+                centre={centre}
+                hovered={hovered}
+                onSelect={setCentre}
+                onHover={setHovered}
+                onOpenFull={() => openFull(true)}
+                centreNodeRef={centreNodeRef}
+                minHeight={isPhone ? GRAPH.phoneHeight : BAND_HEIGHT}
+                aside={graphAside}
+                asideToggle={
+                  <PanelToggle
+                    open={card.open}
+                    onToggle={card.toggle}
+                    controls={cardId}
+                    label={{ hide: "Hide step", show: "Show step" }}
+                    icon={{
+                      hide: IconLayoutSidebarRightCollapse,
+                      show: IconLayoutSidebarRightExpand,
+                    }}
+                    withLabel
+                  />
                 }
-              >
-                <RunGraph
-                  aens={aens}
-                  centre={centre}
-                  hovered={hovered}
-                  onSelect={setCentre}
-                  onHover={setHovered}
-                  onOpenFull={() => openFull(true)}
-                  centreNodeRef={centreNodeRef}
-                  minHeight={isPhone ? GRAPH.phoneHeight : BAND_HEIGHT}
-                  aside={graphAside}
-                />
-              </Suspense>
-            </GraphErrorBoundary>
-          </Box>
-        </Tabs.Panel>
-      </Tabs>
+              />
+            </Suspense>
+          </GraphErrorBoundary>
+        </Box>
+      )}
 
       {/* Under the AENs, and on a phone under Previous and Next, so neither moves (#13).
           With only the task there is nothing to move between. */}
@@ -267,16 +319,23 @@ export function RunView({ run }: RunViewProps) {
             onChange={setCentre}
             onHover={setHovered}
           />
-          {/* sm on top of the Stack's sm: the overview is a group of its own (§2 Gestalt). */}
-          <Box mt="sm">
-            <RunOverview aens={aens} centre={centre} hovered={hovered} />
-          </Box>
-          {/* Under the overview: what the detectors found, for the user to confirm or
-              reject (#22). A step's button makes it the centre AEN. */}
-          {/* A group of its own, like the overview above it (§2 Gestalt). */}
-          <Box mt="sm">
-            <RunFlags runId={run.id} centre={centre} onSelectStep={setCentre} />
-          </Box>
+          {/* Only on the run screen: the graph page gives its room to the graph.
+              sm on top of the Stack's sm: the overview and the flags are each a group
+              of their own (§2 Gestalt). A flag's step button makes it the centre AEN. */}
+          {route === "run" && (
+            <>
+              <Box mt="sm">
+                <RunOverview aens={aens} centre={centre} hovered={hovered} />
+              </Box>
+              <Box mt="sm">
+                <RunFlags
+                  runId={run.id}
+                  centre={centre}
+                  onSelectStep={setCentre}
+                />
+              </Box>
+            </>
+          )}
         </>
       )}
 

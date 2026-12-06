@@ -30,16 +30,7 @@ import {
 } from "./aenDetails";
 import { getEditSummary, type EditDiff } from "./editDiff";
 import { getArgLabel, parseFunctionCall } from "./functionCall";
-import { HAIRLINE, ICON, MUTED_COLOR, WEIGHT, WRAP } from "./theme";
-
-// Secondary buttons: a raised surface with a hairline reads as clickable (§2 Nielsen: consistency with standards),
-// while the red badges stay the loudest thing on the card. Icons take the muted role.
-const SECONDARY_BUTTON = {
-  variant: "default",
-  size: "compact-sm",
-  fw: WEIGHT.medium,
-} as const;
-const MUTED_ICON = { ...ICON, color: MUTED_COLOR } as const;
+import { HAIRLINE, ICON, MUTED_ICON, SECONDARY_BUTTON, WRAP } from "./theme";
 
 interface FullContentButtonProps {
   onOpenFull: () => void;
