@@ -4,7 +4,7 @@ Team project for Fundamentals of Web Engineering, FS 2026. Three students: Demir
 
 Goal: a visual debugger that imports AI agent trajectories, shows a run as a provenance graph synced with a timeline, locates the failing step, and compares a solved and a failed run. Background research lives in `Agent Run Debugger Existing Tools and Open Gaps.md` and `Agent Run Debugger_ Existing Tools and Gaps for Coding-Agent Trajectory Analysis (November 2026).md`.
 
-The current code in `frontend/` and `backend/` is the "Here Be Dragons" seed demo. It shows the build and deploy pattern, and we replace it with the Agent Run Debugger.
+`frontend/` is the React app (Vite, Mantine), `backend/` the FastAPI API, with PostgreSQL for storage.
 
 ## Always first: before developing an issue or feature
 
@@ -26,6 +26,8 @@ The first time, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to any
 cp .env.example .env
 docker compose up --build
 ```
+
+`.env` also has `DEMO_LOGIN_KEY`, the shared key that logs a browser in. Imports need a login, so set it to any value (`.env.example` shows how to make a random one) and type it on the login page. Never commit it.
 
 `.env` also has `HF_TOKEN`, a Hugging Face access token. It is optional and only needed to import from SWE-chat, which is gated. To get one, sign in on huggingface.co, open https://huggingface.co/datasets/SALT-NLP/SWE-chat and accept the dataset's conditions. Then, under Settings → Access Tokens, create a token of type **Fine-grained**, choose the **Custom** preset, and under **Repositories** tick only **Read contents of gated repos you can access**. Set `HF_TOKEN=hf_...` in `.env`, and run `docker compose up` again. Never commit the token, print it, or write it into a tracked file.
 
@@ -71,9 +73,7 @@ Setup before the first deploy (done once in GitLab under Settings → CI/CD → 
 - `K8S_NAMESPACE`: our namespace.
 - `CI_REGISTRY_USER` and `CI_REGISTRY_PWD`: GitLab registry login.
 
-To add PostgreSQL, add it as a component in `helm/values.yaml` and pass its connection string to the backend as an environment variable. Don't put passwords in the repo.
-
-Open points: `README.md` says the Helm chart is version 4.1.4, but `.gitlab-ci.yml` uses 4.10.0. CI is the source of truth until someone checks. The course page (courses.ivia.ch, assignment 4) returned HTTP 503 when we tried to read it, so check its deployment rules by hand.
+PostgreSQL is enabled under `infrastructure` in `helm/values.yaml`. The backend reads its secrets from Kubernetes secrets in our namespace: `mosaic-pg-app` (database), `mosaic-login` (`DEMO_LOGIN_KEY`) and `mosaic-hf` (`HF_TOKEN`). CI doesn't create `mosaic-login` or `mosaic-hf`; they are made by hand in the namespace. Don't put passwords in the repo.
 
 ## Design rules
 
@@ -83,7 +83,7 @@ For every screen, component or chart, follow the rules in that file, and say whi
 
 ## Tickets
 
-The implementation tickets are GitLab issues #2 to #32 (labelled `needs-a-human`). Each has a **Blocked by** section.
+The implementation tickets are the open GitLab issues labelled `needs-a-human` (`glab issue list`). Each has a **Blocked by** section.
 
 **Before implementing any ticket:**
 - Read its **Blocked by** section.
@@ -142,4 +142,4 @@ Five triage labels: `to-review`, `waiting-for-info`, `ready-for-claude`, `needs-
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: `GLOSSARY.md` at the repo root. There are no ADRs in `docs/adr/` yet; design decisions so far are the decision tables in `docs/design-principles.md`. See `docs/agents/domain.md`.

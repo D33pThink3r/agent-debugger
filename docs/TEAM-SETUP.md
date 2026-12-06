@@ -101,6 +101,7 @@ Claude asks you to confirm you've read the file before it starts design work, be
 - `docs/agents/issue-tracker.md`: how issues work on GitLab (`glab` commands).
 - `docs/agents/triage-labels.md`: the five triage labels and what they mean.
 - `docs/agents/domain.md`: where the glossary and decision records (ADRs) go.
+- `docs/design-principles.md`: the design rules and the decisions made in each ticket.
 - `.claude/skills/develop-with-guidance/`: not in this repo. Install it from GitHub (step 3).
 
 ## Labels
@@ -115,7 +116,7 @@ Claude asks you to confirm you've read the file before it starts design work, be
 
 ## Working on a ticket
 
-All implementation tickets are GitLab issues #2 to #32, labelled `needs-a-human`. Each one has a **Blocked by** section listing the issues that must be finished first. Work through them in dependency order.
+The implementation tickets are the open GitLab issues labelled `needs-a-human`. Each one has a **Blocked by** section listing the issues that must be finished first. Work through them in dependency order.
 
 **The rule:** every issue and every new feature gets its own branch. Docs and setup edits that aren't part of an issue or feature can be made on `main`.
 
@@ -138,7 +139,7 @@ glab issue list --per-page 100
 glab issue view 2
 ```
 
-Read its **Blocked by** section and view each issue listed there. If one is still open, pick another ticket, because yours needs that work first. At the start, only #2 (Mantine setup) and #3 (import one run) can start.
+Read its **Blocked by** section and view each issue listed there. If one is still open, pick another ticket, because yours needs that work first. A ticket that can start says `None (can start immediately)` there.
 
 ### 2. Claim it and create a branch
 

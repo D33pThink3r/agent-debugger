@@ -29,4 +29,4 @@ Run `glab issue view <number> --comments`.
 
 ## Blocking links
 
-Use GitLab's native blocking link where the tier supports it: post `/blocked_by #<n>` as a note on the blocked issue. If the native link is unavailable, add a `Blocked by: #<n>, #<n>` line at the top of the issue description. A ticket is unblocked when every blocker is closed.
+Each ticket's description has a `## Blocked by` section listing its blockers (`#<n>, #<n>`), or `None (can start immediately)`. A ticket is unblocked when every blocker is closed. When a blocker closes, remove it from that section, as `CLAUDE.md` describes.

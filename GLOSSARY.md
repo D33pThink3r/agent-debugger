@@ -41,7 +41,7 @@ How well the source itself judged a run went, kept as a number: for a SWE-chat s
 _Avoid_: Success rate, grade, rating
 
 **Import popup**:
-The popup that "Import runs" in the run library opens, with two tabs: the dataset runs, in one list that loads more as you scroll, and an upload for run files.
+The popup that "Import runs" in the run library opens, with two tabs: the datasets (nebius's dataset runs or SWE-chat sessions, one list at a time, which loads more as you scroll), and an upload for run files.
 _Avoid_: Import dialog, import modal
 
 **Step**:

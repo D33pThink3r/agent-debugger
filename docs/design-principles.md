@@ -49,14 +49,10 @@ Swiss law (eCH-0059) and EU law (EN 301 549) both require WCAG 2.1. Aim for leve
 
 There are no user accounts. One shared demo login key (`DEMO_LOGIN_KEY`) logs anyone in, typed on `/login` or scanned from the poster's QR code (`/login#key=…`).
 
-- **Only changes need a login.** Imports, and later agent messages, answer 401 without one. Reading runs stays public, so a visitor can look around first.
-- **Sessions live on the server.** The cookie `__Host-session` (HttpOnly, Secure, SameSite=Lax) holds a random token, and the database keeps only its SHA-256 hash. A login ends after 1 day idle or 3 days at most. Logout deletes the row, and an hourly task removes ended ones.
-- **The key never reaches a log.** The QR code puts it in the URL fragment, which the browser never sends, and the page removes it from the address bar right away. Codes, tokens and cookies are never logged.
-- **CSRF and CORS:** every POST, PUT, PATCH and DELETE with an unknown Origin gets a 403, since all teams share the site `ivia.isginf.ch`. CORS allows only our frontend's origin, with credentials.
-- **One answer for every failed login** ("Wrong login key"), compared with `secrets.compare_digest`, so nothing leaks through the message or the timing.
+- **Only changes need a login.** Imports, and later agent messages, need one. Reading runs stays public, so a visitor can look around first.
 - **UI:** the login page sits near the top, not centred, so the error under the field moves nothing (§4 CLS). The error says what is wrong and how to fix it, and the focus returns to the field (§2 error messages, §1 keyboard). Logged out, the import popup offers the login instead of tabs that would be refused (§2 Nielsen: error prevention). When a login ends during an import, the popup and the navbar switch back to "Log in" without a reload.
 
-## Applied to the run screen (Q10)
+## Applied to the run screen
 
 - Every step card has an icon **and** a text label. Error cards get a red border **and** an error icon.
 - Timeline markers are at least 24 px and show a label on hover and focus.
@@ -117,8 +113,6 @@ Decided by Can, 2026-12-03; merged in !12. Each decision can be reopened: change
 | 4 | stderr | An optional `stderr` field on a step. The popup shows a "stderr" section, with an icon and a text label, only when the data has it. Never guessed from the output | Agents record stdout and stderr merged, and many tools write errors to stdout, so a guess would be shown as a fact | Leave it out; derive it with NLP or rules |
 | 5 | Exit code 0 means Result "Success"? | Not in #8: needs its own ticket, because it changes how the importer derives a result (#38) | #8 only changes the command AEN | Change it in #8 |
 
-**For later tickets:** the backend doesn't store `stderr` or `exit_code` yet. Nebius has neither. The first source that has them, the direct agent connection (#31) or possibly SWE-chat (#17), adds both columns to `steps` in `backend/schema.sql` and to `backend/db.py`. The frontend already shows both: `exit_code` on the card, and `stderr` in its own section of the popup (#8, decision 4). Capturing stdout and stderr separately loses their order; #31 decides whether to keep it.
-
 ### Function call decisions (#10)
 
 Decided by Can, 2026-12-03. Each decision can be reopened: change it here and say why in the ticket that changes it.
@@ -135,8 +129,6 @@ Decided by Can, 2026-12-03. Each decision can be reopened: change it here and sa
 
 **Already met before #10:** the icon and its text label ("ƒx Function call", `stepKinds.ts`) and the result colour with an icon and a word on the card (`AenFrame`, `ResultLabel`), so colour is never the only cue.
 
-**For later tickets:** a rejected edit's syntax error lines (`- E999 SyntaxError: …`) aren't key lines yet, so 15 edit steps in run 1 are Error with nothing marked. That belongs to the edit card (#9) and needs its own ticket.
-
 ### Message decisions (#11)
 
 Decided by Can, 2026-12-03. Each decision can be reopened: change it here and say why in the ticket that changes it.
@@ -148,7 +140,7 @@ Decided by Can, 2026-12-03. Each decision can be reopened: change it here and sa
 | 3 | How does a long message expand on the card? | **A "Show more" / "Show less" toggle** in the card's actions, with a chevron and `aria-expanded`, styled like the Reason toggle | One disclosure convention on the card (§2 consistency), and screen readers hear whether the text is open (§1) | Only "Full content" (a popup just to read five lines) |
 | 4 | When is the toggle shown? | **Only when the text is actually cut** | A button that changes nothing is noise (§2 Nielsen: minimalist design) | Always shown (simpler, but useless on short messages) |
 | 5 | How does the popup show a message? | **Whole, never collapsed, at `READING_WIDTH`**, like the task | The popup is the details on demand (§2), and long prose needs a readable line length | The full popup width (long lines are hard to read); collapsed there too (hides text where the user asked for it) |
-| 6 | Is Markdown in a message formatted? | **No: plain text, exactly as the agent wrote it**, backticks included; line breaks stay, so lists keep their lines. Only blank lines and spaces around the whole text are trimmed, on the card and in the popup alike, so both show the same words | A debugger shows what the agent produced, and plain text needs no parser that could get it wrong. Nebius has no messages, so revisit with real ones from SWE-chat (#17) | Inline code (text between backticks) in monospace (a parser that is still not full Markdown); full Markdown through a library (a new dependency and its own styling) |
+| 6 | Is Markdown in a message formatted? | **No: plain text, exactly as the agent wrote it**, backticks included; line breaks stay, so lists keep their lines. Only blank lines and spaces around the whole text are trimmed, on the card and in the popup alike, so both show the same words | A debugger shows what the agent produced, and plain text needs no parser that could get it wrong. Decided before SWE-chat (#17) brought real messages, so revisit if they read badly as plain text | Inline code (text between backticks) in monospace (a parser that is still not full Markdown); full Markdown through a library (a new dependency and its own styling) |
 
 **Already met before #11:** the icon and its text label ("Message", `IconMessage` in `KINDS.message` in `stepKinds.ts`), drawn in the card's header by `AenFrame`, and the result as the border colour together with `ResultLabel` (an icon and a word), so colour is never the only cue.
 
@@ -171,8 +163,7 @@ Decided by Can, 2026-12-04. Each decision can be reopened: change it here and sa
 | 11 | Hover | **Hover syncs both ways**, through the run screen's one hovered AEN. The pointer over a node marks that step in the timeline's wave, and the run overview shows it as "Under the pointer". The pointer over the timeline gives that node the hover tint and a dimmed 2 px ring, which the coral centre ring outranks | "Graph and timeline stay in sync" covers looking as well as choosing, and the overview already names the step under the pointer | Sync only the selection |
 
 **States:** a run with only the task shows "This run has no steps" under both tabs, and the graph has one node. A run where no step builds on another step's change to a file says so above the graph ("…so only the order is drawn"). If React Flow can't be loaded (such as after a redeploy replaced its file), the panel says "The graph could not be loaded" with a Try again button that reloads the page, and the timeline and overview keep working. While React Flow loads, the panel shows the card and says "Loading graph …" in a status line that is on the page before the message, so screen readers announce it (§1 live updates).
-
-**For later tickets:** the file links come from SWE-agent's output format. Another source (SWE-chat, #17, or the direct agent connection, #31) needs its own rule in `getProvenance` for which file a step touches. The file-state panel (#16) can reuse it.
+ The file-state panel (#16) can reuse it.
 
 ## Sources
 

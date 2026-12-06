@@ -4,14 +4,13 @@ How the engineering skills should consume this repo's domain documentation.
 
 ## Layout
 
-Single-context repo: one `GLOSSARY.md` and `docs/adr/` at the repo root.
+Single-context repo: one `GLOSSARY.md` at the repo root. ADRs go in `docs/adr/`, which doesn't exist yet. The decisions made so far are the decision tables in `docs/design-principles.md`.
 
 ## Before exploring, read these
 
-- **`GLOSSARY.md`** at the repo root, if it exists. Read it before naming anything in an issue, a test, or a refactor proposal.
-- **`docs/adr/`**: read ADRs that touch the area you are about to work in.
-
-If these files don't exist yet, proceed silently. `/grill-with-docs` creates them when terms or decisions get resolved.
+- **`GLOSSARY.md`** at the repo root. Read it before naming anything in an issue, a test, or a refactor proposal.
+- **`docs/design-principles.md`**: read the decisions that touch the area you are about to work in.
+- **`docs/adr/`**, once it exists. `/grill-with-docs` creates it when a decision gets resolved.
 
 ## Use the glossary's vocabulary
 
