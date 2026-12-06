@@ -74,7 +74,7 @@ export default function Home() {
         <section aria-labelledby={featuresTitleId} className={classes.features}>
           <Stack gap="xxs" className={classes.featuresTitle}>
             <Title order={2} id={featuresTitleId}>
-              What the run screen shows
+              What a run looks like
             </Title>
             <Text size="sm" c="dimmed">
               Drawn from the same sample run as the timeline above

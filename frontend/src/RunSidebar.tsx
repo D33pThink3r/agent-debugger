@@ -1,21 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Anchor,
-  Text,
-  Tooltip,
-  UnstyledButton,
-  useMantineTheme,
-} from "@mantine/core";
-import { useLocalStorage, useMediaQuery } from "@mantine/hooks";
+import { Anchor, Text, useMantineTheme } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
 import {
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
 } from "@tabler/icons-react";
-import { Link, matchPath, NavLink, useLocation } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import { listRuns, type RunSummary } from "./api";
 import { ErrorMessage } from "./ErrorMessage";
-import { useLoad, useMotion } from "./hooks";
-import { parseRunId, ROUTES, runPath } from "./routes";
+import { useLoad, useRememberedOpen } from "./hooks";
+import { PanelToggle } from "./PanelToggle";
+import { matchRunRoute, ROUTES, runRoutePath, type RunRoute } from "./routes";
 import { RunResultLabel } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
 import {
@@ -25,15 +20,14 @@ import {
   RUNS,
   RUNS_NOT_LOADED,
 } from "./text";
-import { NAV_ICON, SIDEBAR, TOOLTIP_DELAY, WEIGHT } from "./theme";
+import { SIDEBAR, WEIGHT } from "./theme";
 import classes from "./RunSidebar.module.css";
 
-// Whether this address shows the run sidebar: a run page with a valid id, and later the
-// comparison (#20). Not the run library, which lists the runs itself, and not "Page not
-// found".
+// Whether this address shows the run sidebar: the run screen and the graph page with a
+// valid id, and later the comparison (#20). Not the run library, which lists the runs
+// itself, and not "Page not found".
 function hasRunSidebar(pathname: string): boolean {
-  const match = matchPath(ROUTES.run, pathname);
-  return match !== null && parseRunId(match.params.runId) !== null;
+  return matchRunRoute(pathname) !== null;
 }
 
 // The run sidebar's state, for App's AppShell. A wider screen keeps the choice between
@@ -48,11 +42,7 @@ export function useRunSidebar() {
     undefined,
     { getInitialValueInEffect: false },
   );
-  const [desktopOpen, setDesktopOpen] = useLocalStorage({
-    key: "mosaic-run-sidebar-open",
-    defaultValue: true,
-    getInitialValueInEffect: false,
-  });
+  const desktop = useRememberedOpen("mosaic-run-sidebar-open");
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -62,24 +52,19 @@ export function useRunSidebar() {
   return {
     shown: hasRunSidebar(location.pathname),
     isPhone,
-    desktopOpen,
+    desktopOpen: desktop.open,
     mobileOpen,
     // Open at this screen size.
-    open: isPhone ? mobileOpen : desktopOpen,
-    toggle: () =>
-      isPhone
-        ? setMobileOpen((open) => !open)
-        : setDesktopOpen((open) => !open),
+    open: isPhone ? mobileOpen : desktop.open,
+    toggle: () => (isPhone ? setMobileOpen((open) => !open) : desktop.toggle()),
   };
 }
 
 export type RunSidebarState = ReturnType<typeof useRunSidebar>;
 
 // The sidebar's toggle, at the far left of the navbar, where it stays whether the sidebar
-// is open or closed, as in a chat app. It is a button with aria-expanded, so Enter and Space
-// open and close the sidebar (§1 keyboard). Its icon isn't universal, so its words are its
-// accessible name and show in a tooltip on hover and focus (§2 icons). Not on a phone, where
-// a tap would leave the tooltip over the open sidebar's title.
+// is open or closed, as in a chat app. No tooltip on a phone, where a tap would leave it
+// over the open sidebar's title.
 export function RunSidebarToggle({
   sidebar,
   controls,
@@ -87,42 +72,32 @@ export function RunSidebarToggle({
   sidebar: RunSidebarState;
   controls: string;
 }) {
-  const motion = useMotion();
-  const label = sidebar.open ? "Hide runs" : "Show runs";
-  const Icon = sidebar.open
-    ? IconLayoutSidebarLeftCollapse
-    : IconLayoutSidebarLeftExpand;
   return (
-    <Tooltip
-      label={label}
-      position="bottom-start"
-      transitionProps={motion}
-      openDelay={TOOLTIP_DELAY}
-      disabled={sidebar.isPhone}
-    >
-      <UnstyledButton
-        className={classes.toggle}
-        onClick={sidebar.toggle}
-        aria-label={label}
-        aria-expanded={sidebar.open}
-        aria-controls={controls}
-        w={SIDEBAR.toggle}
-        h={SIDEBAR.toggle}
-      >
-        <Icon {...NAV_ICON} aria-hidden />
-      </UnstyledButton>
-    </Tooltip>
+    <PanelToggle
+      open={sidebar.open}
+      onToggle={sidebar.toggle}
+      controls={controls}
+      label={{ hide: "Hide runs", show: "Show runs" }}
+      icon={{
+        hide: IconLayoutSidebarLeftCollapse,
+        show: IconLayoutSidebarLeftExpand,
+      }}
+      size={SIDEBAR.toggle}
+      tooltipPosition="bottom-start"
+      noTooltip={sidebar.isPhone}
+    />
   );
 }
 
 // One run in the list: its name, then its result (icon and word, §1) and step count. Runs of
 // the same task share a name, so the second line tells them apart. The task's title shows
 // on hover. A plain link, not a Mantine one, so it takes Mantine's focus class for the app's
-// coral focus ring instead of the browser's blue one (§1 visible focus).
-function RunItem({ run }: { run: RunSummary }) {
+// coral focus ring instead of the browser's blue one (§1 visible focus). On the graph page
+// it opens the run's graph, so choosing a run there stays on the graph.
+function RunItem({ run, route }: { run: RunSummary; route: RunRoute }) {
   return (
     <NavLink
-      to={runPath(run.id)}
+      to={runRoutePath(route, run.id)}
       className={`${classes.item} mantine-focus-auto`}
       title={run.task_title ?? undefined}
     >
@@ -141,6 +116,7 @@ function RunItem({ run }: { run: RunSummary }) {
 export function RunSidebar() {
   const { state, reload } = useLoad(listRuns, []);
   const listRef = useRef<HTMLUListElement>(null);
+  const route = matchRunRoute(useLocation().pathname) ?? "run";
 
   // The open run, if it is far down the list, is scrolled into view once the list arrives.
   useEffect(() => {
@@ -189,7 +165,7 @@ export function RunSidebar() {
           <ul ref={listRef} className={classes.list}>
             {state.data.map((run) => (
               <li key={run.id}>
-                <RunItem run={run} />
+                <RunItem run={run} route={route} />
               </li>
             ))}
           </ul>

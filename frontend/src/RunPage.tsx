@@ -1,21 +1,23 @@
-import { Stack, Title } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import { useParams } from "react-router";
 import { getRun, isMissingRun } from "./api";
 import { ErrorMessage } from "./ErrorMessage";
 import { useLoad } from "./hooks";
 import { NotFound } from "./NotFound";
-import { parseRunId } from "./routes";
+import { parseRunId, type RunRoute } from "./routes";
 import { RunView } from "./RunView";
 import { StatusLine } from "./StatusLine";
 import { BACKEND_DOWN_HINT } from "./text";
-import { DISABLED_OPACITY, WRAP } from "./theme";
+import { DISABLED_OPACITY } from "./theme";
 
-export default function RunPage() {
+// The run screen and the graph page: both routes render this at the same place in App, so
+// moving between them keeps the loaded run instead of loading it again.
+export default function RunPage({ route }: { route: RunRoute }) {
   const id = parseRunId(useParams().runId);
-  return id === null ? <NotFound /> : <LoadedRun id={id} />;
+  return id === null ? <NotFound /> : <LoadedRun id={id} route={route} />;
 }
 
-function LoadedRun({ id }: { id: number }) {
+function LoadedRun({ id, route }: { id: number; route: RunRoute }) {
   const { state, pending, reload } = useLoad(() => getRun(id), [id]);
   const run = state.data;
 
@@ -29,7 +31,7 @@ function LoadedRun({ id }: { id: number }) {
   const stale = run !== null && run.id !== id;
 
   return (
-    // flex={1} down to RunView lets the card band fill the screen's height.
+    // flex={1} down to RunView lets the card band and the graph fill the screen's height.
     <Stack component="section" gap="sm" flex={1} aria-busy={pending}>
       {failed && (
         <ErrorMessage onRetry={reload}>
@@ -46,11 +48,7 @@ function LoadedRun({ id }: { id: number }) {
           inert={stale}
           style={stale ? { opacity: DISABLED_OPACITY } : undefined}
         >
-          {/* h2 size, so a long id fits a phone's width. */}
-          <Title order={1} fz="h2" ff="monospace" style={WRAP}>
-            {run.instance_id}
-          </Title>
-          <RunView key={run.id} run={run} />
+          <RunView key={run.id} run={run} route={route} />
         </Stack>
       )}
     </Stack>

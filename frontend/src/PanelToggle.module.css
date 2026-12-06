@@ -1,0 +1,28 @@
+/* A quiet icon button, in the muted ink until the pointer is on it. */
+.toggle {
+  composes: hoverSurface from "./hover.module.css";
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--mantine-radius-md);
+  color: var(--mantine-color-dimmed);
+}
+
+.toggle:hover {
+  color: var(--mantine-color-text);
+}
+
+/* Both of a labelled toggle's words in one cell; only the current one shows. */
+.words {
+  display: grid;
+}
+
+.words > * {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+
+.words > [data-shown] {
+  visibility: visible;
+}
