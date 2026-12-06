@@ -165,6 +165,24 @@ Decided by Can, 2026-12-04. Each decision can be reopened: change it here and sa
 **States:** a run with only the task shows "This run has no steps" under both tabs, and the graph has one node. A run where no step builds on another step's change to a file says so above the graph ("…so only the order is drawn"). If React Flow can't be loaded (such as after a redeploy replaced its file), the panel says "The graph could not be loaded" with a Try again button that reloads the page, and the timeline and overview keep working. While React Flow loads, the panel shows the card and says "Loading graph …" in a status line that is on the page before the message, so screen readers announce it (§1 live updates).
  The file-state panel (#16) can reuse it.
 
+### Flag decisions (#22)
+
+Decided by Can, 2026-12-06. Each decision can be reopened: change it here and say why in the ticket that changes it.
+
+| # | Question | Decision | Why | Rejected options |
+|---|---|---|---|---|
+| 1 | What is a detector? | **A plain Python function** in `backend/flags.py`: a run's steps (with their results) go in, findings come out (detector id, evidence step positions, one-sentence summary). The detectors of #23 to #26 join `DETECTORS` | Testable without a database, and it can run again on any stored run | A class per detector (more code, nothing gained yet) |
+| 2 | When do detectors run? | **On every `GET /api/runs/{id}/flags`**; a finding not stored yet is saved | Runs imported before a detector existed get its flags too, and a changed rule reaches every run without importing again | At import only (old runs would never be checked) |
+| 3 | What identifies "the same flag"? | **Run, detector and evidence steps** (a unique constraint), not the summary. A finding found again keeps its verdict; only its summary is updated | Rewording a summary must not bring old flags back without their verdicts | Including the summary (every rewording loses verdicts) |
+| 4 | The starter detector | **Error streak**: 3 or more consecutive steps whose result is Error. Run 1 gets 2 flags (steps 32–39 and 41–45) | Flags appear before #23 to #26 exist, and it is the rule-based baseline the error cascade detector (#26) is measured against | Every error step (25 flags on run 1, too noisy); no starter (nothing to see) |
+| 5 | Where do flags show? | **A "Flags" panel under the run overview**, on both tabs: what looks wrong, a button per evidence step that makes it the centre AEN, and the verdict | Overview first, details on demand (§2): the step's card holds the details | A third tab (evidence on another tab); only on the centre card (no overall list) |
+| 6 | How is a verdict given? | **Confirm or Reject**, then the verdict in words with an icon and an **Undo** button. Saved at once | Undo instead of an "are you sure?" dialog (§2); the verdict never relies on colour (§1) | A confirmation dialog; toggle buttons that show the verdict only by their fill |
+| 7 | Who may give a verdict? | **Logged-in users** (`PUT /api/flags/{id}/verdict` needs the login, like importing). Logged out, a "Log in to confirm or reject this flag" link replaces the buttons. Reading flags needs no login | A verdict changes stored data; the link prevents a refused click (§2 error prevention) | Anyone (anyone could overwrite verdicts) |
+
+**States:** loading ("Loading flags …" in a status line already on the page), error (a message with Try again), empty ("No flags for this run: no detector found anything that looks like a failure"), and a failed save (a message under the buttons). A new verdict is announced in a status region (§1).
+
+**For later tickets:** #23 to #26 add a function to `DETECTORS` and a name to `DETECTOR_LABELS` in `frontend/src/RunFlags.tsx`. #27 can read the same flags for its timeline markers. The verdicts in the `flags` table are the labelled data for measuring each detector's precision.
+
 ## Sources
 
 Lecture slides in `lecture-slides/`: accessibility (9), UI and UX design (10), visualization concepts (11), browser and user management (7). The UI and UX lecture cites Nielsen Norman Group, Fitts (1954), and Bringhurst; the accessibility lecture cites WCAG 2.1 and 2.2.
