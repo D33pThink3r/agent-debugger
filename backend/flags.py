@@ -7,7 +7,10 @@ again on any stored run. The detectors of #23 to #26 join DETECTORS.
 """
 
 from collections.abc import Callable
-from typing import NamedTuple
+from typing import Literal, NamedTuple
+
+# A user's verdict on a flag, as the flags table's CHECK allows it.
+Verdict = Literal["confirmed", "rejected"]
 
 
 class Finding(NamedTuple):
@@ -65,3 +68,11 @@ DETECTORS: list[Detector] = [detect_error_streaks]
 def find_flags(steps: list[dict]) -> list[Finding]:
     """Every detector's findings on these steps."""
     return [finding for detector in DETECTORS for finding in detector(steps)]
+
+
+def keep_current(stored: list[dict], findings: list[Finding]) -> list[dict]:
+    """The stored flags that today's detectors still find. A flag a changed rule no longer
+    finds stays in the database with its verdict, as labelled data for measuring the
+    detectors, but isn't shown: it no longer matches what the run's steps say."""
+    current = {(f.detector, tuple(f.step_positions)) for f in findings}
+    return [f for f in stored if (f["detector"], tuple(f["step_positions"])) in current]

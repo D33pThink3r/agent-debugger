@@ -14,13 +14,6 @@
   padding-bottom: 0;
 }
 
-/* An empty status line takes no room, so the header sits 12 px above the list, as in the
-   overview panels. Out of the layout rather than display: none, so it is still announced
-   (§1). */
-.body > [role="status"]:empty {
-  position: absolute;
-}
-
 /* The verdict's icon sits on the text's line. */
 .status {
   display: inline-flex;
@@ -28,8 +21,11 @@
   gap: var(--mantine-spacing-xxs);
 }
 
-/* An empty status takes no room, so the buttons start at the left edge. Out of the layout
-   rather than display: none, so screen readers still announce the verdict that fills it. */
+/* An empty status takes no room: the panel's status line, so the header sits 12 px above
+   the list as in the overview panels, and a flag's verdict, so its buttons start at the
+   left edge. Out of the layout rather than display: none, so screen readers still announce
+   the words that fill it (§1). */
+.body > [role="status"]:empty,
 .status:empty {
   position: absolute;
 }

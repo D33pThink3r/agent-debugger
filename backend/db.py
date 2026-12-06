@@ -1,9 +1,13 @@
 import os
 from datetime import timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import psycopg
 from psycopg.rows import dict_row
+
+if TYPE_CHECKING:
+    import flags
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 SCHEMA_FILE = Path(__file__).parent / "schema.sql"
@@ -209,7 +213,7 @@ def delete_login_session(token_hash: bytes) -> None:
         conn.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash,))
 
 
-def save_flags(run_id: int, findings: list) -> None:
+def save_flags(run_id: int, findings: "list[flags.Finding]") -> None:
     """Store the findings (flags.Finding) of a run's detectors. A finding already stored, the
     same detector on the same steps, keeps its verdict; only its summary is updated, so a
     reworded summary reaches old flags too."""
@@ -234,7 +238,8 @@ FLAG_COLUMNS = "id, detector, step_positions, summary, verdict"
 
 
 def list_flags(run_id: int) -> list[dict]:
-    """Return a run's flags, in the order of their first evidence step."""
+    """Return every flag stored for a run, in the order of their first evidence step.
+    main.list_run_flags shows only those today's detectors still find."""
     with connect() as conn:
         return conn.execute(
             f"""
@@ -247,7 +252,7 @@ def list_flags(run_id: int) -> list[dict]:
         ).fetchall()
 
 
-def set_flag_verdict(flag_id: int, verdict: str | None) -> dict | None:
+def set_flag_verdict(flag_id: int, verdict: "flags.Verdict | None") -> dict | None:
     """Set a flag's verdict ("confirmed", "rejected", or None to clear it) and return the
     flag, or None if there is no such flag."""
     with connect() as conn:

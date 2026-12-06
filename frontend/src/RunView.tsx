@@ -273,7 +273,10 @@ export function RunView({ run }: RunViewProps) {
           </Box>
           {/* Under the overview: what the detectors found, for the user to confirm or
               reject (#22). A step's button makes it the centre AEN. */}
-          <RunFlags runId={run.id} centre={centre} onSelectStep={setCentre} />
+          {/* A group of its own, like the overview above it (§2 Gestalt). */}
+          <Box mt="sm">
+            <RunFlags runId={run.id} centre={centre} onSelectStep={setCentre} />
+          </Box>
         </>
       )}
 

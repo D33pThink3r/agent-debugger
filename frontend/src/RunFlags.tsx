@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Anchor,
   Button,
@@ -59,8 +59,11 @@ interface RunFlagsProps {
 export function RunFlags({ runId, centre, onSelectStep }: RunFlagsProps) {
   const theme = useMantineTheme();
   const { state, reload } = useLoad(() => listFlags(runId), [runId]);
-  // A saved verdict replaces the loaded flag here, so the list needn't load again.
+  // A saved verdict replaces the loaded flag here, so the list needn't load again. Fresh
+  // data from the backend already holds every saved verdict, so it starts again empty:
+  // an older save can never override what the backend sends after "Try again".
   const [saved, setSaved] = useState<Record<number, Flag>>({});
+  useEffect(() => setSaved({}), [state.data]);
   const flags = (state.data ?? []).map((flag) => saved[flag.id] ?? flag);
 
   return (
@@ -206,6 +209,32 @@ function VerdictControls({ flag, summaryId, onSaved }: VerdictControlsProps) {
 
   const status = flag.verdict && VERDICTS[flag.verdict];
 
+  // One of the verdict buttons: busy while its own save runs, and waiting while another
+  // runs or the login is still being checked.
+  function button(
+    action: FlagVerdict | "undo",
+    Icon: TablerIcon,
+    label: ReactNode,
+    onClick: () => void,
+  ) {
+    return (
+      <Button
+        key={action}
+        size="xs"
+        variant="default"
+        leftSection={<Icon {...ICON} aria-hidden />}
+        loading={saving === action}
+        disabled={
+          loginState === "checking" || (saving !== null && saving !== action)
+        }
+        aria-describedby={summaryId}
+        onClick={onClick}
+      >
+        {label}
+      </Button>
+    );
+  }
+
   return (
     <Stack gap="xs">
       <Group gap="xs">
@@ -231,40 +260,11 @@ function VerdictControls({ flag, summaryId, onSaved }: VerdictControlsProps) {
             to confirm or reject this flag
           </Text>
         ) : flag.verdict ? (
-          <Button
-            size="xs"
-            variant="default"
-            leftSection={<IconArrowBackUp {...ICON} aria-hidden />}
-            loading={saving === "undo"}
-            disabled={
-              loginState === "checking" ||
-              (saving !== null && saving !== "undo")
-            }
-            aria-describedby={summaryId}
-            onClick={() => save(null)}
-          >
-            Undo
-          </Button>
+          button("undo", IconArrowBackUp, "Undo", () => save(null))
         ) : (
           (Object.keys(VERDICTS) as FlagVerdict[]).map((verdict) => {
-            const { action, icon: Icon } = VERDICTS[verdict];
-            return (
-              <Button
-                key={verdict}
-                size="xs"
-                variant="default"
-                leftSection={<Icon {...ICON} aria-hidden />}
-                loading={saving === verdict}
-                disabled={
-                  loginState === "checking" ||
-                  (saving !== null && saving !== verdict)
-                }
-                aria-describedby={summaryId}
-                onClick={() => save(verdict)}
-              >
-                {action}
-              </Button>
-            );
+            const { action, icon } = VERDICTS[verdict];
+            return button(verdict, icon, action, () => save(verdict));
           })
         )}
       </Group>

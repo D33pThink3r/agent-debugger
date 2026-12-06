@@ -32,7 +32,9 @@ CREATE TABLE IF NOT EXISTS flags (
     summary        TEXT      NOT NULL,  -- what looks wrong, in one sentence
     -- The user's verdict: null until they confirm or reject the flag.
     verdict        TEXT      CHECK (verdict IN ('confirmed', 'rejected')),
-    verdict_at     TIMESTAMPTZ,         -- when the verdict was last set or cleared
+    -- When the verdict was last set or cleared, and when a detector first found the flag:
+    -- not shown, but kept for measuring the detectors against the verdicts later.
+    verdict_at     TIMESTAMPTZ,
     found_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (run_id, detector, step_positions)
 );

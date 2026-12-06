@@ -5,7 +5,7 @@ import secrets
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
 from functools import lru_cache
-from typing import Annotated, Literal, NamedTuple
+from typing import Annotated, NamedTuple
 
 import httpx
 import psycopg
@@ -552,8 +552,10 @@ def list_runs():
     return runs
 
 
-# The largest run id: runs.id is a PostgreSQL INTEGER. A larger one would be a database error.
-MAX_RUN_ID = 2147483647
+# The largest value of a PostgreSQL INTEGER, such as runs.id and flags.id. A larger id would
+# be a database error.
+MAX_INTEGER_ID = 2147483647
+MAX_RUN_ID = MAX_INTEGER_ID
 # A run id in the query (?a=1) and in the path (/api/runs/1): from 1 to MAX_RUN_ID.
 RunIdQuery = Annotated[int, Query(ge=1, le=MAX_RUN_ID)]
 RunIdPath = Annotated[int, Path(ge=1, le=MAX_RUN_ID)]
@@ -614,8 +616,8 @@ def get_run(run_id: RunIdPath):
     return run
 
 
-# A flag id in the path: flags.id is a PostgreSQL INTEGER too, so the same range as a run id.
-FlagIdPath = Annotated[int, Path(ge=1, le=MAX_RUN_ID)]
+# A flag id in the path: flags.id is a PostgreSQL INTEGER too.
+FlagIdPath = Annotated[int, Path(ge=1, le=MAX_INTEGER_ID)]
 FLAG_NOT_FOUND_MESSAGE = "Flag not found"
 
 
@@ -627,19 +629,21 @@ def list_run_flags(run_id: RunIdPath):
 
     The detectors run on every request, and a finding not stored yet is saved, so runs
     imported before a detector existed get its flags too. A finding already stored keeps
-    its verdict. Reading needs no login, like the run itself. 404 if the run doesn't exist.
+    its verdict. A stored flag the detectors no longer find (a rule changed) isn't listed.
+    Reading needs no login, like the run itself. 404 if the run doesn't exist.
     """
     run = find_run(run_id)
     add_results(run["steps"])
     findings = flags.find_flags(run["steps"])
     with database_errors():
         db.save_flags(run_id, findings)
-        return db.list_flags(run_id)
+        stored = db.list_flags(run_id)
+    return flags.keep_current(stored, findings)
 
 
 class Verdict(BaseModel):
     # null clears the verdict, so a mistaken click can be undone.
-    verdict: Literal["confirmed", "rejected"] | None
+    verdict: flags.Verdict | None
 
 
 @app.put("/api/flags/{flag_id}/verdict", dependencies=[LOGIN_REQUIRED])

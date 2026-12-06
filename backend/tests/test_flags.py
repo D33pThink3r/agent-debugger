@@ -172,3 +172,13 @@ def test_setting_a_verdict_needs_a_login(monkeypatch):
     assert (
         client.put("/api/flags/3/verdict", json={"verdict": "confirmed"}).status_code == 401
     )
+
+
+def test_a_stored_flag_the_detectors_no_longer_find_is_not_listed(stored, monkeypatch):
+    # A flag from an older rule, on steps the error streak detector doesn't flag today.
+    old = dict(STORED_FLAG, id=4, step_positions=[1, 2], verdict="rejected")
+    monkeypatch.setattr(db, "list_flags", lambda run_id: [STORED_FLAG, old])
+
+    listed = client.get("/api/runs/7/flags").json()
+
+    assert [f["id"] for f in listed] == [3]
