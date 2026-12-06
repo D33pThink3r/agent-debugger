@@ -1,7 +1,7 @@
 // Edits in the SWE-agent format: a line range, the new lines, and a closing marker.
 // The command never holds the old lines; those have to come from the outputs.
 
-import { diffArrays } from "diff";
+import { diffArrays, diffWordsWithSpace } from "diff";
 import type { Step } from "./api";
 import { plural } from "./text";
 
@@ -148,17 +148,125 @@ function getEditSource(
   };
 }
 
+// A piece of a rewritten line: changed text is what the other line of its pair doesn't have.
+export interface DiffSegment {
+  text: string;
+  changed: boolean;
+}
+
 export interface DiffLine {
   sign: "+" | "-" | " ";
   text: string;
+  segments?: DiffSegment[]; // only on a removed or added line that pairs with a similar one
+}
+
+// Words and single punctuation marks, the way diffWordsWithSpace splits a line. Whitespace
+// isn't counted, so a short line with deep indentation isn't "similar" for its spaces alone.
+const TOKEN = /[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu;
+
+function countTokens(text: string): number {
+  return text.match(TOKEN)?.length ?? 0;
+}
+
+/** The changed words of a rewritten line, or null if the pair has too little in common. */
+function diffWords(
+  oldText: string,
+  newText: string,
+): [DiffSegment[], DiffSegment[]] | null {
+  const parts = diffWordsWithSpace(oldText, newText);
+  const count = (keep: (p: (typeof parts)[number]) => boolean) =>
+    parts.filter(keep).reduce((sum, p) => sum + countTokens(p.value), 0);
+  const same = count((p) => !p.added && !p.removed);
+  const before = same + count((p) => p.removed);
+  const after = same + count((p) => p.added);
+  // Under half unchanged is a rewrite, and word marks on a rewrite are only noise.
+  if (same * 2 < (before + after) / 2) return null;
+
+  const side = (skip: "added" | "removed") => {
+    const segments: DiffSegment[] = [];
+    for (const part of parts) {
+      if (part[skip]) continue;
+      const changed = part.added || part.removed;
+      const last = segments.at(-1);
+      // Two unchanged parts in a row, around a change on the other side, read as one.
+      if (last && last.changed === changed) last.text += part.value;
+      else segments.push({ text: part.value, changed });
+    }
+    return joinMarks(segments);
+  };
+  return [side("added"), side("removed")];
+}
+
+// Only punctuation, such as "(" or ").": no letters, digits or spaces.
+const PUNCTUATION = /^[^\p{L}\p{N}_\s]+$/u;
+
+/**
+ * Two changes with only punctuation between them read as one change: the diff splits
+ * "EnvironmentConfigSource())" at each bracket, and a mark per piece looks choppy.
+ */
+function joinMarks(segments: DiffSegment[]): DiffSegment[] {
+  const joined: DiffSegment[] = [];
+  segments.forEach((segment, i) => {
+    const last = joined.at(-1);
+    const gap =
+      !segment.changed &&
+      last?.changed &&
+      segments[i + 1]?.changed &&
+      PUNCTUATION.test(segment.text);
+    if (last?.changed && (gap || segment.changed)) last.text += segment.text;
+    else joined.push({ ...segment });
+  });
+  return joined;
 }
 
 /** Compares the old and new lines, so lines an edit only repeats count as unchanged. */
-function diffLines(oldLines: string[], newLines: string[]): DiffLine[] {
-  return diffArrays(oldLines, newLines).flatMap((part) => {
+export function diffLines(oldLines: string[], newLines: string[]): DiffLine[] {
+  const blocks = diffArrays(oldLines, newLines).map((part) => {
     const sign = part.added ? "+" : part.removed ? "-" : " ";
     return part.value.map((text): DiffLine => ({ sign, text }));
   });
+  // diffArrays puts a removed block right before the added block that replaces it.
+  return blocks.flatMap((block, i) => {
+    const previous = blocks[i - 1];
+    if (block[0]?.sign === "+" && previous?.[0]?.sign === "-") return []; // paired below
+    const next = blocks[i + 1];
+    if (block[0]?.sign !== "-" || next?.[0]?.sign !== "+") return block;
+    return pairLines(block, next);
+  });
+}
+
+/**
+ * A removed block and the added block that replaces it. Their lines pair up one to one, as
+ * far as the shorter block goes. A pair with word marks shows together, so the reader sees
+ * which line became which. The other lines stay grouped, removed first, because added
+ * lines that belong together read best together.
+ */
+function pairLines(removed: DiffLine[], added: DiffLine[]): DiffLine[] {
+  const lines: DiffLine[] = [];
+  let group: { removed: DiffLine[]; added: DiffLine[] } = {
+    removed: [],
+    added: [],
+  };
+  const endGroup = () => {
+    lines.push(...group.removed, ...group.added);
+    group = { removed: [], added: [] };
+  };
+
+  removed.forEach((old, j) => {
+    const rewritten = added[j];
+    const words = rewritten && diffWords(old.text, rewritten.text);
+    if (words) {
+      endGroup();
+      [old.segments, rewritten.segments] = words;
+      lines.push(old, rewritten);
+    } else {
+      group.removed.push(old);
+      if (rewritten) group.added.push(rewritten);
+    }
+  });
+  group.added.push(...added.slice(removed.length));
+  endGroup();
+  return lines;
 }
 
 export interface EditDiff {
