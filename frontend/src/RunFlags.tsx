@@ -11,7 +11,6 @@ import {
 import {
   IconArrowBackUp,
   IconCheck,
-  IconFlag,
   IconX,
   type TablerIcon,
 } from "@tabler/icons-react";
@@ -30,7 +29,7 @@ import { useLoginState } from "./loginStore";
 import { ROUTES } from "./routes";
 import { StatusLine } from "./StatusLine";
 import { BACKEND_DOWN_HINT, LOG_IN, plural } from "./text";
-import { ICON, MUTED_COLOR, TABULAR, WEIGHT } from "./theme";
+import { ICON, TABULAR, WEIGHT } from "./theme";
 import classes from "./RunFlags.module.css";
 
 // Each detector's name, as the flag list shows it. A detector the frontend doesn't know yet
@@ -66,7 +65,7 @@ export function RunFlags({ runId, centre, onSelectStep }: RunFlagsProps) {
 
   return (
     <Paper withBorder radius="lg" p="md" bg={theme.other.surface}>
-      <Stack gap="sm">
+      <Stack gap="sm" className={classes.body}>
         <Group justify="space-between" gap="xs">
           {/* A heading, so screen readers can jump to the flags (§1 semantics). */}
           <Text component="h2" size="sm" c="dimmed" fw={WEIGHT.regular} m={0}>
@@ -124,22 +123,33 @@ interface FlagRowProps {
 function FlagRow({ flag, centre, onSelectStep, onSaved }: FlagRowProps) {
   const label = DETECTOR_LABELS[flag.detector] ?? flag.detector;
   const summaryId = `flag-${flag.id}-summary`;
+  const evidenceId = `flag-${flag.id}-evidence`;
 
   return (
     <li className={classes.flag}>
-      <Stack gap="xs">
-        <Group gap="xs" wrap="nowrap">
-          <IconFlag {...ICON} color={MUTED_COLOR} aria-hidden />
+      {/* 4 px inside the heading block, 12 px between a row's parts (§2 Gestalt: space
+          inside a group is smaller than between groups). */}
+      <Stack gap="sm">
+        <Stack gap="xxs">
           <Text size="sm" c="dimmed">
             {label}
           </Text>
-        </Group>
-        <Text id={summaryId}>{flag.summary}</Text>
+          <Text id={summaryId}>{flag.summary}</Text>
+        </Stack>
 
-        {/* The evidence: one button per step. The task is AEN 0, so a step's AEN is its
-            position + 1. The step being read is marked by aria-current and the filled
-            style, not by colour alone (§1). */}
-        <Group gap="xs" role="group" aria-label="Evidence steps">
+        {/* The evidence: one button per step, after a visible label that is also the
+            group's name, so what people see and hear match. The task is AEN 0, so a step's
+            AEN is its position + 1. The step being read is marked by aria-current and the
+            filled style, not by colour alone (§1). */}
+        <Group
+          gap="xs"
+          align="center"
+          role="group"
+          aria-labelledby={evidenceId}
+        >
+          <Text id={evidenceId} size="sm" c="dimmed">
+            Evidence
+          </Text>
           {flag.step_positions.map((position) => {
             const index = position + 1;
             const current = index === centre;
@@ -149,6 +159,7 @@ function FlagRow({ flag, centre, onSelectStep, onSaved }: FlagRowProps) {
                 size="xs"
                 variant={current ? "filled" : "default"}
                 aria-current={current ? "step" : undefined}
+                style={TABULAR}
                 onClick={() => onSelectStep(index)}
               >
                 Step {index}
@@ -217,12 +228,12 @@ function VerdictControls({ flag, summaryId, onSaved }: VerdictControlsProps) {
             <Anchor component={Link} to={ROUTES.login} state={returnState}>
               {LOG_IN}
             </Anchor>{" "}
-            to confirm or reject this flag.
+            to confirm or reject this flag
           </Text>
         ) : flag.verdict ? (
           <Button
             size="xs"
-            variant="subtle"
+            variant="default"
             leftSection={<IconArrowBackUp {...ICON} aria-hidden />}
             loading={saving === "undo"}
             disabled={

@@ -14,6 +14,13 @@
   padding-bottom: 0;
 }
 
+/* An empty status line takes no room, so the header sits 12 px above the list, as in the
+   overview panels. Out of the layout rather than display: none, so it is still announced
+   (§1). */
+.body > [role="status"]:empty {
+  position: absolute;
+}
+
 /* The verdict's icon sits on the text's line. */
 .status {
   display: inline-flex;
