@@ -49,14 +49,13 @@ import { PreviousNextButtons, StepArrow } from "./StepNav";
 import { plural } from "./text";
 import {
   CODE_TEXT,
+  DIFF_COLOR,
   ERROR_TEXT_COLOR,
   HAIRLINE,
   ICON,
   MUTED_COLOR,
   READING_WIDTH,
   RESULT_COLOR,
-  RESULT_WASH,
-  SUCCESS_TEXT_COLOR,
   WEIGHT,
   WRAP,
 } from "./theme";
@@ -163,16 +162,31 @@ const DIFF_STYLES: Record<
   { background?: string; color?: string; word?: string }
 > = {
   "+": {
-    background: RESULT_WASH.success,
-    color: SUCCESS_TEXT_COLOR,
+    background: DIFF_COLOR.added.wash,
+    color: DIFF_COLOR.added.sign,
   },
   "-": {
-    background: RESULT_WASH.error,
-    color: ERROR_TEXT_COLOR,
+    background: DIFF_COLOR.removed.wash,
+    color: DIFF_COLOR.removed.sign,
     word: "Removed: ",
   },
   " ": {},
 };
+
+// The changed words of a line that pairs with a similar one. <del> and <ins> tell screen
+// readers what was removed or added. Unchanged parts stay plain text.
+function MarkedWords({ line }: { line: DiffLine }) {
+  const Mark = line.sign === "-" ? "del" : "ins";
+  return line.segments?.map((segment, i) =>
+    segment.changed ? (
+      <Mark key={i} className={classes[Mark]}>
+        {segment.text}
+      </Mark>
+    ) : (
+      <Fragment key={i}>{segment.text}</Fragment>
+    ),
+  );
+}
 
 // One diff line: a fixed column for the sign, so a wrapped line hangs under its own text.
 // No red bar or icon, so removed code doesn't look like a key line. Without the old lines,
@@ -191,7 +205,9 @@ function DiffRow({ line, addedWord }: { line: DiffLine; addedWord: string }) {
       word={word}
       text={line.text}
       style={{ padding: "0 4px", backgroundColor: background }}
-    />
+    >
+      {line.segments && <MarkedWords line={line} />}
+    </CodeRow>
   );
 }
 

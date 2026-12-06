@@ -34,13 +34,21 @@ interface CodeRowProps {
   marker: ReactNode; // the fixed first column: an icon or a diff sign
   word?: string; // hidden text that says what the row is, for screen readers
   text: string;
+  children?: ReactNode; // shown instead of text, such as a diff line with marked words
   style: CSSProperties; // the row's padding, tint and gap
   keyLine?: boolean; // the popup scrolls to the first key line
 }
 
 // A flex row, so a wrapped line hangs under its own text, not under the marker.
 // Shared by key output lines and diff lines.
-export function CodeRow({ marker, word, text, style, keyLine }: CodeRowProps) {
+export function CodeRow({
+  marker,
+  word,
+  text,
+  children,
+  style,
+  keyLine,
+}: CodeRowProps) {
   return (
     <span
       data-key-line={keyLine || undefined}
@@ -49,7 +57,7 @@ export function CodeRow({ marker, word, text, style, keyLine }: CodeRowProps) {
       {marker}
       <span style={{ minWidth: 0 }}>
         {word && <VisuallyHidden component="span">{word}</VisuallyHidden>}
-        {showEmpty(text)}
+        {text === "" ? showEmpty(text) : (children ?? text)}
       </span>
     </span>
   );

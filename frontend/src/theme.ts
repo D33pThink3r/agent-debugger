@@ -217,8 +217,25 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mosaic-color-unknown-tint": theme.other.unknownTint,
     "--mosaic-color-surface": theme.other.surface,
     "--mosaic-color-drop-border": theme.other.dropBorder,
+    // A diff line: the line's wash, its +/- sign, and the stronger mark on its changed words.
+    // Text 10:1 or more on the marks and 16:1 on the washes, signs 6.6:1 or more.
+    "--mosaic-diff-removed-wash": "var(--mantine-color-negative-0)",
+    "--mosaic-diff-removed-sign": "var(--mantine-color-negative-8)",
+    "--mosaic-diff-removed-mark": "var(--mantine-color-negative-2)",
+    "--mosaic-diff-added-wash": "var(--mantine-color-positive-0)",
+    "--mosaic-diff-added-sign": "var(--mantine-color-positive-8)",
+    "--mosaic-diff-added-mark": "var(--mantine-color-positive-2)",
   },
-  dark: {},
+  // Opaque, so a diff line looks the same on any dark surface. With Mantine's dark text
+  // (dark.0): 4.8:1 or more on the marks, 8.2:1 or more on the washes; signs 5.8:1 or more.
+  dark: {
+    "--mosaic-diff-removed-wash": "#3b1f26",
+    "--mosaic-diff-removed-sign": "var(--mantine-color-negative-3)",
+    "--mosaic-diff-removed-mark": "#6b2a3a",
+    "--mosaic-diff-added-wash": "#1d3324",
+    "--mosaic-diff-added-sign": "var(--mantine-color-positive-3)",
+    "--mosaic-diff-added-mark": "#2c5a3a",
+  },
 });
 
 // Shared style values that are not Mantine props.
@@ -262,18 +279,27 @@ export const RESULT_COLOR = {
 } as const;
 // Error messages and their icons: negative.8 (the resolver's --mantine-color-error).
 export const ERROR_TEXT_COLOR = "var(--mantine-color-error)";
-// Text in a success colour, such as an added diff line: positive.8, for the same contrast.
-export const SUCCESS_TEXT_COLOR = "var(--mantine-color-positive-8)";
 // The light background of a result's badge (Mantine's light variant).
 export const RESULT_TINT = {
   success: "var(--mantine-color-positive-light)",
   error: "var(--mantine-color-negative-light)",
 } as const;
-// The paler background of a whole line of code in a result's colour, such as a key line or
-// a changed diff line, so the code on it stays easy to read.
+// The paler background of a whole line of code in a result's colour, such as a key line,
+// so the code on it stays easy to read.
 export const RESULT_WASH = {
   success: "var(--mantine-color-positive-0)",
   error: "var(--mantine-color-negative-0)",
+} as const;
+// A removed or added diff line, from the resolver, so it has its own dark values.
+export const DIFF_COLOR = {
+  removed: {
+    wash: "var(--mosaic-diff-removed-wash)",
+    sign: "var(--mosaic-diff-removed-sign)",
+  },
+  added: {
+    wash: "var(--mosaic-diff-added-wash)",
+    sign: "var(--mosaic-diff-added-sign)",
+  },
 } as const;
 // The quiet 1 px line that separates regions (§2 Gestalt grouping).
 export const HAIRLINE =
