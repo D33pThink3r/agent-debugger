@@ -41,6 +41,7 @@ import {
   FOCUS_SCROLL_ROUNDING,
   HAIRLINE,
   IMPORT_COLUMN_WIDTH,
+  LIST_OVERSCAN,
   NOWRAP,
   READING_WIDTH,
   RESULT_COLUMN_WIDTH,
@@ -49,8 +50,6 @@ import {
 import classes from "./DatasetRuns.module.css";
 import phoneFill from "./phoneFill.module.css";
 
-// Rows rendered above and below the visible ones, so a quick scroll doesn't show empty rows.
-const OVERSCAN = 5;
 // The next page loads when the last visible row is this close to the end of the loaded runs,
 // so it has usually arrived before the reader gets there.
 const LOAD_AHEAD = 10;
@@ -387,7 +386,7 @@ export function DatasetRuns<T extends DatasetRow>({
     count: runs.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => DATASET_ROW_ESTIMATE,
-    overscan: OVERSCAN,
+    overscan: LIST_OVERSCAN,
     getItemKey,
     rangeExtractor,
     // React 19 warns about flushSync during rendering; a frame later is fine for a list.

@@ -36,13 +36,14 @@
   outline-offset: calc(-0.125rem * var(--mantine-scale));
 }
 
-/* The open run: a darker tint, and the coral mark the navbar uses for the open page, so it
-   doesn't rely on the tint alone (§1). */
-.item[aria-current="page"] {
+/* The open run, and both runs of a comparison: a darker tint, and the coral mark the navbar
+   uses for the open page, so it doesn't rely on the tint alone (§1). A compared run also
+   has its name, "Run A" or "Run B". */
+.item[aria-current] {
   background-color: var(--mosaic-color-selected);
 }
 
-.item[aria-current="page"]::before {
+.item[aria-current]::before {
   content: "";
   position: absolute;
   inset-block: var(--mantine-spacing-xs);

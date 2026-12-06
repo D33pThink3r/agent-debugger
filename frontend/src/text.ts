@@ -57,6 +57,31 @@ export const RUNS = "Runs";
 // on the homepage, the 404 page and the empty run sidebar.
 export const RUN_LIBRARY = "run library";
 
+// The run sidebar's and the run library's buttons that start choosing runs to compare
+// (#20), so both say the same.
+export const COMPARE_RUNS = "Compare runs";
+
+// The comparison page's name: its navbar link and its title (#20).
+export const COMPARISON = "Comparison";
+
+// The one verb for choosing runs to compare (#20): the dropdowns, the checkboxes and the
+// hints all say "Choose".
+export const CHOOSE = "Choose";
+
+// A first run is picked, and its task has no other run to compare it with (#20).
+export const NO_OTHER_RUN = "No other run of this task";
+
+// Over the comparison's first divergence, and in both runs' full content on a row that
+// differs (#20).
+export const DIVERGE_HERE = "The runs diverge here";
+
+// Between a run's details in a line: "Failed · 14 steps", "SWE-chat · score 72".
+export const DETAIL_SEPARATOR = " · ";
+
+// Why two runs can't be compared: the backend's words (DIFFERENT_TASKS_MESSAGE in
+// backend/main.py), so the app says it the same way everywhere.
+export const DIFFERENT_TASKS = "Only runs of the same task can be compared";
+
 // The run library's import button, and the popup it opens.
 export const IMPORT_RUNS = "Import runs";
 
@@ -81,6 +106,10 @@ export const BACKEND_DOWN_HINT =
 // when it can't be loaded.
 export const LOADING_RUNS = "Loading runs …";
 export const RUNS_NOT_LOADED = `The runs could not be loaded. ${BACKEND_DOWN_HINT}`;
+
+// One run, on its run page.
+export const LOADING_RUN = "Loading run …";
+export const RUN_NOT_LOADED = `The run could not be loaded. ${BACKEND_DOWN_HINT}`;
 
 // The backend's reason as a sentence: with a full stop, but never two.
 function asSentence(text: string): string {

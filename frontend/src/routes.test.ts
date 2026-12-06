@@ -1,11 +1,66 @@
 import { describe, expect, it } from "vitest";
 import {
+  comparePath,
+  getChosenRuns,
+  getPageRuns,
   matchRunRoute,
   readStep,
   runRoutePath,
   withStep,
   writeStep,
 } from "./routes";
+
+describe("comparePath", () => {
+  it("holds both run ids, in order", () => {
+    expect(comparePath(3, 17)).toBe("/compare/3/17");
+  });
+
+  it("holds the runs chosen so far", () => {
+    expect(comparePath(3)).toBe("/compare/3");
+    expect(comparePath()).toBe("/compare");
+  });
+});
+
+describe("getChosenRuns", () => {
+  it("is the runs a comparison's address holds, in order", () => {
+    expect(getChosenRuns({})).toEqual([]);
+    expect(getChosenRuns({ runA: "3" })).toEqual([3]);
+    expect(getChosenRuns({ runA: "17", runB: "3" })).toEqual([17, 3]);
+  });
+
+  it("is null for a broken id", () => {
+    expect(getChosenRuns({ runA: "3", runB: "x" })).toBeNull();
+  });
+});
+
+describe("getPageRuns", () => {
+  it("is the run of a run page and of its graph page", () => {
+    expect(getPageRuns("/runs/5")).toEqual({ runs: [5], comparison: false });
+    expect(getPageRuns(runRoutePath("graph", 5))).toEqual({
+      runs: [5],
+      comparison: false,
+    });
+  });
+
+  it("is a comparison's runs chosen so far, in the address's order", () => {
+    expect(getPageRuns(comparePath(17, 3))).toEqual({
+      runs: [17, 3],
+      comparison: true,
+    });
+    expect(getPageRuns(comparePath(17))).toEqual({
+      runs: [17],
+      comparison: true,
+    });
+    expect(getPageRuns(comparePath())).toEqual({ runs: [], comparison: true });
+  });
+
+  it("is null for a page that shows no run, or an address with a broken id", () => {
+    expect(getPageRuns("/runs")).toBeNull();
+    expect(getPageRuns("/runs/05")).toBeNull();
+    expect(getPageRuns("/compare/3/x")).toBeNull();
+    expect(getPageRuns("/runs/05/graph")).toBeNull();
+  });
+});
 
 describe("runRoutePath and matchRunRoute", () => {
   it("builds the address of each of a run's pages", () => {

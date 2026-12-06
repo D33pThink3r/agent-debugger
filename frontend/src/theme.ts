@@ -75,7 +75,20 @@ export const UNKNOWN_INK = "var(--mosaic-color-unknown)";
 export const UNKNOWN_TINT = "var(--mosaic-color-unknown-tint)";
 // Something that can't be used right now, such as the run page's old run while the next
 // one loads.
-export const DISABLED_OPACITY = "var(--mosaic-disabled-opacity)";
+const DISABLED_OPACITY = "var(--mosaic-disabled-opacity)";
+
+// The props that put a part of the page out of reach while `active`: faded, and inert, so
+// it can't be clicked, hovered or reached with Tab (§2 error prevention). The one way the
+// app does it: a run that can't be picked for a comparison (#20), and the runs still shown
+// while the next ones load.
+export function outOfReach(active: boolean): {
+  inert: boolean;
+  style?: CSSProperties;
+} {
+  return active
+    ? { inert: true, style: { opacity: DISABLED_OPACITY } }
+    : { inert: false };
+}
 
 export const theme = createTheme({
   primaryColor: "coral",
@@ -137,10 +150,14 @@ export const theme = createTheme({
     borderWidth: "1px",
     // The gap between a link and its underline (the navbar, a run's name in the run
     // library), in CSS as --mosaic-underline-offset. The coral mark of the open page, in CSS
-    // as --mosaic-underline-thickness: the navbar link's thicker underline, and the bar
-    // beside the open run in the run sidebar.
+    // as --mosaic-underline-thickness: the navbar link's thicker underline, the bar beside
+    // the open run in the run sidebar, and the ring around a comparison's first divergence
+    // (#20), all the same coral mark of where to look.
     underlineOffset: "6px",
     underlineThickness: "2px",
+    // One step above the page's own layer: a control over a row's stretched link, and the
+    // comparison's sticky column headers over its rows (#20). In CSS as --mosaic-z-raised.
+    raisedLayer: 1,
     headerHeight: 64,
     // The import popup's list of dataset runs scrolls inside a box this tall, so the popup
     // keeps one size while more runs load (§4 CLS): about seven runs, but never more than
@@ -153,6 +170,17 @@ export const theme = createTheme({
     // The login card's distance below the navbar: a share of the screen's height, between
     // the xl spacing and 8rem. In CSS as --mosaic-login-offset.
     loginOffset: "clamp(var(--mantine-spacing-xl), 12vh, 8rem)",
+    // The comparison's middle column (#20), between Run A's and Run B's cards: on a phone
+    // only the row's icon, from sm its word under it. In CSS as --mosaic-comparison-mark and
+    // --mosaic-comparison-mark-wide.
+    comparisonMark: { phone: "2rem", wide: "6rem" },
+    // A comparison's first divergence (#20): the coral accent, which marks where to look as
+    // it marks the open page and the timeline's playhead. Ink 5.4:1 on its wash over the
+    // canvas (§1 contrast). In CSS as --mosaic-divergence-ink and --mosaic-divergence-wash.
+    divergence: {
+      ink: "var(--mantine-primary-color-filled)",
+      wash: "var(--mantine-primary-color-light)",
+    },
   },
   components: {
     // A progress track on the warm hairline, not Mantine's cool grey.
@@ -199,10 +227,15 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mosaic-border-width": theme.other.borderWidth,
     "--mosaic-underline-offset": theme.other.underlineOffset,
     "--mosaic-underline-thickness": theme.other.underlineThickness,
+    "--mosaic-z-raised": String(theme.other.raisedLayer),
     "--mosaic-disabled-opacity": String(theme.other.disabledOpacity),
     "--mosaic-dataset-list-height": theme.other.datasetListHeight,
     "--mosaic-login-width": theme.other.loginWidth,
     "--mosaic-login-offset": theme.other.loginOffset,
+    "--mosaic-comparison-mark": theme.other.comparisonMark.phone,
+    "--mosaic-comparison-mark-wide": theme.other.comparisonMark.wide,
+    "--mosaic-divergence-ink": theme.other.divergence.ink,
+    "--mosaic-divergence-wash": theme.other.divergence.wash,
   },
   light: {
     "--mantine-color-body": theme.other.canvas,
@@ -247,6 +280,9 @@ export const WRAP = {
 } as const;
 // Short values that stay on one line, such as a result or a date in a table.
 export const NOWRAP = { whiteSpace: "nowrap" } as const;
+// A control at its own width at the start of a column, not stretched across it, such as a
+// SegmentedControl in a Stack.
+export const ALIGN_START = { alignSelf: "flex-start" } as const;
 // Digits of equal width, so numbers and times line up and don't shift as they change.
 export const TABULAR = { fontVariantNumeric: "tabular-nums" } as const;
 // Long prose stops here (#12: readable line length). About 80 characters, because 1ch is
@@ -425,6 +461,30 @@ export const SIDEBAR = {
   width: 280,
   toggle: 40,
   breakpoint: "sm",
+} as const;
+// Rows a long list renders beyond each edge of what is on screen (§4 long lists), so a fast
+// scroll stays filled: the import popup's dataset runs and the comparison's rows.
+export const LIST_OVERSCAN = 5;
+// The comparison of two runs (#20), in px. Its rows are a long list, so only the rows on
+// screen are rendered (§4 long lists): each is measured once it renders.
+export const COMPARISON = {
+  // A row before it is measured: a step card with its summary, two detail rows and its
+  // "Full content" button (measured 225). The empty slots that stand for the steps before
+  // the runs are chosen take this height too.
+  rowEstimate: 224,
+  // The empty rows under the dropdowns before both runs are chosen.
+  placeholderRows: 3,
+} as const;
+// The full content popup's widest size from sm up, in px: one run's step at a reading
+// width, and two compared runs' steps side by side (#20), each about as wide as one.
+export const FULL_CONTENT_WIDTH = { single: 920, compared: 1600 } as const;
+// The words over a comparison's first divergence, in its coral ink (theme.other.divergence).
+export const DIVERGENCE_INK = "var(--mosaic-divergence-ink)";
+// Two things side by side, such as the comparison's dropdowns or its two summary panels:
+// one above the other on a phone (SimpleGrid's props).
+export const SIDE_BY_SIDE = {
+  cols: { base: 1, sm: 2 },
+  spacing: "sm",
 } as const;
 // How long the pointer rests on an icon button before its tooltip shows its words, in ms,
 // so the tooltip doesn't flash while the pointer passes by.

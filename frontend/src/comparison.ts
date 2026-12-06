@@ -1,0 +1,125 @@
+// The comparison of two runs (#20): the backend aligns their steps (GET /api/runs/compare,
+// #19); these are the words the comparison and the run library show for it.
+import { getStepTitle } from "./aens";
+import type { StepPair } from "./api";
+import { CHOOSE, NO_OTHER_RUN, plural } from "./text";
+
+// A comparison is of exactly two runs, A and B, in the address's order.
+export const COMPARED_COUNT = 2;
+// A compared run: its place in the address, A (0) or B (1).
+export type RunSide = 0 | 1;
+export const RUN_SIDES: RunSide[] = [0, 1];
+const RUN_LETTERS: Record<RunSide, string> = { 0: "A", 1: "B" };
+
+// "Run A", "Run B": the compared runs' names in the comparison and the run sidebar.
+export function getRunName(side: RunSide): string {
+  return `Run ${RUN_LETTERS[side]}`;
+}
+
+// A pair's step on one side, as its position in that run, or null where that run has none.
+export function getPairPosition(pair: StepPair, side: RunSide): number | null {
+  return side === 0 ? pair.a : pair.b;
+}
+
+// Whether a pair is one of the differences: anything but the same step label in both runs.
+export function isDifference(pair: StepPair): boolean {
+  return pair.match !== "same";
+}
+
+// A pair in words: "Step 7 in both runs", "Step 7 in Run A, step 9 in Run B" or "Step 3,
+// only in Run B". Each run numbers its own steps, so the numbers can differ.
+export function describePair(pair: StepPair): string {
+  const [a, b] = RUN_SIDES.map((side) => getPairPosition(pair, side));
+  if (a !== null && b !== null) {
+    return a === b
+      ? `${getStepTitle(a)} in both runs`
+      : `${getStepTitle(a)} in ${getRunName(0)}, ${lowerFirst(getStepTitle(b))} in ${getRunName(1)}`;
+  }
+  const side: RunSide = a === null ? 1 : 0;
+  const only = getPairPosition(pair, side);
+  if (only === null) throw new Error("A pair has at least one step.");
+  return `${getStepTitle(only)}, ${lowerFirst(describeOnlyIn(side))}`;
+}
+
+// The words inside a sentence: "Step 9" becomes "step 9", "Only in Run B" "only in Run B".
+function lowerFirst(text: string): string {
+  return text[0].toLowerCase() + text.slice(1);
+}
+
+// "No matching step in Run A": across from a step only the other run has.
+export function describeMissingStep(side: RunSide): string {
+  return `No matching step in ${getRunName(side)}`;
+}
+
+// "Only in Run B": a step only that run has.
+export function describeOnlyIn(side: RunSide): string {
+  return `Only in ${getRunName(side)}`;
+}
+
+// Whether two runs are of one task: the backend compares only those (#19).
+export function sameTask(
+  a: { instance_id: string },
+  b: { instance_id: string },
+): boolean {
+  return a.instance_id === b.instance_id;
+}
+
+// A run in a list to pick from, and whether it can be picked now.
+export interface PickableRun<T> {
+  run: T;
+  pickable: boolean;
+}
+
+// The runs to pick the second run from, once a first run is picked (the run library, the
+// run sidebar and the comparison's dropdowns, #20): the picked run first, then the other
+// runs of its task in their order, then the rest, which can't be picked, since the backend
+// compares only runs of one task (§2 error prevention). Before a pick, every run in its
+// order, but the only run of its task can't be picked: there is nothing to compare it with.
+export function arrangeForPicking<
+  T extends { id: number; instance_id: string },
+>(runs: T[], picked: number | null): PickableRun<T>[] {
+  const first = runs.find((run) => run.id === picked);
+  if (!first) {
+    const counts = new Map<string, number>();
+    for (const { instance_id } of runs) {
+      counts.set(instance_id, (counts.get(instance_id) ?? 0) + 1);
+    }
+    return runs.map((run) => ({
+      run,
+      pickable: (counts.get(run.instance_id) ?? 0) > 1,
+    }));
+  }
+  return [
+    { run: first, pickable: true },
+    ...runs
+      .filter((run) => run !== first && sameTask(run, first))
+      .map((run) => ({ run, pickable: true })),
+    ...runs
+      .filter((run) => !sameTask(run, first))
+      .map((run) => ({ run, pickable: false })),
+  ];
+}
+
+// The runs of an arrangeForPicking list that can be picked, without `picked` itself: the
+// first run's choices, or once it is picked, the second run's.
+export function getPickable<T extends { id: number }>(
+  runs: PickableRun<T>[],
+  picked: number | null = null,
+): T[] {
+  return runs
+    .filter(({ run, pickable }) => pickable && run.id !== picked)
+    .map(({ run }) => run);
+}
+
+// What to do until two runs are picked, in the run library's hint and the run sidebar's
+// title: short, so it stays on one line, and announced (§1 live updates). `runs`: the
+// arrangeForPicking list for `picked`, the first run picked, if any.
+export function describeSelection(
+  runs: PickableRun<{ id: number }>[],
+  picked: number | null,
+): string {
+  if (picked === null) return `${CHOOSE} ${plural(COMPARED_COUNT, "run")}`;
+  return getPickable(runs, picked).length > 0
+    ? `${CHOOSE} ${plural(COMPARED_COUNT - 1, "more run")}`
+    : NO_OTHER_RUN;
+}

@@ -1,7 +1,7 @@
 import type { ReactNode, Ref } from "react";
 import { Box, Group, Paper, Stack, Text, useMantineTheme } from "@mantine/core";
 import { getAenTitle, getTaskSummary, isTask, type Aen } from "./aens";
-import { AenContent, FullContentButton } from "./AenContent";
+import { AenContent, FullContentButton, StepSummaryLine } from "./AenContent";
 import type { EditDiff } from "./editDiff";
 import { ResultLabel } from "./ResultLabel";
 import { KINDS } from "./stepKinds";
@@ -82,6 +82,8 @@ interface AenCardProps {
   diff?: EditDiff | null; // only the centre card shows an edit's summary
   onOpenFull?: () => void; // only the centre card can open the full content popup
   fullContentRef?: Ref<HTMLButtonElement>; // passed on to the "Full content" button
+  // A step's line under its header, so two cards read apart at a glance (the comparison, #20).
+  withSummary?: boolean;
 }
 
 export function AenCard({
@@ -90,6 +92,7 @@ export function AenCard({
   diff = null,
   onOpenFull,
   fullContentRef,
+  withSummary = false,
 }: AenCardProps) {
   if (isTask(aen)) {
     // The task has no result, so its border stays neutral and it has no Result row. The
@@ -152,6 +155,7 @@ export function AenCard({
 
   return (
     <AenFrame aen={step} faded={faded} resultColor={result.color}>
+      {withSummary && <StepSummaryLine step={step} />}
       <Stack
         component="dl"
         gap="xxs"
@@ -162,7 +166,9 @@ export function AenCard({
         {details
           .filter((detail) => detail.content !== null)
           .map((detail) => (
-            <Group key={detail.label} gap="xs" wrap="nowrap">
+            // In a card too narrow for both, such as a comparison's on a phone (#20), the
+            // value moves under its label instead of out of the card.
+            <Group key={detail.label} gap="xs" wrap="wrap">
               <Text
                 component="dt"
                 size="sm"

@@ -5,6 +5,19 @@
   position: relative;
 }
 
+/* A run selected for a comparison (#20): the selected tint, with its ticked checkbox, so it
+   doesn't rely on the tint alone (§1). */
+.runRow[data-selected] {
+  background-color: var(--mosaic-color-selected);
+}
+
+/* A control in a row, such as the checkbox that selects the run: above the run name's link,
+   which is stretched over the row, so a click on it doesn't open the run. */
+.overRowLink {
+  position: relative;
+  z-index: var(--mosaic-z-raised);
+}
+
 /* The run's name, in the text colour: one coral link per row would spend the accent ten
    times over (§2 visual hierarchy). It underlines when its row is under the pointer or
    when it has the keyboard's focus, below the underscores so "__" stays visible. */

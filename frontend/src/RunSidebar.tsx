@@ -5,30 +5,32 @@ import {
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
 } from "@tabler/icons-react";
-import { Link, NavLink, useLocation } from "react-router";
-import { listRuns, type RunSummary } from "./api";
-import { ErrorMessage } from "./ErrorMessage";
-import { useLoad, useRememberedOpen } from "./hooks";
-import { PanelToggle } from "./PanelToggle";
-import { matchRunRoute, ROUTES, runRoutePath, type RunRoute } from "./routes";
-import { RunResultLabel } from "./RunTableParts";
-import { StatusLine } from "./StatusLine";
+import { Link, useLocation } from "react-router";
+import type { RunSummary } from "./api";
 import {
-  LOADING_RUNS,
-  plural,
-  RUN_LIBRARY,
-  RUNS,
-  RUNS_NOT_LOADED,
-} from "./text";
-import { SIDEBAR, WEIGHT } from "./theme";
+  arrangeForPicking,
+  COMPARED_COUNT,
+  describeSelection,
+  RUN_SIDES,
+  type PickableRun,
+  type RunSide,
+} from "./comparison";
+import { ErrorMessage } from "./ErrorMessage";
+import { useRememberedOpen } from "./hooks";
+import { PanelToggle } from "./PanelToggle";
+import { hasMissingRun, useRunList } from "./runList";
+import {
+  comparePath,
+  getPageRuns,
+  matchRunRoute,
+  ROUTES,
+  runRoutePath,
+} from "./routes";
+import { CompareRunsButton, RunLines, RunMark } from "./RunTableParts";
+import { StatusLine } from "./StatusLine";
+import { LOADING_RUNS, RUN_LIBRARY, RUNS, RUNS_NOT_LOADED } from "./text";
+import { outOfReach, SIDEBAR, WEIGHT } from "./theme";
 import classes from "./RunSidebar.module.css";
-
-// Whether this address shows the run sidebar: the run screen and the graph page with a
-// valid id, and later the comparison (#20). Not the run library, which lists the runs
-// itself, and not "Page not found".
-function hasRunSidebar(pathname: string): boolean {
-  return matchRunRoute(pathname) !== null;
-}
 
 // The run sidebar's state, for App's AppShell. A wider screen keeps the choice between
 // visits, read before the first paint so a closed sidebar doesn't flash open. On a phone
@@ -44,13 +46,18 @@ export function useRunSidebar() {
   );
   const desktop = useRememberedOpen("mosaic-run-sidebar-open");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const runList = useRunList();
+  const page = getPageRuns(location.pathname);
 
   useEffect(() => {
     setMobileOpen(false);
   }, [location.key]);
 
   return {
-    shown: hasRunSidebar(location.pathname),
+    // A page that shows runs has the sidebar: a run page and the comparison (#20), also
+    // while its runs are being chosen. Not the run library, which lists the runs itself,
+    // and not "Page not found", for a broken id or a run that doesn't exist.
+    shown: page !== null && !hasMissingRun(runList, page.runs),
     isPhone,
     desktopOpen: desktop.open,
     mobileOpen,
@@ -89,52 +96,127 @@ export function RunSidebarToggle({
   );
 }
 
-// One run in the list: its name, then its result (icon and word, §1) and step count. Runs of
-// the same task share a name, so the second line tells them apart. The task's title shows
-// on hover. A plain link, not a Mantine one, so it takes Mantine's focus class for the app's
-// coral focus ring instead of the browser's blue one (§1 visible focus). On the graph page
-// it opens the run's graph, so choosing a run there stays on the graph.
-function RunItem({ run, route }: { run: RunSummary; route: RunRoute }) {
+// How the list marks a run the page shows (aria-current): "page" on its run page, "true" for
+// each run of a comparison.
+type RunCurrent = "page" | "true";
+
+// One run in the list (RunLines). The task's title shows on hover. A plain link, not a
+// Mantine one, so it takes Mantine's focus class for the app's coral focus ring instead of
+// the browser's blue one (§1 visible focus). An open run is marked (`current`), and a
+// compared run also has its name, "Run A" or "Run B" (`sides`; both for a run compared
+// with itself).
+function RunItem({
+  run,
+  to,
+  current,
+  sides,
+}: {
+  run: RunSummary;
+  to: string;
+  current?: RunCurrent;
+  sides: RunSide[];
+}) {
   return (
-    <NavLink
-      to={runRoutePath(route, run.id)}
+    <Link
+      to={to}
+      aria-current={current}
       className={`${classes.item} mantine-focus-auto`}
       title={run.task_title ?? undefined}
     >
-      <Text ff="monospace" size="sm" truncate="end">
-        {run.instance_id}
-      </Text>
-      <RunResultLabel solved={run.solved} quiet>
-        {` · ${plural(run.step_count, "step")}`}
-      </RunResultLabel>
-    </NavLink>
+      <RunLines run={run}>
+        {sides.map((side) => (
+          <RunMark key={side} side={side} />
+        ))}
+      </RunLines>
+    </Link>
   );
 }
 
-// The sidebar's contents: the runs, newest first. App puts them in its AppShell.Navbar,
-// which stays mounted while you switch runs, so the list doesn't load again.
+// The sidebar's contents: "Compare runs", then the runs, newest first. App puts them in its
+// AppShell.Navbar, which stays mounted while you switch runs, so the list doesn't load again.
 export function RunSidebar() {
-  const { state, reload } = useLoad(listRuns, []);
+  const { state, runs, reload } = useRunList();
   const listRef = useRef<HTMLUListElement>(null);
-  const route = matchRunRoute(useLocation().pathname) ?? "run";
+  const location = useLocation();
+  // On the graph page a run's link opens its graph, so choosing a run there stays on the
+  // graph (#46).
+  const route = matchRunRoute(location.pathname) ?? "run";
+  // The runs the page shows: one on a run page; on a comparison, the runs chosen so far,
+  // A and B.
+  const page = getPageRuns(location.pathname);
+  const openRuns = page?.runs ?? [];
+  const comparing = page?.comparison ?? false;
+  // "Compare runs" starts a comparison with the open run (Run A on a comparison): the next
+  // run chosen in the list is the second, like "New chat" in a chat app's sidebar (#20).
+  // On a comparison whose runs are still being chosen, it starts pressed, so the list
+  // chooses them as the page's dropdowns do: Run A first, then Run B.
+  const choosing = comparing && openRuns.length < COMPARED_COUNT;
+  const [picking, setPicking] = useState(choosing);
+
+  useEffect(() => {
+    setPicking(choosing);
+  }, [location.key, choosing]);
 
   // The open run, if it is far down the list, is scrolled into view once the list arrives.
   useEffect(() => {
     listRef.current
-      ?.querySelector('[aria-current="page"]')
+      ?.querySelector("[aria-current]")
       ?.scrollIntoView({ block: "nearest" });
   }, [state.status]);
 
+  // While picking, the open run (Run A on a comparison) comes first, then the other runs
+  // of its task, which open a comparison with it; the rest are faded and out of reach, so
+  // a pick never fails (arrangeForPicking, §2 error prevention). The list starts at its
+  // top, so the open run's task is in view.
+  const runA: number | undefined = openRuns[0];
+  const items = arrangeForPicking(runs, picking ? (runA ?? null) : null);
+  const canPick = ({ run, pickable }: PickableRun<RunSummary>) =>
+    picking && pickable && !openRuns.includes(run.id);
+
+  useEffect(() => {
+    if (picking) listRef.current?.parentElement?.scrollTo({ top: 0 });
+  }, [picking]);
+
+  // How the list marks a run the page shows, and on a comparison its sides.
+  function getCurrent(run: RunSummary): RunCurrent | undefined {
+    if (!openRuns.includes(run.id)) return undefined;
+    return comparing ? "true" : "page";
+  }
+  function getSides(run: RunSummary): RunSide[] {
+    return comparing
+      ? RUN_SIDES.filter((side) => openRuns[side] === run.id)
+      : [];
+  }
+  // Where a run's link goes: while picking, the comparison with it as the next run chosen;
+  // otherwise its run page (its graph, on the graph page).
+  function getLink(item: PickableRun<RunSummary>): string {
+    const { id } = item.run;
+    if (!canPick(item)) return runRoutePath(route, id);
+    return runA === undefined ? comparePath(id) : comparePath(runA, id);
+  }
+
   return (
     <>
+      {/* The list's title below says what to do while it is pressed. */}
+      <CompareRunsButton
+        pressed={picking}
+        onToggle={() => setPicking(!picking)}
+        fullWidth
+        justify="flex-start"
+      />
+
+      {/* While picking, the list's title says what to do, in its place, so the list
+          doesn't move; screen readers hear the change (§1 live updates). */}
       <Text
         fw={WEIGHT.medium}
         size="sm"
         c="dimmed"
         py="xs"
+        truncate="end"
+        aria-live="polite"
         className={classes.inset}
       >
-        {RUNS}
+        {picking ? describeSelection(items, runA ?? null) : RUNS}
       </Text>
 
       <div className={classes.body}>
@@ -163,9 +245,14 @@ export function RunSidebar() {
 
         {state.status === "ready" && state.data.length > 0 && (
           <ul ref={listRef} className={classes.list}>
-            {state.data.map((run) => (
-              <li key={run.id}>
-                <RunItem run={run} route={route} />
+            {items.map((item) => (
+              <li key={item.run.id} {...outOfReach(picking && !item.pickable)}>
+                <RunItem
+                  run={item.run}
+                  to={getLink(item)}
+                  current={getCurrent(item.run)}
+                  sides={getSides(item.run)}
+                />
               </li>
             ))}
           </ul>

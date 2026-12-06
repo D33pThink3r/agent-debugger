@@ -1,0 +1,61 @@
+/* Both runs scroll together, so their sections stay side by side. A flex column, so the
+   sides fill it to the bottom even when both steps are short. */
+.scroll {
+  composes: body from "./FullContent.module.css";
+  display: flex;
+  flex-direction: column;
+}
+
+/* One above the other on a phone: Run A's side, a line, then Run B's. */
+.sides {
+  display: flex;
+  flex-direction: column;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  min-width: 0;
+  padding: var(--mantine-spacing-md);
+}
+
+/* A slot this run has no section in only holds the other run's row open beside it. */
+.side > :empty {
+  display: none;
+}
+
+.side + .side {
+  border-top: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+}
+
+/* From sm, Run A's side and Run B's are columns with the line between them. They share the
+   rows (subgrid): the name row, then one row per section, so each section starts level with
+   the other run's, however long either is (§2 Gestalt alignment). An empty slot keeps its
+   row. --rows comes from ComparedFullContent.tsx. The last row takes the height left over,
+   so the line between the sides runs to the bottom of the popup without spreading the
+   sections apart. */
+@media (min-width: $mantine-breakpoint-sm) {
+  .sides {
+    flex: 1 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: repeat(var(--rows), auto) 1fr;
+  }
+
+  .side {
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
+    row-gap: var(--mantine-spacing-md);
+  }
+
+  .side > :empty {
+    display: block;
+  }
+
+  .side + .side {
+    border-top: none;
+    border-left: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  }
+}

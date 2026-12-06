@@ -51,6 +51,7 @@ import {
   CODE_TEXT,
   DIFF_COLOR,
   ERROR_TEXT_COLOR,
+  FULL_CONTENT_WIDTH,
   HAIRLINE,
   ICON,
   MUTED_COLOR,
@@ -344,41 +345,43 @@ function KeyLineSummary({ counts }: { counts: Map<KeyLineKind, number> }) {
   );
 }
 
-interface FullContentProps {
-  aen: Aen;
-  diff: EditDiff | null; // null when the AEN isn't an edit we can read
-  total: number; // how many steps the run has; the task is not counted
-  opened: boolean;
-  onClose: () => void;
-  returnFocusRef: RefObject<HTMLElement | null>; // focused again when the popup closes
-  onPrevious: (() => void) | null; // null on the first AEN
-  onNext: (() => void) | null; // null on the last AEN
+// A step's title in the popup, with the run's step count: "Step 7 of 40", or "Task".
+export function getFullContentTitle(aen: Aen, total: number): string {
+  return isTask(aen) ? getAenTitle(aen) : `${getAenTitle(aen)} of ${total}`;
 }
 
-// A popup, not a page: Esc, a click outside or the close button returns to the run.
-export function FullContent({
-  aen,
-  diff,
-  total,
-  opened,
-  onClose,
-  returnFocusRef,
-  onPrevious,
-  onNext,
-}: FullContentProps) {
-  const { isPhone, closeButtonSize, motion } = usePopupSettings();
-  // Only a step has a reason, a command, an output and a number.
-  const step = isTask(aen) ? null : aen;
-  const kind = KINDS[aen.kind];
-  const title = step ? `${getAenTitle(step)} of ${total}` : getAenTitle(aen);
-  const reason = step && getReason(step);
-  const output = step && getOutputKeyLines(step);
-  // The same exit code as the output, so exit 0 overrides "exit code N" lines here too.
-  const stderr = step?.stderr ? getKeyLines(step.stderr, step.exit_code) : null;
-  const scrollRef = useRef<HTMLDivElement>(null);
+interface FullContentBodyProps {
+  aen: Aen;
+  diff: EditDiff | null; // null when the AEN isn't an edit we can read
+  opened: boolean;
+}
 
-  // Each AEN opens on its first key line, the part worth reading; without one, at the top.
-  // The frame waits for the popup's content to be in the page.
+// One AEN's sections, in their own scroll box, on the run page. The comparison lines up two
+// runs' sections instead (ComparedFullContent, #20).
+function FullContentBody({ aen, diff, opened }: FullContentBodyProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useOpenOnKeyLine(scrollRef, aen, opened);
+  const sections = getFullContentSections(aen, diff);
+  return (
+    <Box ref={scrollRef} p="md" className={classes.body}>
+      <Stack gap="md">
+        {SECTION_SLOTS.map(
+          (slot) =>
+            sections[slot] && <Fragment key={slot}>{sections[slot]}</Fragment>,
+        )}
+      </Stack>
+    </Box>
+  );
+}
+
+// Each AEN opens on its first key line, the part worth reading; without one, at the top of
+// its scroll box. The frame waits for the popup's content to be in the page. `aen`: the AEN
+// shown, or one of them (the comparison's popup, #20), so Previous and Next scroll again.
+export function useOpenOnKeyLine(
+  scrollRef: RefObject<HTMLElement | null>,
+  aen: Aen | null,
+  opened: boolean,
+) {
   useEffect(() => {
     if (!opened) return;
     const frame = requestAnimationFrame(() => {
@@ -387,7 +390,140 @@ export function FullContent({
       else scrollRef.current?.scrollTo({ top: 0 });
     });
     return () => cancelAnimationFrame(frame);
-  }, [step?.position, opened]);
+  }, [scrollRef, aen, opened]);
+}
+
+// The full content's sections, in this order. Two compared runs' sections (#20) line up by
+// it, Reason beside Reason and output beside output.
+export const SECTION_SLOTS = ["reason", "content", "output", "stderr"] as const;
+export type SectionSlot = (typeof SECTION_SLOTS)[number];
+
+// One AEN's sections by their slot, null where it has none: its reason, its content, its
+// output and its stderr.
+export function getFullContentSections(
+  aen: Aen,
+  diff: EditDiff | null,
+): Record<SectionSlot, ReactNode> {
+  // Only a step has a reason, a command, an output and a number.
+  const step = isTask(aen) ? null : aen;
+  const kind = KINDS[aen.kind];
+  const reason = step && getReason(step);
+  const output = step && getOutputKeyLines(step);
+  // The same exit code as the output, so exit 0 overrides "exit code N" lines here too.
+  const stderr = step?.stderr ? getKeyLines(step.stderr, step.exit_code) : null;
+
+  return {
+    reason: reason && (
+      <Section label="Reason" icon={IconBulb}>
+        <Text size="sm" style={WRAP}>
+          {reason}
+        </Text>
+      </Section>
+    ),
+    // The code sits straight on the section's surface: the border already encloses it.
+    content: (
+      <Section
+        label={kind.contentLabel}
+        icon={kind.icon}
+        meta={
+          diff && (
+            <Text size="xs" lh={lineHeight} c="dimmed">
+              {getEditSummary(diff)}
+            </Text>
+          )
+        }
+      >
+        {diff ? (
+          <DiffContent diff={diff} />
+        ) : step?.kind === "function_call" && step.command != null ? (
+          <FunctionCallContent command={step.command} />
+        ) : step?.command != null ? (
+          <Code {...CODE_PROPS}>{step.command}</Code>
+        ) : (
+          // The task and a message are prose, so their lines stop at a readable length.
+          // A message shows whole here, never cut: the popup is the details on demand
+          // (Message decisions #11, decision 5). Trimmed like the card's text, so blank
+          // lines around it don't show as space here but not there (decision 6).
+          <Text
+            maw={!step || step.kind === "message" ? READING_WIDTH : undefined}
+            style={WRAP}
+          >
+            {aen.text.trim()}
+          </Text>
+        )}
+      </Section>
+    ),
+    output: step?.output != null && output && (
+      <Section
+        label={kind.outputLabel}
+        icon={IconCornerDownRight}
+        meta={<KeyLineSummary counts={output.counts} />}
+      >
+        {step.output === "" ? (
+          <Text size="sm" c="dimmed">
+            {kind.emptyOutput}
+          </Text>
+        ) : (
+          // A new OutputLines per step, so Previous or Next starts it collapsed again.
+          <OutputLines
+            key={step.position}
+            lines={output.lines}
+            byLine={output.byLine}
+          />
+        )}
+      </Section>
+    ),
+    // Only when the source recorded stderr (decision 4); never guessed from the output.
+    // Named as a stream, not a result: many tools write normal progress to stderr. The red
+    // key-line summary in the header points out real errors.
+    stderr: step && stderr && (
+      <Section
+        label="Standard error (stderr)"
+        icon={IconCornerDownRightDouble}
+        meta={<KeyLineSummary counts={stderr.counts} />}
+      >
+        <OutputLines
+          key={step.position}
+          lines={stderr.lines}
+          byLine={stderr.byLine}
+        />
+      </Section>
+    ),
+  };
+}
+
+interface FullContentPopupProps {
+  title: string;
+  announcement: string; // read out on Previous or Next, in place of the whole content
+  opened: boolean;
+  onClose: () => void;
+  returnFocusRef: RefObject<HTMLElement | null>; // focused again when the popup closes
+  onPrevious: (() => void) | null; // null when there is no AEN that way
+  onNext: (() => void) | null;
+  // After it has closed and the focus is back, such as to forget the row it showed (#20).
+  onClosed?: () => void;
+  width: number; // in px, from sm up; a phone's popup fills the screen
+  notice?: ReactNode; // a row under the title, such as "The runs diverge here" (#20)
+  children: ReactNode; // the panel's content: one AEN's sections, or two runs' (#20)
+}
+
+// The full content popup's frame: its title and close button, Previous and Next (arrows
+// beside the panel, buttons under it on a phone, ← and → on the keyboard). A popup, not a
+// page: Esc, a click outside or the close button returns to the run.
+export function FullContentPopup({
+  title,
+  announcement,
+  opened,
+  onClose,
+  returnFocusRef,
+  onPrevious,
+  onNext,
+  onClosed,
+  width,
+  notice,
+  children,
+}: FullContentPopupProps) {
+  const { isPhone, closeButtonSize, motion } = usePopupSettings();
 
   // ← and → move between AENs while the popup is open.
   useWindowEvent("keydown", (event) => {
@@ -423,91 +559,15 @@ export function FullContent({
           aria-label="Close full content"
         />
       </Group>
-
-      <Box ref={scrollRef} p="md" style={{ overflowY: "auto", flex: 1 }}>
-        {/* Announce only the title and kind on Previous or Next, not the whole output. */}
-        <VisuallyHidden aria-live="polite">
-          {title}, {kind.contentLabel}
-        </VisuallyHidden>
-        <Stack gap="md">
-          {reason && (
-            <Section label="Reason" icon={IconBulb}>
-              <Text size="sm" style={WRAP}>
-                {reason}
-              </Text>
-            </Section>
-          )}
-          {/* The code sits straight on the section's surface: the border already encloses it. */}
-          <Section
-            label={kind.contentLabel}
-            icon={kind.icon}
-            meta={
-              diff && (
-                <Text size="xs" lh={lineHeight} c="dimmed">
-                  {getEditSummary(diff)}
-                </Text>
-              )
-            }
-          >
-            {diff ? (
-              <DiffContent diff={diff} />
-            ) : step?.kind === "function_call" && step.command != null ? (
-              <FunctionCallContent command={step.command} />
-            ) : step?.command != null ? (
-              <Code {...CODE_PROPS}>{step.command}</Code>
-            ) : (
-              // The task and a message are prose, so their lines stop at a readable length.
-              // A message shows whole here, never cut: the popup is the details on demand
-              // (Message decisions #11, decision 5). Trimmed like the card's text, so blank
-              // lines around it don't show as space here but not there (decision 6).
-              <Text
-                maw={
-                  !step || step.kind === "message" ? READING_WIDTH : undefined
-                }
-                style={WRAP}
-              >
-                {aen.text.trim()}
-              </Text>
-            )}
-          </Section>
-          {step?.output != null && output && (
-            <Section
-              label={kind.outputLabel}
-              icon={IconCornerDownRight}
-              meta={<KeyLineSummary counts={output.counts} />}
-            >
-              {step.output === "" ? (
-                <Text size="sm" c="dimmed">
-                  {kind.emptyOutput}
-                </Text>
-              ) : (
-                // A new OutputLines per step, so Previous or Next starts it collapsed again.
-                <OutputLines
-                  key={step.position}
-                  lines={output.lines}
-                  byLine={output.byLine}
-                />
-              )}
-            </Section>
-          )}
-          {/* Only when the source recorded stderr (decision 4); never guessed from the output.
-              Named as a stream, not a result: many tools write normal progress to stderr.
-              The red key-line summary in the header points out real errors. */}
-          {step && stderr && (
-            <Section
-              label="Standard error (stderr)"
-              icon={IconCornerDownRightDouble}
-              meta={<KeyLineSummary counts={stderr.counts} />}
-            >
-              <OutputLines
-                key={step.position}
-                lines={stderr.lines}
-                byLine={stderr.byLine}
-              />
-            </Section>
-          )}
-        </Stack>
-      </Box>
+      {notice && (
+        <Box px="md" py="xs" style={{ borderBottom: HAIRLINE }}>
+          {notice}
+        </Box>
+      )}
+      {/* Only the title and what changed are announced on Previous or Next, not the whole
+          output. */}
+      <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
+      {children}
       {/* The panel's last row, below the scroll box: the same bottom edge as the run
           screen's bar, so it stays put between short and long steps. */}
       {isPhone && (
@@ -531,8 +591,11 @@ export function FullContent({
       // Mantine would return focus to the button that opened the popup, but after
       // Previous or Next that button is gone; the current step's button gets it (§1 keyboard).
       returnFocus={false}
-      onExitTransitionEnd={() => returnFocusRef.current?.focus()}
-      size={isPhone ? "100%" : 920}
+      onExitTransitionEnd={() => {
+        returnFocusRef.current?.focus();
+        onClosed?.();
+      }}
+      size={isPhone ? "100%" : width}
       fullScreen={isPhone}
       transitionProps={motion}
     >
@@ -553,5 +616,31 @@ export function FullContent({
         )}
       </Modal.Content>
     </Modal.Root>
+  );
+}
+
+interface FullContentProps {
+  aen: Aen;
+  diff: EditDiff | null; // null when the AEN isn't an edit we can read
+  total: number; // how many steps the run has; the task is not counted
+  opened: boolean;
+  onClose: () => void;
+  returnFocusRef: RefObject<HTMLElement | null>; // focused again when the popup closes
+  onPrevious: (() => void) | null; // null on the first AEN
+  onNext: (() => void) | null; // null on the last AEN
+}
+
+// One AEN's full content, on the run page.
+export function FullContent({ aen, diff, total, ...popup }: FullContentProps) {
+  const title = getFullContentTitle(aen, total);
+  return (
+    <FullContentPopup
+      title={title}
+      announcement={`${title}, ${KINDS[aen.kind].contentLabel}`}
+      width={FULL_CONTENT_WIDTH.single}
+      {...popup}
+    >
+      <FullContentBody aen={aen} diff={diff} opened={popup.opened} />
+    </FullContentPopup>
   );
 }

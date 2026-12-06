@@ -8,7 +8,13 @@ import { DatasetRuns, type DatasetList } from "./DatasetRuns";
 import { ResultLabel } from "./ResultLabel";
 import { RunResultLabel, TaskCell } from "./RunTableParts";
 import type { ResultLabelStyle } from "./stepResults";
-import { formatDate, formatScore, plural, RUN_SOURCES } from "./text";
+import {
+  DETAIL_SEPARATOR,
+  formatDate,
+  formatScore,
+  plural,
+  RUN_SOURCES,
+} from "./text";
 import { UNKNOWN_INK } from "./theme";
 
 // nebius's runs: the task's name and title, and whether the agent solved it.
@@ -37,7 +43,7 @@ function describeSession(session: SweChatSession): string {
       : plural(session.tool_call_count, "tool call"),
     session.score === null ? null : formatScore(session.score),
   ];
-  return parts.filter((part) => part !== null).join(" · ");
+  return parts.filter((part) => part !== null).join(DETAIL_SEPARATOR);
 }
 
 function SessionCell({

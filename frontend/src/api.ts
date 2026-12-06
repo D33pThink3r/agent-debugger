@@ -222,6 +222,29 @@ export function getRun(id: number): Promise<Run> {
   return request<Run>(`/api/runs/${id}`);
 }
 
+// How the two steps of a pair compare, by their step labels (backend/align.py).
+export type PairMatch = "same" | "different" | "only_a" | "only_b";
+
+// One row of a comparison: a step of run A and one of run B (their positions), or only one.
+export interface StepPair {
+  a: number | null;
+  b: number | null;
+  label_a: string | null;
+  label_b: string | null;
+  match: PairMatch;
+}
+
+export interface Comparison {
+  pairs: StepPair[];
+  first_divergence: number | null; // the index in pairs of the first that isn't "same"
+}
+
+// Runs a and b aligned by their steps' step labels (#19). Both must be runs of one task.
+export function compareRuns(a: number, b: number): Promise<Comparison> {
+  const query = new URLSearchParams({ a: String(a), b: String(b) });
+  return request<Comparison>(`/api/runs/compare?${query}`);
+}
+
 export async function importSweChatSession(row: number): Promise<number> {
   const result = await request<{ id: number }>(
     `/api/runs/import/swe-chat/${row}`,

@@ -22,6 +22,7 @@ import {
   IconChevronUp,
 } from "@tabler/icons-react";
 import type { Step } from "./api";
+import { getStepSummary } from "./aens";
 import {
   getOutputKeyLines,
   getReason,
@@ -296,6 +297,18 @@ function MessageText({ text, open, id, onCutChange }: MessageTextProps) {
   );
 }
 
+// A step's line (getStepSummary) in mono, cut to one line: on the centre card for a command
+// (and any kind without its own summary), where the rest waits behind "Full content", and
+// on every card of a comparison (#20). The whole line shows on hover.
+export function StepSummaryLine({ step }: { step: Step }) {
+  const summary = getStepSummary(step);
+  return (
+    <Text ff="monospace" size="sm" truncate="end" title={summary}>
+      {summary}
+    </Text>
+  );
+}
+
 interface AenContentProps {
   step: Step;
   diff: EditDiff | null; // null when the step isn't an edit we can read
@@ -309,9 +322,6 @@ export function AenContent({
   onOpenFull,
   fullContentRef,
 }: AenContentProps) {
-  // For a command (and any kind without its own summary): its first line, to recognise
-  // the step at a glance; the rest waits behind "Full content".
-  const summary = (step.command ?? step.text).trim().split("\n")[0];
   const [openKind, setOpenKind] = useState<KeyLineKind | null>(null);
   const panelId = useId();
   const reason = getReason(step);
@@ -341,9 +351,7 @@ export function AenContent({
           onCutChange={setMessageCut}
         />
       ) : (
-        <Text ff="monospace" size="sm" truncate="end">
-          {summary}
-        </Text>
+        <StepSummaryLine step={step} />
       )}
       {/* Badges and their lines are one group: xs (8) inside it, sm (12) to the next group. */}
       {counts.size > 0 && (
