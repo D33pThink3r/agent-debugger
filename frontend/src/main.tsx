@@ -7,8 +7,7 @@ import App from "./App";
 import { checkLogin } from "./loginStore";
 import { theme, resolver } from "./theme";
 
-// Once, before the app renders, so the navbar knows soon whether to show "Log in" or
-// "Log out". Outside React, because StrictMode runs effects twice in development.
+// Outside React, because StrictMode runs effects twice in development.
 void checkLogin();
 
 const root = document.getElementById("root");

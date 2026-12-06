@@ -10,7 +10,6 @@ import { StatusLine } from "./StatusLine";
 import { BACKEND_DOWN_HINT } from "./text";
 import { DISABLED_OPACITY, WRAP } from "./theme";
 
-// One run, by the id in its address (/runs/<id>).
 export default function RunPage() {
   const id = parseRunId(useParams().runId);
   return id === null ? <NotFound /> : <LoadedRun id={id} />;
@@ -25,13 +24,12 @@ function LoadedRun({ id }: { id: number }) {
     return <NotFound />;
   }
   const failed = !pending && state.status === "error";
-  // The run before stays, faded and out of reach, until the next one arrives, so the page
-  // doesn't empty and jump on every switch (§4 CLS). Faded, it doesn't read as this
-  // address's run.
+  // The run before stays, faded and inert, until the next one arrives, so the page doesn't
+  // empty and jump on every switch.
   const stale = run !== null && run.id !== id;
 
   return (
-    // flex={1} down to RunView lets the card band fill the screen's height (#13).
+    // flex={1} down to RunView lets the card band fill the screen's height.
     <Stack component="section" gap="sm" flex={1} aria-busy={pending}>
       {failed && (
         <ErrorMessage onRetry={reload}>
@@ -48,8 +46,7 @@ function LoadedRun({ id }: { id: number }) {
           inert={stale}
           style={stale ? { opacity: DISABLED_OPACITY } : undefined}
         >
-          {/* The page's heading at the h2 size, so a long id fits a phone's width and
-              leaves the cards their room. */}
+          {/* h2 size, so a long id fits a phone's width. */}
           <Title order={1} fz="h2" ff="monospace" style={WRAP}>
             {run.instance_id}
           </Title>

@@ -8,9 +8,7 @@ interface PreviousNextButtonsProps {
   onNext: (() => void) | null; // null on the last AEN
 }
 
-// Previous/Next buttons, each half the row: on a phone, where there is no room for side
-// arrows, in the run screen and the full content popup. Shared, so both look and behave the
-// same (§2 Nielsen: consistency with standards).
+// On a phone, in place of the side arrows.
 export function PreviousNextButtons({
   onPrevious,
   onNext,
@@ -44,12 +42,11 @@ export function PreviousNextButtons({
 interface StepArrowProps {
   direction: "previous" | "next";
   onClick: (() => void) | null; // null when there is no AEN that way
-  // On the popup's dark overlay the arrow needs its own raised, round surface;
-  // on the page it stays quiet.
+  // On the popup's dark overlay the arrow needs its own raised, round surface.
   onOverlay?: boolean;
 }
 
-// The arrow beside the AENs (run screen) or beside the popup, from sm up.
+// From sm up.
 export function StepArrow({ direction, onClick, onOverlay }: StepArrowProps) {
   const Icon = direction === "previous" ? IconArrowLeft : IconArrowRight;
   return (
