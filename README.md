@@ -51,6 +51,8 @@ npm run dev
 
 Open http://localhost:3000. Stopping, rebuilding and resetting the database are explained under "Local development" in `CLAUDE.md`.
 
+If port 3000 or 8000 is already taken, set other ports in `.env`, for example `VITE_FRONTEND_PORT=3001` and `VITE_BACKEND_PORT=8001`, and open http://localhost:3001. Docker Compose and Vite both read them. If a port is taken, Vite stops instead of moving to another one, because the backend only accepts requests from the configured frontend port.
+
 ## GitLab CI/CD pipeline
 
 Stages and jobs match `.gitlab-ci.yml`:
