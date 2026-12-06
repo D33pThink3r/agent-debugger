@@ -260,3 +260,34 @@ export function importRunFiles(files: File[]): Promise<UploadResult[]> {
     body,
   });
 }
+
+// A failure flag (#22): a detector's finding on a run, with its evidence and the user's
+// verdict, as GET /api/runs/{id}/flags lists it.
+export type FlagVerdict = "confirmed" | "rejected";
+
+export interface Flag {
+  id: number;
+  detector: string; // the detector's fixed id, such as "error_streak"
+  step_positions: number[]; // the evidence steps' positions (Step.position, from 0)
+  summary: string; // what looks wrong, in one sentence
+  verdict: FlagVerdict | null; // null until the user confirms or rejects it
+}
+
+// The backend runs the detectors on every call, so a run imported before a detector
+// existed still gets its flags. Reading needs no login.
+export function listFlags(runId: number): Promise<Flag[]> {
+  return request<Flag[]>(`/api/runs/${runId}/flags`);
+}
+
+// Confirm or reject a flag, or clear its verdict with null (undo). Needs a login: a 401 is
+// isNotLoggedIn. Answers the flag as stored.
+export function setFlagVerdict(
+  flagId: number,
+  verdict: FlagVerdict | null,
+): Promise<Flag> {
+  return request<Flag>(`/api/flags/${flagId}/verdict`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ verdict }),
+  });
+}

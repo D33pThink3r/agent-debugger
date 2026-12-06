@@ -25,6 +25,7 @@ import { getEditDiff } from "./editDiff";
 import { AenCard } from "./AenCard";
 import { ErrorMessage } from "./ErrorMessage";
 import { FullContent } from "./FullContent";
+import { RunFlags } from "./RunFlags";
 import { RunOverview } from "./RunOverview";
 import { StatusLine } from "./StatusLine";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
@@ -270,6 +271,9 @@ export function RunView({ run }: RunViewProps) {
           <Box mt="sm">
             <RunOverview aens={aens} centre={centre} hovered={hovered} />
           </Box>
+          {/* Under the overview: what the detectors found, for the user to confirm or
+              reject (#22). A step's button makes it the centre AEN. */}
+          <RunFlags runId={run.id} centre={centre} onSelectStep={setCentre} />
         </>
       )}
 

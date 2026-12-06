@@ -5,7 +5,7 @@ import secrets
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
 from functools import lru_cache
-from typing import Annotated, NamedTuple
+from typing import Annotated, Literal, NamedTuple
 
 import httpx
 import psycopg
@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 import db
+import flags
 import login_sessions
 from align import compare_steps
 import swe_chat
@@ -598,12 +599,55 @@ def compare_runs(a: RunIdQuery, b: RunIdQuery):
     return compare_steps(run_a["steps"], run_b["steps"])
 
 
+def add_results(steps: list[dict]) -> None:
+    """Add each step's result. The result isn't stored, so its rules can change without
+    importing runs again. is_error is only an input to it, so the steps keep their fields."""
+    for step in steps:
+        step["result"] = get_result(step["kind"], step["output"], step.pop("is_error"))
+
+
 @app.get("/api/runs/{run_id}")
 def get_run(run_id: RunIdPath):
     run = find_run(run_id)
     add_source(run)
-    # The result isn't stored, so its rules can change without importing runs again.
-    # is_error is only an input to it, so the answer's steps keep their fields.
-    for step in run["steps"]:
-        step["result"] = get_result(step["kind"], step["output"], step.pop("is_error"))
+    add_results(run["steps"])
     return run
+
+
+# A flag id in the path: flags.id is a PostgreSQL INTEGER too, so the same range as a run id.
+FlagIdPath = Annotated[int, Path(ge=1, le=MAX_RUN_ID)]
+FLAG_NOT_FOUND_MESSAGE = "Flag not found"
+
+
+@app.get("/api/runs/{run_id}/flags")
+def list_run_flags(run_id: RunIdPath):
+    """A run's failure flags (#22), in the order of their first evidence step. Each is
+    {"id", "detector", "step_positions", "summary", "verdict"}: step_positions are the
+    evidence steps' positions (from 0), and verdict is "confirmed", "rejected" or null.
+
+    The detectors run on every request, and a finding not stored yet is saved, so runs
+    imported before a detector existed get its flags too. A finding already stored keeps
+    its verdict. Reading needs no login, like the run itself. 404 if the run doesn't exist.
+    """
+    run = find_run(run_id)
+    add_results(run["steps"])
+    findings = flags.find_flags(run["steps"])
+    with database_errors():
+        db.save_flags(run_id, findings)
+        return db.list_flags(run_id)
+
+
+class Verdict(BaseModel):
+    # null clears the verdict, so a mistaken click can be undone.
+    verdict: Literal["confirmed", "rejected"] | None
+
+
+@app.put("/api/flags/{flag_id}/verdict", dependencies=[LOGIN_REQUIRED])
+def set_flag_verdict(flag_id: FlagIdPath, body: Verdict):
+    """Confirm or reject a flag, or clear its verdict with null. Answers the flag, as GET
+    /api/runs/{id}/flags lists it. 404 if there is no such flag, 401 if not logged in."""
+    with database_errors():
+        flag = db.set_flag_verdict(flag_id, body.verdict)
+    if flag is None:
+        raise HTTPException(status_code=404, detail=FLAG_NOT_FOUND_MESSAGE)
+    return flag
