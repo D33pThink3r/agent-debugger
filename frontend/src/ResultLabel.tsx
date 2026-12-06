@@ -4,17 +4,15 @@ import type { ResultLabelStyle } from "./stepResults";
 import { ICON } from "./theme";
 
 interface ResultLabelProps {
-  // A step's result (RESULT_STYLES) or a run's (RUN_RESULT_STYLES).
   result: ResultLabelStyle;
-  icon?: { size: number; stroke: number }; // ICON by default, CARD_ICON on a card
-  c?: string; // the word's colour; the default text colour when left out
-  fw?: number; // the word's weight, from WEIGHT; regular when left out
-  size?: MantineSize; // the word's size; sm when left out, xs in the run sidebar
+  icon?: { size: number; stroke: number };
+  c?: string;
+  fw?: number;
+  size?: MantineSize;
   children?: ReactNode; // more words after the result's, such as " · 9 steps"
 }
 
-// A result as an icon in its colour next to its word, so it never depends on colour alone
-// (§1). Shared by the AEN cards, the run overview, the tables of runs and the run sidebar.
+// An icon next to the word, so a result never depends on colour alone.
 export function ResultLabel({
   result,
   icon = ICON,

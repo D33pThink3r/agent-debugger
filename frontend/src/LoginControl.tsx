@@ -7,11 +7,8 @@ import { NAV_LINK_PROPS } from "./navLink";
 import { ROUTES } from "./routes";
 import { LOG_IN, LOG_OUT } from "./text";
 
-// The navbar's login control: "Log in", a link to the login page, or "Log out", a button
-// (§1 semantics: a link goes somewhere, a button does something). Both look like the
-// navbar's other links (§2 Nielsen: consistency). Nothing while the first check is on its
-// way, so a logged-in visitor never sees "Log in" flash; it is the navbar's last item, so
-// appearing moves nothing else (§4 CLS).
+// Nothing while the first check is on its way, so a logged-in visitor never sees "Log in"
+// flash. It is the navbar's last item, so appearing moves nothing else.
 export function LoginControl() {
   const loginState = useLoginState();
   const returnState = useReturnState();
@@ -31,7 +28,6 @@ export function LoginControl() {
   if (loginState === "checking") return null;
 
   if (loginState === "logged-out") {
-    // The login page leads back here afterwards (loginReturn.ts).
     return (
       <Anchor
         component={NavLink}

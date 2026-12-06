@@ -1,7 +1,6 @@
 import { GRAPH } from "./theme";
 
-// The provenance graph's shapes (#15), in their own module so the homepage's drawing of the
-// graph (#44) uses them without loading the graph itself (React Flow loads with its tab).
+// Its own module, so the homepage can draw the graph without loading React Flow.
 
 // An arrowhead whose tip is at (x, y), pointing right or down, as an SVG path.
 export function getArrowhead(

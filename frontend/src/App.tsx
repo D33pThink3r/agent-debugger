@@ -21,8 +21,6 @@ export default function App() {
   const sidebar = useRunSidebar();
   const sidebarId = useId();
   return (
-    // The run sidebar (#14) comes in from the left edge under the navbar and moves the page
-    // over; closed, it takes no room. On a phone it covers the page (Mantine's navbar).
     <AppShell
       header={{ height: theme.other.headerHeight }}
       navbar={
@@ -46,10 +44,7 @@ export default function App() {
           {sidebar.shown && (
             <RunSidebarToggle sidebar={sidebar} controls={sidebarId} />
           )}
-          {/* The app name leads back to the start page, as on most sites. NavLink marks
-              the link of the open page with aria-current="page", and navLink underlines
-              it; the other link is underlined only on hover. Both use `end`, so only
-              their own page marks them: a run page (/runs/<id>) is not the run library. */}
+          {/* `end`, so a run page (/runs/<id>) doesn't mark the run library's link. */}
           <Group component="nav" aria-label="Main" gap="lg" wrap="nowrap">
             <Anchor
               component={NavLink}
@@ -69,18 +64,15 @@ export default function App() {
               {RUNS}
             </Anchor>
           </Group>
-          {/* At the navbar's right end, where sites usually put logging in and out. */}
-          {/* A Group, like the links' nav, so the link's padding counts and it is as
-              tall as they are (§1 targets). */}
+          {/* A Group, like the nav, so the link's padding counts toward its height. */}
           <Group ml="auto">
             <LoginControl />
           </Group>
         </Group>
       </AppShell.Header>
 
-      {/* Closed, the sidebar is only moved off screen, so it is made inert: its runs leave
-          the Tab order and screen readers don't read them (§1 keyboard). Its edge padding
-          lines its text up with the toggle above it (24 px from the left). */}
+      {/* Closed, the sidebar is only moved off screen, so inert keeps its runs out of the
+          Tab order. */}
       {sidebar.shown && (
         <AppShell.Navbar
           id={sidebarId}
@@ -93,7 +85,7 @@ export default function App() {
         </AppShell.Navbar>
       )}
 
-      {/* A column, so the run page can fill the screen's height (#13). */}
+      {/* A column, so the run page can fill the screen's height. */}
       <AppShell.Main className={classes.main}>
         <Routes>
           <Route index element={<Home />} />
