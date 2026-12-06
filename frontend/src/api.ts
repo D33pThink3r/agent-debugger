@@ -154,7 +154,7 @@ async function readDetail(response: Response): Promise<string | null> {
 }
 
 const API_URL = import.meta.env.DEV
-  ? "http://localhost:8000"
+  ? `http://localhost:${import.meta.env.VITE_BACKEND_PORT || "8000"}`
   : `https://be.${window.location.hostname}`;
 
 const LOGIN_PATH = "/auth/login";

@@ -29,7 +29,7 @@ docker compose up --build
 
 `.env` also has `HF_TOKEN`, a Hugging Face access token. It is optional and only needed to import from SWE-chat, which is gated. To get one, sign in on huggingface.co, open https://huggingface.co/datasets/SALT-NLP/SWE-chat and accept the dataset's conditions. Then, under Settings → Access Tokens, create a token of type **Fine-grained**, choose the **Custom** preset, and under **Repositories** tick only **Read contents of gated repos you can access**. Set `HF_TOKEN=hf_...` in `.env`, and run `docker compose up` again. Never commit the token, print it, or write it into a tracked file.
 
-Open http://localhost:8000/docs for the API, or http://localhost:8000/healthz for a health check. Port 8000 must be free: if an old `docker run` backend is still running, find it with `docker ps` and stop it with `docker stop <container>` first.
+Open http://localhost:8000/docs for the API, or http://localhost:8000/healthz for a health check. Port 8000 must be free: if an old `docker run` backend is still running, find it with `docker ps` and stop it with `docker stop <container>` first, or pick another port (see "Ports" below).
 
 - **When to use `--build`:** the first time, and after changing `backend/requirements.txt` or `backend/Dockerfile`. Otherwise `docker compose up` is enough. Saving a Python file reloads the backend. Restart it after adding a table to `backend/schema.sql`. If you change an existing table, reset the local database (below), because `CREATE TABLE IF NOT EXISTS` won't change a table that already exists.
 - **Stop:** Ctrl+C, or `docker compose down`. Both keep the local data.
@@ -49,7 +49,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. It updates when you save, and Ctrl+C stops it. If port 3000 is taken, use the address Vite prints. In dev mode the frontend calls the backend at http://localhost:8000.
+Open http://localhost:3000. It updates when you save, and Ctrl+C stops it. In dev mode the frontend calls the backend at http://localhost:8000.
+
+**Ports:** if 3000 or 8000 is already taken, set `VITE_FRONTEND_PORT` and `VITE_BACKEND_PORT` in `.env` (for example 3001 and 8001), run `docker compose up` again and open the new frontend port. Docker Compose and Vite both read them, and empty means 3000 and 8000. Vite stops on a taken port instead of moving to another one, because the backend only accepts the frontend port set in `.env`.
 
 ## Deployment
 
