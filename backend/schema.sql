@@ -20,6 +20,25 @@ CREATE TABLE IF NOT EXISTS steps (
     UNIQUE (run_id, position)
 );
 
+-- Failure flags (#22): a detector's finding on a run, with its evidence and the user's
+-- verdict. One row per finding: running the detectors again finds the same flag, which
+-- keeps its verdict. The summary isn't part of what identifies a flag, so its wording can
+-- change without bringing old flags back as new ones.
+CREATE TABLE IF NOT EXISTS flags (
+    id             INTEGER   GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    run_id         INTEGER   NOT NULL REFERENCES runs (id) ON DELETE CASCADE,
+    detector       TEXT      NOT NULL,  -- which detector raised it, e.g. error_streak
+    step_positions INTEGER[] NOT NULL,  -- its evidence: steps.position (from 0), in order
+    summary        TEXT      NOT NULL,  -- what looks wrong, in one sentence
+    -- The user's verdict: null until they confirm or reject the flag.
+    verdict        TEXT      CHECK (verdict IN ('confirmed', 'rejected')),
+    -- When the verdict was last set or cleared, and when a detector first found the flag:
+    -- not shown, but kept for measuring the detectors against the verdicts later.
+    verdict_at     TIMESTAMPTZ,
+    found_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (run_id, detector, step_positions)
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash BYTEA   PRIMARY KEY,  -- SHA-256 of the cookie's token; the token is never stored
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

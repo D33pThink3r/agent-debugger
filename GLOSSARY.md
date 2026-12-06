@@ -143,3 +143,11 @@ _Avoid_: Streaming run
 **Failure flag**:
 A detector's finding that a step or a group of steps looks like a failure, with its evidence and the user's confirmation or rejection.
 _Avoid_: Alert, error, warning
+
+**Detector**:
+A rule that reads a run's steps and returns the failure flags it finds, each with its evidence steps, such as the error streak detector (3 or more errors in a row).
+_Avoid_: Checker, analyzer, linter
+
+**Verdict**:
+A user's judgement on a failure flag: confirmed (a real problem) or rejected (a false alarm). It can be undone, and it stays when the detectors run again.
+_Avoid_: Vote, rating, feedback (for the stored value)

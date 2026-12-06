@@ -1,0 +1,31 @@
+/* The flags as a real list (§1 semantics), each set apart by a hairline (§2 Gestalt). */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.flag {
+  padding-block: var(--mantine-spacing-sm);
+  border-top: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+}
+
+.flag:last-child {
+  padding-bottom: 0;
+}
+
+/* The verdict's icon sits on the text's line. */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xxs);
+}
+
+/* An empty status takes no room: the panel's status line, so the header sits 12 px above
+   the list as in the overview panels, and a flag's verdict, so its buttons start at the
+   left edge. Out of the layout rather than display: none, so screen readers still announce
+   the words that fill it (§1). */
+.body > [role="status"]:empty,
+.status:empty {
+  position: absolute;
+}
