@@ -34,7 +34,7 @@ import {
 import { ErrorMessage } from "./ErrorMessage";
 import { OpenRunLink, RunRegion } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
-import { failureHint, NUMBER_FORMAT } from "./text";
+import { failureHint, NUMBER_FORMAT, plural } from "./text";
 import {
   DATASET_ROW_ESTIMATE,
   FOCUS_RING_ROOM,
@@ -85,16 +85,33 @@ function rowNumber({ row }: DatasetRow): string {
   return NUMBER_FORMAT.format(row + 1);
 }
 
+// How many rows the list holds: the total when the dataset says it, all those loaded once
+// the last page is in, else null.
+function getRowCount(datasetRows: DatasetRowsState<DatasetRow>): number | null {
+  if (datasetRows.total !== null) return datasetRows.total;
+  return hasMoreRows(datasetRows) ? null : datasetRows.rows.length;
+}
+
 // The status line: "Loading nebius runs …" before the first page, then "40 of 80,036 runs
-// loaded". Empty while the first page failed: the error is in the list.
+// loaded" when the total is known or "40 sessions loaded" when it isn't (SWE-chat), and
+// "All 12,268 sessions loaded" at the end. Empty while the first page failed: the error is
+// in the list.
 function describeRows(
-  { rows, total, nextPage }: DatasetRowsState<DatasetRow>,
+  datasetRows: DatasetRowsState<DatasetRow>,
   { name, noun }: Pick<DatasetList<DatasetRow>, "name" | "noun">,
 ): string {
-  if (total === null) {
+  const { rows, firstPageLoaded, total, nextPage } = datasetRows;
+  // A SWE-chat page can hold no session it can import, so pages can load before the first
+  // row arrives: still "Loading", not "0 sessions loaded" (§2 states).
+  if (!firstPageLoaded || (rows.length === 0 && hasMoreRows(datasetRows))) {
     return nextPage.status === "loading" ? `Loading ${name} …` : "";
   }
-  if (total === 0) return `No ${noun}s`;
+  if (!hasMoreRows(datasetRows)) {
+    return rows.length === 0
+      ? `No ${noun}s`
+      : `All ${plural(rows.length, noun)} loaded`;
+  }
+  if (total === null) return `${plural(rows.length, noun)} loaded`;
   const loaded = NUMBER_FORMAT.format(rows.length);
   return `${loaded} of ${NUMBER_FORMAT.format(total)} ${noun}s loaded`;
 }
@@ -321,8 +338,9 @@ export function DatasetRuns<T extends DatasetRow>({
 }: DatasetRunsProps<T>) {
   const { store, name, noun, mainHeader } = dataset;
   const datasetRows = store.useRows();
-  const { rows: runs, total, nextPage, imports } = datasetRows;
+  const { rows: runs, nextPage, imports } = datasetRows;
   const hasMore = hasMoreRows(datasetRows);
+  const rowCount = getRowCount(datasetRows);
   // The row imported last, whose "Open" takes the focus.
   const [lastImported, setLastImported] = useState<number | null>(null);
   // Told to screen readers: an import started or finished (§1 live updates).
@@ -484,11 +502,12 @@ export function DatasetRuns<T extends DatasetRow>({
           aria-busy={nextPage.status === "loading"}
         >
           {/* The header stays in view while the runs scroll under it. Screen readers get
-              the whole dataset's row count and each rendered row's place in it. Spacing,
-              lines and the header's colours come from the theme (theme.ts). */}
+              the whole dataset's row count, -1 while it isn't known (SWE-chat), and each
+              rendered row's place in it. Spacing, lines and the header's colours come from
+              the theme (theme.ts). */}
           <Table
             stickyHeader
-            aria-rowcount={total === null ? undefined : total + 1}
+            aria-rowcount={rowCount === null ? -1 : rowCount + 1}
           >
             <Table.Thead ref={headerRef}>
               <Table.Tr aria-rowindex={1}>

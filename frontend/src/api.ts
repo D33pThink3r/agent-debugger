@@ -65,16 +65,17 @@ export interface SweChatSession {
   tool_call_count: number | null;
   score: number | null; // the dataset's session_success; null if it has none
   solved: boolean; // the score is high enough (SOLVED_SCORE in backend/swe_chat.py)
-  // The list holds only Claude Code sessions with a transcript, but Hugging Face can't check
-  // the transcript's path, so a rare row is still false.
+  // Always true in the list, which holds only the sessions that can be imported.
   importable: boolean;
   why_not_importable: string | null; // the backend's reason, for the person; null if importable
   run_id: number | null; // the stored run if this session was imported, else null
 }
 
+// The sessions that can be imported among the dataset rows a page read, which can be none.
+// How many there are in all isn't known until the last page.
 export interface SweChatPage {
-  total: number; // how many sessions the list holds: only those that can be imported
   sessions: SweChatSession[];
+  next_cursor: number | null; // the dataset row the next page starts at; null after the last
 }
 
 // What happened to one uploaded file: either its run was imported, with the new run's id, or
@@ -243,15 +244,11 @@ export function listDatasetRuns(
   );
 }
 
-// One page of the SWE-chat sessions that can be imported, from the `offset`-th of them on:
-// the offset counts those sessions, not dataset rows. Each keeps its dataset row.
-export function listSweChatSessions(
-  offset: number,
-  limit: number,
-): Promise<SweChatPage> {
-  return request<SweChatPage>(
-    `/api/datasets/swe-chat/sessions?${pageParams(offset, limit)}`,
-  );
+// One page of the SWE-chat sessions that can be imported, from dataset row `cursor` on: the
+// first page's cursor is 0, each later one the page before's next_cursor.
+export function listSweChatSessions(cursor: number): Promise<SweChatPage> {
+  const params = new URLSearchParams({ cursor: String(cursor) });
+  return request<SweChatPage>(`/api/datasets/swe-chat/sessions?${params}`);
 }
 
 // Up to MAX_UPLOAD_FILES run files in one request, with one result per file, in their order.

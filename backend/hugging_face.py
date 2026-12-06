@@ -10,8 +10,6 @@ from collections.abc import Collection
 import httpx
 
 ROWS_URL = "https://datasets-server.huggingface.co/rows"
-# The same rows, only those a where clause keeps, each with its row number in the dataset.
-FILTER_URL = "https://datasets-server.huggingface.co/filter"
 ROWS_TIMEOUT_SECONDS = 30
 # Longer: a file can be a few MB, where a page of rows is one JSON answer.
 DOWNLOAD_TIMEOUT_SECONDS = 60
@@ -67,7 +65,6 @@ def fetch_rows(
     *,
     whole_columns: Collection[str],
     send_token: bool,
-    where: str | None = None,
 ) -> tuple[list[tuple[int, object]], int]:
     """Fetch up to `length` rows of the dataset's train split in one request, from row
     `offset` on. Returns each row as (its row number, its values) with the dataset's
@@ -75,20 +72,21 @@ def fetch_rows(
 
     whole_columns are the columns the caller needs whole: Hugging Face cuts very large
     cells short. send_token says whether the request carries HF_TOKEN: only for a gated
-    dataset. where (SQL, as Hugging Face's /filter takes it) keeps only the rows it
-    matches: then offset counts those rows, the total is their number, and each row still
-    has its row number in the whole dataset.
+    dataset.
 
     Raises httpx.HTTPError if Hugging Face can't be reached or answers with an error,
     HuggingFaceAccessError if it refuses the token, TruncatedCellError if a cell in
     whole_columns was cut short, and UnexpectedAnswerError if the answer has another shape.
     """
-    params: dict[str, str | int] = {"dataset": dataset, "config": config, "split": "train"}
-    if where is not None:
-        params["where"] = where
     response = httpx.get(
-        ROWS_URL if where is None else FILTER_URL,
-        params={**params, "offset": offset, "length": length},
+        ROWS_URL,
+        params={
+            "dataset": dataset,
+            "config": config,
+            "split": "train",
+            "offset": offset,
+            "length": length,
+        },
         headers=auth_headers() if send_token else {},
         timeout=ROWS_TIMEOUT_SECONDS,
     )

@@ -197,18 +197,41 @@ def database_errors() -> Iterator[None]:
 # The 502's message when Hugging Face can't be reached. The frontend shows a 502's detail as
 # it is, so the message says what to do too: waiting can fix this one, unlike a missing token.
 HUGGING_FACE_DOWN_MESSAGE = "Hugging Face could not be reached. Try again in a moment"
+# The 502's message when Hugging Face answers with an error, such as a 503 while it is busy.
+# Its status and words go to the log, not to the person.
+HUGGING_FACE_ERROR_MESSAGE = "Hugging Face could not answer right now. Try again in a moment"
+# The most characters of Hugging Face's error answer the log keeps.
+MAX_LOGGED_ERROR_CHARS = 500
+
+
+def get_error_text(response: httpx.Response) -> str:
+    """The start of an error answer's body, for the log. Empty for a streamed answer (a
+    transcript download), whose body isn't read."""
+    try:
+        return response.text[:MAX_LOGGED_ERROR_CHARS]
+    except httpx.ResponseNotRead:
+        return ""
 
 
 @contextmanager
 def hugging_face_errors() -> Iterator[None]:
-    """Turn 'Hugging Face can't be reached, sent something we can't read, or doesn't have
-    a session's transcript' into a 502."""
+    """Turn 'Hugging Face can't be reached, answers with an error, sent something we can't
+    read, or doesn't have a session's transcript' into a 502."""
     try:
         yield
     # Before httpx.HTTPError: the 401 or 403 has its own message.
     except HuggingFaceAccessError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
+    except httpx.HTTPStatusError as e:
+        logger.warning(
+            "Hugging Face answered %s to %s: %s",
+            e.response.status_code,
+            e.request.url,  # no secret: the token is in a header
+            get_error_text(e.response),
+        )
+        raise HTTPException(status_code=502, detail=HUGGING_FACE_ERROR_MESSAGE) from e
     except httpx.HTTPError as e:
+        logger.warning("Hugging Face could not be reached: %r", e)
         raise HTTPException(status_code=502, detail=HUGGING_FACE_DOWN_MESSAGE) from e
     except (UnexpectedAnswerError, NebiusError, TranscriptNotFoundError) as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
@@ -300,15 +323,15 @@ def import_run_files(files: list[UploadFile]):
     return results
 
 
-# The most rows one page may hold: dataset runs (nebius) or SWE-chat sessions. Hugging Face
-# sends a nebius page with the runs' full trajectories, about 70 KB each, and the backend
-# reads all of it to send only a summary.
+# The most runs one page of the nebius list may hold. Hugging Face sends a nebius page with
+# the runs' full trajectories, about 70 KB each, and the backend reads all of it to send only
+# a summary.
 MAX_DATASET_PAGE = 50
-# The most pages each of get_dataset_page (nebius), get_swe_chat_page and
-# get_importable_swe_chat_page keeps. A page holds
-# at most MAX_DATASET_PAGE rows (DatasetRun or swe_chat.Session), usually a few hundred bytes
-# each, so about 15 KB, and each cache about 4 MB. An estimate, not a bound: a task title is
-# one line of the task, and a session's repo a name, but no length is enforced.
+# The most pages each of get_dataset_page (nebius) and get_swe_chat_page keeps. A page holds
+# at most MAX_DATASET_PAGE runs or SWE_CHAT_ROWS_PER_PAGE sessions (DatasetRun or
+# swe_chat.Session), usually a few hundred bytes each, so up to about 30 KB, and each cache
+# up to about 8 MB. An estimate, not a bound: a task title is one line of the task, and a
+# session's repo a name, but no length is enforced.
 DATASET_PAGE_CACHE_SIZE = 256
 
 
@@ -388,37 +411,37 @@ class SweChatPage(NamedTuple):
 @lru_cache(maxsize=DATASET_PAGE_CACHE_SIZE)
 def get_swe_chat_page(offset: int, limit: int) -> SweChatPage:
     """Return the page of up to `limit` SWE-chat sessions from dataset row `offset` on,
-    fetched from Hugging Face the first time and then kept in memory. The import looks a
-    row up with it. Raises like swe_chat.fetch_sessions."""
+    fetched from Hugging Face the first time and then kept in memory. The list and the
+    import look rows up with it. Raises like swe_chat.fetch_sessions."""
     sessions, total = swe_chat.fetch_sessions(offset, limit)
     return SweChatPage(tuple(sessions), total)
 
 
-# Its own cache, because its offset counts importable sessions, not dataset rows.
-@lru_cache(maxsize=DATASET_PAGE_CACHE_SIZE)
-def get_importable_swe_chat_page(offset: int, limit: int) -> SweChatPage:
-    """Like get_swe_chat_page, but only the sessions that can be imported, from the
-    `offset`-th of them on (swe_chat.fetch_importable_sessions). The import popup lists
-    these. Raises like swe_chat.fetch_importable_sessions."""
-    sessions, total = swe_chat.fetch_importable_sessions(offset, limit)
-    return SweChatPage(tuple(sessions), total)
+# The dataset rows one page of the SWE-chat list reads: the most Hugging Face's /rows sends
+# at once. About 68 in 100 can be imported.
+SWE_CHAT_ROWS_PER_PAGE = 100
 
 
 @app.get("/api/datasets/swe-chat/sessions")
-def list_swe_chat_sessions(
-    offset: int = Query(0, ge=0),
-    limit: int = Query(ge=1, le=MAX_DATASET_PAGE),
-):
-    # Only the sessions that can be imported: the others are spread through the dataset, and
-    # a list of them would be mostly rows without an Import. offset and total count the
-    # importable sessions; each keeps its dataset row, which the import takes.
+def list_swe_chat_sessions(cursor: int = Query(0, ge=0)):
+    # Reads SWE_CHAT_ROWS_PER_PAGE dataset rows from row `cursor` on, and lists only the
+    # sessions that can be imported (Session.why_not_importable): the others are spread
+    # through the dataset, and a list of them would be mostly rows without an Import. So a
+    # page can hold fewer sessions than it read, even none. next_cursor is the row the next
+    # page starts at, or null after the dataset's last row. Not Hugging Face's /filter,
+    # which often answers 503 after 20 s while it builds its index (#50).
     with hugging_face_errors():
-        page = get_importable_swe_chat_page(offset, limit)
+        page = get_swe_chat_page(cursor, SWE_CHAT_ROWS_PER_PAGE)
+    importable = [s for s in page.sessions if s.importable]
+    next_cursor = cursor + len(page.sessions)
+    # No rows read: past the end, or Hugging Face sent none, which would never move on.
+    if not page.sessions or next_cursor >= page.total:
+        next_cursor = None
     # Not cached: read on every request, so a session imported a moment ago shows its run id.
     with database_errors():
-        run_ids = db.find_swe_chat_runs([s.session_id for s in page.sessions])
+        run_ids = db.find_swe_chat_runs([s.session_id for s in importable])
     return {
-        "total": page.total,
+        "next_cursor": next_cursor,
         "sessions": [
             {
                 "row": s.row,
@@ -435,7 +458,7 @@ def list_swe_chat_sessions(
                 # null until this session is imported.
                 "run_id": run_ids.get(s.session_id),
             }
-            for s in page.sessions
+            for s in importable
         ],
     }
 
