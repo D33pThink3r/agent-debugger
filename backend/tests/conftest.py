@@ -1,11 +1,16 @@
 """What the backend tests share: the test client, a run, and steps and pairs as the code
 passes them. Also fixtures that run before every test, in every file: one logs the test in
 (require_login), one clears the pages of dataset runs (get_dataset_page) and of SWE-chat
-sessions (get_swe_chat_page) that the backend keeps, one unsets HF_TOKEN.
+sessions (get_swe_chat_page) that the backend keeps, one unsets HF_TOKEN, one unsets the
+Swiss AI keys and model.
 
 pytest loads this file first. The tests import from it, as `from conftest import ...`.
 """
 
+from collections.abc import Callable
+from contextlib import contextmanager
+
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -40,6 +45,29 @@ def no_hugging_face_token(monkeypatch: pytest.MonkeyPatch):
     """Start every test without HF_TOKEN, even where the container has the real one, so no
     test can send it anywhere. Tests that need a token set a fake one."""
     monkeypatch.delenv("HF_TOKEN", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_swiss_ai_keys(monkeypatch: pytest.MonkeyPatch):
+    """Start every test without Swiss AI keys or model, even where the container has the
+    real ones, so no test can send a key anywhere. Tests that need keys set fake ones."""
+    monkeypatch.delenv("SWISSAI_API_KEYS", raising=False)
+    monkeypatch.delenv("SWISSAI_MODEL", raising=False)
+
+
+def stream_over(
+    monkeypatch: pytest.MonkeyPatch, network: Callable[[httpx.Request], httpx.Response]
+) -> None:
+    """Send every httpx.stream request to `network` instead of the internet. httpx still
+    does its own work, such as following redirects."""
+
+    @contextmanager
+    def stream_over_fake_network(method: str, url: str, **kwargs):
+        with httpx.Client(transport=httpx.MockTransport(network)) as fake_client:
+            with fake_client.stream(method, url, **kwargs) as response:
+                yield response
+
+    monkeypatch.setattr(httpx, "stream", stream_over_fake_network)
 
 
 def nebius_run(instance_id: str) -> dict:

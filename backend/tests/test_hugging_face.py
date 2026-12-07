@@ -2,7 +2,6 @@
 401 or 403 as our 502, and /rows answers we can't read."""
 
 import json
-from contextlib import contextmanager
 
 import httpx
 import pytest
@@ -11,7 +10,7 @@ import db
 import hugging_face
 import nebius
 import swe_chat
-from conftest import client, nebius_run
+from conftest import client, nebius_run, stream_over
 
 # Not a real token.
 TOKEN = "hf_test_token"
@@ -94,13 +93,7 @@ def test_the_token_is_not_sent_after_a_redirect_to_another_host(monkeypatch):
             )
         return httpx.Response(200, content=b"the transcript")
 
-    @contextmanager
-    def stream_over_fake_network(method: str, url: str, **kwargs):
-        with httpx.Client(transport=httpx.MockTransport(network)) as fake_client:
-            with fake_client.stream(method, url, **kwargs) as response:
-                yield response
-
-    monkeypatch.setattr(httpx, "stream", stream_over_fake_network)
+    stream_over(monkeypatch, network)
 
     data = hugging_face.download(swe_chat.FILES_URL + SESSION["transcript_path"], 1000)
 

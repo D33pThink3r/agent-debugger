@@ -29,6 +29,7 @@ import flags
 import login_sessions
 from align import compare_steps
 import swe_chat
+import swiss_ai
 from hugging_face import FileTooLargeError, HuggingFaceAccessError, UnexpectedAnswerError
 from nebius import NebiusError, check_run, fetch_rows, fetch_run, read_run_file
 from parse import get_task, get_task_title, parse_steps
@@ -201,7 +202,7 @@ HUGGING_FACE_DOWN_MESSAGE = "Hugging Face could not be reached. Try again in a m
 # The 502's message when Hugging Face answers with an error, such as a 503 while it is busy.
 # Its status and words go to the log, not to the person.
 HUGGING_FACE_ERROR_MESSAGE = "Hugging Face could not answer right now. Try again in a moment"
-# The most characters of Hugging Face's error answer the log keeps.
+# The most characters of an error answer (Hugging Face's, Swiss AI's) the log keeps.
 MAX_LOGGED_ERROR_CHARS = 500
 
 
@@ -215,26 +216,60 @@ def get_error_text(response: httpx.Response) -> str:
 
 
 @contextmanager
+def http_errors(service: str, error_message: str, down_message: str) -> Iterator[None]:
+    """Turn 'the service answers with an error' into a 502 with error_message, and 'it can't
+    be reached' into one with down_message. The status and the answer's words go to the
+    log, not to the person."""
+    try:
+        yield
+    except httpx.HTTPStatusError as e:
+        logger.warning(
+            "%s answered %s to %s: %s",
+            service,
+            e.response.status_code,
+            e.request.url,  # no secret: tokens and keys are in a header
+            get_error_text(e.response),
+        )
+        raise HTTPException(status_code=502, detail=error_message) from e
+    except httpx.HTTPError as e:
+        logger.warning("%s could not be reached: %r", service, e)
+        raise HTTPException(status_code=502, detail=down_message) from e
+
+
+@contextmanager
 def hugging_face_errors() -> Iterator[None]:
     """Turn 'Hugging Face can't be reached, answers with an error, sent something we can't
     read, or doesn't have a session's transcript' into a 502."""
     try:
-        yield
-    # Before httpx.HTTPError: the 401 or 403 has its own message.
-    except HuggingFaceAccessError as e:
+        with http_errors("Hugging Face", HUGGING_FACE_ERROR_MESSAGE, HUGGING_FACE_DOWN_MESSAGE):
+            yield
+    except (
+        HuggingFaceAccessError,
+        UnexpectedAnswerError,
+        NebiusError,
+        TranscriptNotFoundError,
+    ) as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
-    except httpx.HTTPStatusError as e:
-        logger.warning(
-            "Hugging Face answered %s to %s: %s",
-            e.response.status_code,
-            e.request.url,  # no secret: the token is in a header
-            get_error_text(e.response),
-        )
-        raise HTTPException(status_code=502, detail=HUGGING_FACE_ERROR_MESSAGE) from e
-    except httpx.HTTPError as e:
-        logger.warning("Hugging Face could not be reached: %r", e)
-        raise HTTPException(status_code=502, detail=HUGGING_FACE_DOWN_MESSAGE) from e
-    except (UnexpectedAnswerError, NebiusError, TranscriptNotFoundError) as e:
+
+
+# The 502's message when Swiss AI can't be reached.
+SWISS_AI_DOWN_MESSAGE = "Swiss AI could not be reached. Try again in a moment"
+# The 502's message when Swiss AI answers with an error. Its status and words go to the log.
+SWISS_AI_ERROR_MESSAGE = "Swiss AI could not answer right now. Try again in a moment"
+
+
+@contextmanager
+def swiss_ai_errors() -> Iterator[None]:
+    """Turn the Swiss AI client's errors into answers: no key is a 503, no key free this
+    minute a 429, and every key refused, an error answer or one we can't read a 502."""
+    try:
+        with http_errors("Swiss AI", SWISS_AI_ERROR_MESSAGE, SWISS_AI_DOWN_MESSAGE):
+            yield
+    except swiss_ai.SwissAiNotConfiguredError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
+    except swiss_ai.SwissAiRateLimitedError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
+    except (swiss_ai.SwissAiAccessError, swiss_ai.SwissAiUnexpectedAnswerError) as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
 
 
@@ -655,3 +690,17 @@ def set_flag_verdict(flag_id: FlagIdPath, body: Verdict):
     if flag is None:
         raise HTTPException(status_code=404, detail=FLAG_NOT_FOUND_MESSAGE)
     return flag
+
+
+# The prompt of POST /api/llm/ping: short, so the check costs little and answers fast.
+PING_PROMPT = "Answer with one word: ready"
+
+
+@app.post("/api/llm/ping", dependencies=[LOGIN_REQUIRED])
+def ping_llm():
+    """Ask Swiss AI one short question, to check that the keys and the model work. Answers
+    the model and its reply. Logged in only, because every call uses up the rate limit."""
+    model = swiss_ai.configured_model()
+    with swiss_ai_errors():
+        reply = swiss_ai.chat([{"role": "user", "content": PING_PROMPT}], model=model)
+    return {"model": model, "reply": reply}
