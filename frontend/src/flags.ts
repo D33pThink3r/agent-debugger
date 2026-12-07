@@ -17,6 +17,17 @@ export function flagEntryId(id: number) {
   return `flag-${id}`;
 }
 
+// "Steps 32 to 39" when the evidence is consecutive, else each step: "Steps 1, 29 and 41".
+export function describeFlagSteps(flag: Flag) {
+  const steps = flag.step_positions.map(stepNumber);
+  if (steps.length === 1) return `Step ${steps[0]}`;
+  const consecutive = steps.every(
+    (step, i) => i === 0 || step === steps[i - 1] + 1,
+  );
+  if (consecutive) return `Steps ${steps[0]} to ${steps[steps.length - 1]}`;
+  return `Steps ${steps.slice(0, -1).join(", ")} and ${steps[steps.length - 1]}`;
+}
+
 // The API sends each flag's evidence in position order.
 export function firstFlagStep(flag: Flag) {
   return stepNumber(flag.step_positions[0]);

@@ -105,3 +105,49 @@ def test_each_error_joins_the_chain_of_its_own_first_failure():
     run = steps(IMPORT, forbidden(), IMPORT, forbidden(), IMPORT, forbidden())
 
     assert [c.step_positions for c in find_cascades(run)] == [[0, 2, 4], [1, 3, 5]]
+
+
+def test_the_same_sentence_about_different_names_is_not_chained():
+    # Similar text (cosine above the threshold), but three different missing modules.
+    modules = [
+        f"ModuleNotFoundError: No module named '{name}'" for name in ("numpy", "pandas", "scipy")
+    ]
+    attributes = [
+        f"AttributeError: 'ConfigResolver' object has no attribute '{name}'"
+        for name in ("get", "set", "resolve")
+    ]
+
+    assert find_cascades(steps(*modules)) == []
+    assert find_cascades(steps(*attributes)) == []
+
+
+def test_pytest_failures_are_key_error_lines():
+    report = (
+        "E       AssertionError: assert 0 == 1\n"
+        "tests/test_slider.py:12: AssertionError\n"
+        "=========================== short test summary info ===========================\n"
+        "FAILED tests/test_slider.py::test_invalid_range - AssertionError: assert 0 == 1\n"
+        "========================= 1 failed, 7 passed in 0.31s =========================\n"
+    )
+    other_test = report.replace("test_invalid_range", "test_value")
+
+    error = extract_error(steps(report)[0])
+    assert error.error_type == "AssertionError"
+    assert error.line.startswith("FAILED tests/test_slider.py::test_invalid_range")
+    assert extract_error(steps("E   ValueError: bad value\n")[0]).error_type == "ValueError"
+    # The same failed test three times is a cascade; another test failing isn't part of it.
+    assert [c.step_positions for c in find_cascades(steps(report, other_test, report, report))] == [
+        [0, 2, 3]
+    ]
+
+
+def test_error_alone_and_unittests_summary_are_no_key_error_lines():
+    assert extract_error(steps("Error: boom\n")[0]) is None
+    assert extract_error(steps("Ran 3 tests in 0.1s\n\nFAILED (errors=1)\n")[0]) is None
+
+
+def test_a_long_chain_lists_five_repeats_and_counts_the_rest():
+    [cascade] = find_cascades(steps(*[IMPORT] * 9))
+
+    assert "came back at Steps 2, 3, 4, 5, 6 and 3 more: ImportError" in cascade.summary
+    assert cascade.step_positions == list(range(9))

@@ -1,0 +1,22 @@
+import { expect, it } from "vitest";
+import type { Flag } from "./api";
+import { describeFlagSteps } from "./flags";
+
+function flag(step_positions: number[]): Flag {
+  return {
+    id: 1,
+    detector: "error_cascade",
+    step_positions,
+    summary: "",
+    verdict: null,
+  };
+}
+
+it("names a flag's steps as a range only when they are consecutive", () => {
+  expect(describeFlagSteps(flag([4]))).toBe("Step 5");
+  expect(describeFlagSteps(flag([31, 32, 33]))).toBe("Steps 32 to 34");
+  expect(describeFlagSteps(flag([0, 28, 31, 40]))).toBe(
+    "Steps 1, 29, 32 and 41",
+  );
+  expect(describeFlagSteps(flag([0, 1]))).toBe("Steps 1 to 2");
+});

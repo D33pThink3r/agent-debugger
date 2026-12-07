@@ -12,7 +12,7 @@ import { clamp, useElementSize } from "@mantine/hooks";
 import { IconFlag, IconFlagFilled } from "@tabler/icons-react";
 import { getAenTitle, isTask, stepNumber, type Aen } from "./aens";
 import type { Flag } from "./api";
-import { firstFlagStep, flagLabel } from "./flags";
+import { describeFlagSteps, firstFlagStep, flagLabel } from "./flags";
 import { KINDS } from "./stepKinds";
 import { getResult } from "./stepResults";
 import { HAIRLINE, ICON, TARGET_SIZE, TIMELINE, WEIGHT } from "./theme";
@@ -379,11 +379,7 @@ export function Timeline({
                   hidden={shift === null}
                 >
                   {findings.map((flag) => {
-                    const end = stepNumber(
-                      flag.step_positions[flag.step_positions.length - 1],
-                    );
-                    const range =
-                      step === end ? `Step ${step}` : `Steps ${step} to ${end}`;
+                    const range = describeFlagSteps(flag);
                     const rejected = flag.verdict === "rejected";
                     const label = `Failure flag: ${flagLabel(flag).toLowerCase()}, ${range}${rejected ? ", rejected" : ""}`;
                     const FlagIcon = rejected ? IconFlag : IconFlagFilled;

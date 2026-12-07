@@ -133,7 +133,10 @@ ERROR_CASCADE = "error_cascade"
 
 def detect_error_cascades(steps: list[dict]) -> list[Finding]:
     """Flag a failure and the later failures that repeat it, matched by NLP (cascade.py)."""
-    return [Finding(ERROR_CASCADE, *found) for found in cascade.find_cascades(steps)]
+    return [
+        Finding(ERROR_CASCADE, found.step_positions, found.summary)
+        for found in cascade.find_cascades(steps)
+    ]
 
 
 DETECTORS: list[Detector] = [

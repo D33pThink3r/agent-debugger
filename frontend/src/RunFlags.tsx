@@ -40,19 +40,27 @@ import { BACKEND_DOWN_HINT, LOG_IN, plural } from "./text";
 import { ICON, TABULAR, WEIGHT, WRAP } from "./theme";
 import classes from "./RunFlags.module.css";
 
-// Keep API order for the top-level flags. A streak moves under a rejected edit finding
-// only when that finding accounts for every step in the streak.
+// Detectors whose findings can hold an error streak: a streak moves under one only when
+// that finding accounts for every step in the streak. Rejected edits come first.
+const STREAK_PARENTS = ["rejected_edits", "error_cascade"];
+
+// Keep API order for the top-level flags, with streaks under the finding that covers them.
 function groupFlags(flags: Flag[]) {
-  const rejectedEdits = flags
-    .filter((flag) => flag.detector === "rejected_edits")
-    .map((flag) => ({ id: flag.id, positions: new Set(flag.step_positions) }));
+  const parents = STREAK_PARENTS.flatMap((detector) =>
+    flags
+      .filter((flag) => flag.detector === detector)
+      .map((flag) => ({
+        id: flag.id,
+        positions: new Set(flag.step_positions),
+      })),
+  );
   const relatedStreaks = new Map<number, Flag[]>();
   const primaryFlags: Flag[] = [];
 
   for (const flag of flags) {
     const parent =
       flag.detector === "error_streak"
-        ? rejectedEdits.find(({ positions }) =>
+        ? parents.find(({ positions }) =>
             flag.step_positions.every((position) => positions.has(position)),
           )
         : undefined;

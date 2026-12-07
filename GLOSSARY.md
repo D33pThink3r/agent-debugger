@@ -152,11 +152,11 @@ A rule that reads a run's steps and returns the failure flags it finds, each wit
 _Avoid_: Checker, analyzer, linter
 
 **Error cascade**:
-A failure flag for one failed step and at least two later failed steps that repeat its error, matched by their key error lines (same error type, similar text). Successes may come between them.
+A failure flag for one failed step and at least two later failed steps that repeat its error, matched by their key error lines (same error type, same quoted names, similar text). Successes may come between them.
 _Avoid_: Error chain (for the flag), repeated error
 
 **Key error line**:
-The line of a failed step's output that names its error: a traceback's last exception line, or a "not found" line. The error cascade detector compares these.
+The line of a failed step's output that names its error: pytest's last FAILED line, a traceback's last exception line, or a "not found" line. The error cascade detector compares these.
 _Avoid_: Error message (the whole output)
 
 **Verdict**:
