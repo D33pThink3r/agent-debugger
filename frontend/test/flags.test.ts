@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { Flag } from "./api";
-import { compareFlagStarts, describeFlagSteps } from "./flags";
+import type { Flag } from "../src/api";
+import { compareFlagStarts, describeFlagSteps } from "../src/flags";
 
 function flag(step_positions: number[]): Flag {
   return {

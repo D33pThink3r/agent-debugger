@@ -1,0 +1,10 @@
+/* Each panel as tall as its content, so the shorter Results panel leaves no empty band. */
+.panels {
+  align-items: start;
+}
+
+/* A result that wraps onto a new row on a phone stays close to the others, so the counts
+   read as one group (§2 Gestalt: proximity). */
+.results {
+  row-gap: var(--mantine-spacing-xs);
+}

@@ -3,6 +3,7 @@ import { Box, Group, Paper, Stack, Text, useMantineTheme } from "@mantine/core";
 import { getAenTitle, getTaskSummary, isTask, type Aen } from "./aens";
 import { AenContent, FullContentButton, StepSummaryLine } from "./AenContent";
 import type { EditDiff } from "./editDiff";
+import { Figure } from "./Figure";
 import { ResultLabel } from "./ResultLabel";
 import { KINDS } from "./stepKinds";
 import { getResult, RESULT_STYLES } from "./stepResults";
@@ -29,11 +30,12 @@ interface AenFrameProps {
   aen: Aen;
   faded: boolean;
   resultColor: string | null; // null is a thin neutral border
+  total?: number; // the run's step count, as "of 155" after a step's title
   children?: ReactNode;
 }
 
 // The border and header every AEN shares. Each kind fills in its own content.
-function AenFrame({ aen, faded, resultColor, children }: AenFrameProps) {
+function AenFrame({ aen, faded, resultColor, total, children }: AenFrameProps) {
   const theme = useMantineTheme();
   const { icon: Icon, label } = KINDS[aen.kind];
   const textColor = getTextColor(faded);
@@ -56,9 +58,16 @@ function AenFrame({ aen, faded, resultColor, children }: AenFrameProps) {
     >
       <Stack gap="sm" flex={1}>
         <Group justify="space-between" wrap="wrap" gap="xs">
-          <Text fw={WEIGHT.strong} size="lg" c={textColor}>
-            {getAenTitle(aen)}
-          </Text>
+          {/* "Step 62 of 155": where the step sits in the run, in the muted mono of the
+              run's other counts, so the title stays the loudest (§2 visual hierarchy). */}
+          <Group gap="xs" align="baseline" wrap="nowrap">
+            <Text fw={WEIGHT.strong} size="lg" c={textColor}>
+              {getAenTitle(aen)}
+            </Text>
+            {total !== undefined && !isTask(aen) && (
+              <Figure dimmed>of {total}</Figure>
+            )}
+          </Group>
           <Group gap="xs" wrap="nowrap">
             <Icon
               {...CARD_ICON}
@@ -83,6 +92,7 @@ interface AenCardProps {
   onOpenFull?: () => void; // only the centre card can open the full content popup
   fullContentRef?: Ref<HTMLButtonElement>; // passed on to the "Full content" button
   evidence?: ReactNode; // failure flags for the centre step
+  total?: number; // the run's step count, shown on the centre card as "Step 62 of 155"
   // A step's line under its header, so two cards read apart at a glance (the comparison, #20).
   withSummary?: boolean;
 }
@@ -94,6 +104,7 @@ export function AenCard({
   onOpenFull,
   fullContentRef,
   evidence,
+  total,
   withSummary = false,
 }: AenCardProps) {
   if (isTask(aen)) {
@@ -156,7 +167,7 @@ export function AenCard({
   ];
 
   return (
-    <AenFrame aen={step} faded={faded} resultColor={result.color}>
+    <AenFrame aen={step} faded={faded} resultColor={result.color} total={total}>
       {withSummary && <StepSummaryLine step={step} />}
       <Stack
         component="dl"

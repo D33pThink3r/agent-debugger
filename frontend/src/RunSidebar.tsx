@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Anchor, Text, useMantineTheme } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
-import {
-  IconLayoutSidebarLeftCollapse,
-  IconLayoutSidebarLeftExpand,
-} from "@tabler/icons-react";
 import { Link, useLocation } from "react-router";
 import type { RunSummary } from "./api";
 import {
@@ -17,7 +13,7 @@ import {
 } from "./comparison";
 import { ErrorMessage } from "./ErrorMessage";
 import { useRememberedOpen } from "./hooks";
-import { PanelToggle } from "./PanelToggle";
+import { PANEL_ICONS, PanelToggle } from "./PanelToggle";
 import { hasMissingRun, useRunList } from "./runList";
 import {
   comparePath,
@@ -44,7 +40,7 @@ export function useRunSidebar() {
     undefined,
     { getInitialValueInEffect: false },
   );
-  const desktop = useRememberedOpen("mosaic-run-sidebar-open");
+  const desktop = useRememberedOpen("runSidebar");
   const [mobileOpen, setMobileOpen] = useState(false);
   const runList = useRunList();
   const page = getPageRuns(location.pathname);
@@ -85,10 +81,7 @@ export function RunSidebarToggle({
       onToggle={sidebar.toggle}
       controls={controls}
       label={{ hide: "Hide runs", show: "Show runs" }}
-      icon={{
-        hide: IconLayoutSidebarLeftCollapse,
-        show: IconLayoutSidebarLeftExpand,
-      }}
+      icon={PANEL_ICONS.left}
       size={SIDEBAR.toggle}
       tooltipPosition="bottom-start"
       noTooltip={sidebar.isPhone}

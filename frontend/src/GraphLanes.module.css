@@ -1,0 +1,49 @@
+/* The column of lane names: the graph slides under it while it pans sideways, and the
+   names follow it up and down. Over React Flow's layer, under its zoom buttons and the map
+   (--graph-layer-*, GRAPH.layers in theme.ts). */
+.laneLabels {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--lane-label-width);
+  border-right: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  background-color: var(--mantine-color-body);
+  z-index: var(--graph-layer-lane-names);
+  overflow: hidden;
+}
+
+/* A lane's name, as tall as its row (GRAPH.laneHeight × GRAPH.minZoom when zoomed out
+   fully, over the 24 px target, §1), so the pointer finds it anywhere along the row. */
+.laneLabel {
+  composes: hoverTransition from "./hover.module.css";
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--mantine-spacing-xs);
+  min-width: 0;
+}
+
+/* The highlighted lane's name takes the hover tint, as its row does in the graph. */
+.laneLabel[data-highlighted] {
+  background-color: var(--mosaic-color-hover);
+}
+
+/* Inside the row, so the column's edges don't cut it (§1: the focus stays visible). The
+   graph's focus mark, --graph-focus, is set on its frame. */
+.laneLabel:focus-visible {
+  outline: var(--graph-focus);
+  outline-offset: calc(-1 * var(--mosaic-underline-thickness));
+}
+
+/* The highlighted lane's row across the graph, behind the nodes and lines. */
+.laneBand {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background-color: var(--mosaic-color-hover);
+  pointer-events: none;
+  z-index: var(--graph-layer-band);
+}

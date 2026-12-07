@@ -4,7 +4,15 @@ import {
   UnstyledButton,
   type TooltipProps,
 } from "@mantine/core";
-import type { Icon } from "@tabler/icons-react";
+import {
+  IconLayoutBottombarCollapse,
+  IconLayoutBottombarExpand,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
+  IconLayoutSidebarRightCollapse,
+  IconLayoutSidebarRightExpand,
+  type Icon,
+} from "@tabler/icons-react";
 import { useMotion } from "./hooks";
 import { MUTED_ICON, NAV_ICON, SECONDARY_BUTTON, TOOLTIP_DELAY } from "./theme";
 import classes from "./PanelToggle.module.css";
@@ -27,10 +35,32 @@ type PanelToggleProps = {
     }
 );
 
-// Shows and hides a panel: the run sidebar and the card beside the graph. A button with
-// aria-expanded, so Enter and Space work it. Its icon isn't universal, so its words show
-// beside it, or, as a quiet icon button, are its accessible name and show in a tooltip on
-// hover and focus.
+// The icons of a toggle, by where its panel sits: the run sidebar on the left, the card
+// beside the graph on the right, and a panel under its heading or button (the flags, the
+// graph's map). The same place gets the same icon (§2 consistency).
+export const PANEL_ICONS = {
+  left: {
+    hide: IconLayoutSidebarLeftCollapse,
+    show: IconLayoutSidebarLeftExpand,
+  },
+  right: {
+    hide: IconLayoutSidebarRightCollapse,
+    show: IconLayoutSidebarRightExpand,
+  },
+  below: { hide: IconLayoutBottombarCollapse, show: IconLayoutBottombarExpand },
+} as const;
+
+// What the panel a toggle folds gets: folded, it stays in the page, only unseen, so the
+// toggle's aria-controls still names it. Mantine's display would outrank the hidden
+// attribute alone, so display is set too.
+export function foldedProps(open: boolean) {
+  return { hidden: !open, display: open ? undefined : "none" } as const;
+}
+
+// Shows and hides a panel: the run sidebar, the card beside the graph, the flags and the
+// graph's map. A button with aria-expanded, so Enter and Space work it. Its icon isn't
+// universal, so its words show beside it, or, as a quiet icon button, are its accessible
+// name and show in a tooltip on hover and focus.
 export function PanelToggle(props: PanelToggleProps) {
   const { open, onToggle, controls, label, icon } = props;
   const motion = useMotion();

@@ -71,16 +71,26 @@ export function useStepParam(total: number) {
   return [centre, setCentre, jumpToStep] as const;
 }
 
-// A panel's open or closed state, kept between visits under `key`: the run sidebar on a
-// wider screen, and the card beside the graph. Read before the first paint, so a closed
-// panel doesn't flash open.
-export function useRememberedOpen(key: string) {
+// The panels that remember whether they are open, each under its own localStorage key, all
+// in one place so no two share a key.
+const REMEMBERED_PANELS = {
+  runSidebar: "mosaic-run-sidebar-open", // on a wider screen
+  graphCard: "mosaic-graph-card-open", // the card beside the graph
+  graphMap: "mosaic-graph-map-open", // the graph's map (#51)
+  flags: "mosaic-flags-open", // the run's flags (#51)
+} as const;
+
+// A panel's open or closed state, kept between visits. Read before the first paint, so a
+// closed panel doesn't flash open. The toggle stays the same function, so what it is passed
+// to doesn't re-render for it.
+export function useRememberedOpen(panel: keyof typeof REMEMBERED_PANELS) {
   const [open, setOpen] = useLocalStorage({
-    key,
+    key: REMEMBERED_PANELS[panel],
     defaultValue: true,
     getInitialValueInEffect: false,
   });
-  return { open, toggle: () => setOpen((current) => !current) };
+  const toggle = useCallback(() => setOpen((current) => !current), [setOpen]);
+  return { open, toggle };
 }
 
 // The motion duration (in ms) and easing curve for things that move (theme.ts): the popups

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Step } from "./api";
+import type { Step } from "../src/api";
 import {
   diffLines,
   getEditDiff,
   getEditSummary,
   type DiffLine,
-} from "./editDiff";
+} from "../src/editDiff";
 
 // The text that is marked as changed in each line, or null when the line has no word marks.
 function marked(lines: DiffLine[]) {

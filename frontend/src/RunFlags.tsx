@@ -32,12 +32,16 @@ import {
 } from "./api";
 import { DisclosureButton } from "./AenContent";
 import { ErrorMessage } from "./ErrorMessage";
+
 import {
   flagEntryId,
   flagLabel,
   STREAK_PARENTS,
   type useRunFlags,
 } from "./flags";
+import { Figure } from "./Figure";
+import { foldedProps, PANEL_ICONS, PanelToggle } from "./PanelToggle";
+
 import { useReturnState } from "./loginReturn";
 import { useLoginState } from "./loginStore";
 import { ROUTES } from "./routes";
@@ -93,6 +97,8 @@ interface RunFlagsProps extends ReturnType<typeof useRunFlags> {
   ref?: Ref<FlagPanelHandle>;
   centre: number; // the centre AEN's index, to mark the evidence step being read
   onSelectStep: (index: number) => void; // makes an AEN the centre
+  open: boolean; // whether the flags show under the heading, or only the heading
+  onToggle: () => void;
 }
 
 // The run's failure flags (#22), under the run overview: what looks wrong, the steps it rests
@@ -106,8 +112,11 @@ export function RunFlags({
   onSaved,
   centre,
   onSelectStep,
+  open,
+  onToggle,
 }: RunFlagsProps) {
   const theme = useMantineTheme();
+  const contentId = useId();
   const { primaryFlags, relatedStreaks } = useMemo(
     () => groupFlags(flags),
     [flags],
@@ -120,6 +129,8 @@ export function RunFlags({
     ref,
     () => ({
       reveal(id) {
+        // A flag badge on the card always shows its flag, so it opens hidden flags first.
+        if (!open) onToggle();
         for (const [parent, streaks] of relatedStreaks) {
           if (streaks.some((streak) => streak.id === id)) {
             setExpanded((current) => ({ ...current, [parent]: true }));
@@ -129,7 +140,7 @@ export function RunFlags({
         setReveal({ id });
       },
     }),
-    [relatedStreaks],
+    [relatedStreaks, open, onToggle],
   );
 
   useEffect(() => {
@@ -153,45 +164,61 @@ export function RunFlags({
           <Text component="h2" size="sm" c="dimmed" fw={WEIGHT.regular} m={0}>
             Flags
           </Text>
-          {status === "ready" && (
-            <Text size="sm" c="dimmed" ff="monospace" style={TABULAR}>
-              {plural(flags.length, "flag")}
-            </Text>
-          )}
+          <Group gap="md" wrap="nowrap">
+            {status === "ready" && (
+              <Figure dimmed>{plural(flags.length, "flag")}</Figure>
+            )}
+            {/* The same button as "Hide step" beside the graph (§2 consistency): at the
+                right end, icon and label, aria-expanded, and the choice kept. */}
+            <PanelToggle
+              open={open}
+              onToggle={onToggle}
+              controls={contentId}
+              label={{ hide: "Hide flags", show: "Show flags" }}
+              icon={PANEL_ICONS.below}
+              withLabel
+            />
+          </Group>
         </Group>
 
-        {status === "error" && (
-          <ErrorMessage onRetry={onRetry} size="sm">
-            The flags could not be loaded. {BACKEND_DOWN_HINT}
-          </ErrorMessage>
-        )}
+        <Stack id={contentId} gap="sm" {...foldedProps(open)}>
+          {status === "error" && (
+            <ErrorMessage onRetry={onRetry} size="sm">
+              The flags could not be loaded. {BACKEND_DOWN_HINT}
+            </ErrorMessage>
+          )}
 
-        {flags.length > 0 && (
-          <ul className={classes.list} role="list">
-            {primaryFlags.map((flag) => {
-              const streaks = relatedStreaks.get(flag.id);
-              return (
-                <FlagRow key={flag.id} flag={flag} {...rowProps}>
-                  {streaks && (
-                    <ErrorStreakDisclosure
-                      expanded={expanded[flag.id] ?? false}
-                      onToggle={() =>
-                        setExpanded((current) => ({
-                          ...current,
-                          [flag.id]: !current[flag.id],
-                        }))
-                      }
-                    >
-                      {streaks.map((streak) => (
-                        <FlagRow key={streak.id} flag={streak} {...rowProps} />
-                      ))}
-                    </ErrorStreakDisclosure>
-                  )}
-                </FlagRow>
-              );
-            })}
-          </ul>
-        )}
+          {flags.length > 0 && (
+            <ul className={classes.list} role="list">
+              {primaryFlags.map((flag) => {
+                const streaks = relatedStreaks.get(flag.id);
+                return (
+                  <FlagRow key={flag.id} flag={flag} {...rowProps}>
+                    {streaks && (
+                      <ErrorStreakDisclosure
+                        expanded={expanded[flag.id] ?? false}
+                        onToggle={() =>
+                          setExpanded((current) => ({
+                            ...current,
+                            [flag.id]: !current[flag.id],
+                          }))
+                        }
+                      >
+                        {streaks.map((streak) => (
+                          <FlagRow
+                            key={streak.id}
+                            flag={streak}
+                            {...rowProps}
+                          />
+                        ))}
+                      </ErrorStreakDisclosure>
+                    )}
+                  </FlagRow>
+                );
+              })}
+            </ul>
+          )}
+        </Stack>
       </Stack>
     </Paper>
   );

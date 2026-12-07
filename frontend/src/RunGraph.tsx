@@ -3,6 +3,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,7 +24,6 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
-  useViewport,
   useViewportStore,
   type Edge,
   type EdgeProps,
@@ -32,9 +32,33 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { getAenTitle, type Aen } from "./aens";
-import { getArrowhead, getFitZoom, getViewCentre } from "./graphShapes";
+import GraphFilters, { MatchCount } from "./GraphFilters";
+import { LaneBand, LaneLabels } from "./GraphLanes";
+import GraphMinimap from "./GraphMinimap";
+import {
+  getAvailableChips,
+  getDimmed,
+  getLaneStepCounts,
+  isEdgeDimmed,
+  isEdgeOutsideLane,
+  isOutsideLane,
+  NO_HIGHLIGHT,
+  type Highlight,
+} from "./graphHighlight";
+import {
+  getArrowhead,
+  getFitZoom,
+  getNodeX,
+  getNodeY,
+  getRunWidth,
+  getViewCentre,
+  toScreen,
+} from "./graphShapes";
 import { useMotion } from "./hooks";
+import type { HoverStore } from "./hoverStore";
 import { getProvenance, type AenFile, type Provenance } from "./provenance";
+import { getRunStats } from "./runStats";
+import { createStore, useStoreSelector, type Store } from "./store";
 import { KINDS } from "./stepKinds";
 import { getResult, RESULT_STYLES } from "./stepResults";
 import {
@@ -50,9 +74,8 @@ import classes from "./RunGraph.module.css";
 interface RunGraphProps {
   aens: Aen[];
   centre: number; // the centre AEN's index, shared with the cards and the timeline
-  hovered: number | null; // the AEN under the pointer, here or on the timeline
+  hover: HoverStore; // the AEN under the pointer, here or on the timeline
   onSelect: (index: number) => void;
-  onHover: (index: number | null) => void;
   onOpenFull: () => void; // opens the centre AEN's Full content
   // Holds the centre node's button, so closing Full content opened from the graph can
   // return the focus to it (decision 8).
@@ -66,6 +89,8 @@ interface AenNodeData extends Record<string, unknown> {
   aen: Aen;
   index: number;
   label: string; // what screen readers hear
+  lane: number;
+  chipDimmed: boolean; // left out by the chips (#51); a highlighted lane is in the spotlight
 }
 
 type AenNode = Node<AenNodeData, "aen">;
@@ -77,15 +102,47 @@ interface ProvenanceEdgeData extends Record<string, unknown> {
   variant: EdgeVariant;
   routed: boolean; // a link that skips a column, drawn through the gaps between nodes
   current: boolean; // a link to or from the centre AEN
+  chipDimmed: boolean; // either end is left out by the chips (#51)
+  lanes: [number, number]; // the lanes of its two ends
 }
 
 type ProvenanceEdge = Edge<ProvenanceEdgeData, "provenance">;
 
-// What every node needs but no node owns: the centre, the hovered AEN, and what a node
-// can do to them.
-interface GraphState {
+// The centre AEN, the hovered one and the highlighted lane (#51), which change on every
+// step, on every move of the pointer over the timeline and over the lane names. Each node
+// and edge reads only whether it is one of them, so a change re-renders only what it
+// touches, not the whole run (§4 browser performance: a run of hundreds of steps lagged on
+// every hover).
+interface Spotlight {
   centre: number;
   hovered: number | null;
+  lane: number | null;
+}
+
+type SpotlightStore = Store<Spotlight>;
+
+function createSpotlight(initial: Spotlight): SpotlightStore {
+  return createStore(
+    initial,
+    (a, b) =>
+      a.centre === b.centre && a.hovered === b.hovered && a.lane === b.lane,
+  );
+}
+
+// Whether the spotlight is on this node or edge in some way. A yes or no, so it re-renders
+// only when the answer changes.
+function useSpotlightIs(
+  store: SpotlightStore,
+  test: (spotlight: Spotlight) => boolean,
+): boolean {
+  return useStoreSelector(store, test);
+}
+
+// What every node needs but no node owns: the centre, the hovered AEN and the highlighted
+// lane (spotlight), and what a node can do to them. Everything but the spotlight stays the same object, so a new
+// step doesn't re-render every node through it.
+interface GraphState {
+  spotlight: SpotlightStore;
   total: number;
   onSelect: (index: number) => void;
   onHover: (index: number | null) => void;
@@ -100,19 +157,10 @@ interface GraphState {
 
 const GraphContext = createContext<GraphState | null>(null);
 
-const PITCH = GRAPH.nodeWidth + GRAPH.columnGap;
-
-function getNodeX(index: number): number {
-  return index * PITCH;
-}
-
-// From the first AEN's left edge to the last one's right edge, in the graph's px.
-function getRunWidth(total: number): number {
-  return getNodeX(total - 1) + GRAPH.nodeWidth;
-}
-
-function getNodeY(lane: number): number {
-  return GRAPH.top + lane * GRAPH.laneHeight;
+function useGraph(): GraphState {
+  const graph = use(GraphContext);
+  if (graph === null) throw new Error("A graph node needs its GraphCanvas");
+  return graph;
 }
 
 // The top of an AEN's node: the top of its lane.
@@ -177,38 +225,46 @@ function undoFocusScroll(event: FocusEvent<HTMLElement>) {
 }
 
 function AenNodeView({ data }: NodeProps<AenNode>) {
-  const graph = use(GraphContext);
+  const graph = useGraph();
   const ref = useRef<HTMLButtonElement>(null);
-  const isCentre = graph !== null && data.index === graph.centre;
+  const { aen, index, label } = data;
+  const isCentre = useSpotlightIs(
+    graph.spotlight,
+    (spotlight) => spotlight.centre === index,
+  );
+  // The pointer is over this AEN, on the timeline or here.
+  const isHovered = useSpotlightIs(
+    graph.spotlight,
+    (spotlight) => spotlight.hovered === index && spotlight.centre !== index,
+  );
+  const outsideLane = useSpotlightIs(graph.spotlight, (spotlight) =>
+    isOutsideLane(spotlight.lane, data.lane),
+  );
+  const dimmed = data.chipDimmed || outsideLane;
 
   useEffect(() => {
-    if (!isCentre || graph === null || !graph.focusNext.current) return;
+    if (!isCentre || !graph.focusNext.current) return;
     graph.focusNext.current = false;
     // The graph pans to the node itself; a browser scroll would shift the canvas.
     ref.current?.focus({ preventScroll: true });
   }, [isCentre, graph]);
 
   useEffect(() => {
-    if (isCentre && graph !== null) graph.centreNodeRef.current = ref.current;
+    if (isCentre) graph.centreNodeRef.current = ref.current;
   }, [isCentre, graph]);
 
-  if (graph === null) return null;
-  const { aen, index, label } = data;
   const { icon: KindIcon, label: kindLabel } = KINDS[aen.kind];
   const result = getResult(aen);
   const style = result === null ? null : RESULT_STYLES[result];
   const ResultIcon = style?.icon ?? null;
-  // The pointer is over this AEN, on the timeline or here.
-  const isHovered = graph.hovered === index && !isCentre;
 
   function onKeyDown(event: KeyboardEvent) {
-    if (graph === null) return;
     const target = getKeyTarget(event.key, index, graph.total);
     if (target === null) return;
     event.preventDefault();
     event.stopPropagation();
     const next = clamp(target, 0, graph.total - 1);
-    if (next === graph.centre) return;
+    if (next === graph.spotlight.get().centre) return;
     graph.focusNext.current = true;
     graph.onSelect(next);
   }
@@ -238,6 +294,7 @@ function AenNodeView({ data }: NodeProps<AenNode>) {
         className={`${classes.node} nodrag`}
         data-centre={isCentre || undefined}
         data-hovered={isHovered || undefined}
+        data-dimmed={dimmed || undefined}
         aria-current={isCentre ? "step" : undefined}
         aria-label={label}
         tabIndex={isCentre ? 0 : -1}
@@ -327,7 +384,14 @@ function ProvenanceEdgeView({
   targetPosition,
   data,
 }: EdgeProps<ProvenanceEdge>) {
+  const graph = useGraph();
+  const outsideLane = useSpotlightIs(
+    graph.spotlight,
+    (spotlight) =>
+      data !== undefined && isEdgeOutsideLane(spotlight.lane, data.lanes),
+  );
   if (data === undefined) return null;
+  const dimmed = data.chipDimmed || outsideLane;
   const arrowLength = GRAPH.arrow;
   const isLink = data.variant === "link";
   let path: string;
@@ -364,12 +428,14 @@ function ProvenanceEdgeView({
         className={classes.edge}
         data-variant={data.variant}
         data-current={data.current || undefined}
+        data-dimmed={dimmed || undefined}
       />
       {isLink && (
         <path
           d={arrow}
           className={classes.arrow}
           data-current={data.current || undefined}
+          data-dimmed={dimmed || undefined}
         />
       )}
     </>
@@ -379,7 +445,11 @@ function ProvenanceEdgeView({
 const NODE_TYPES = { aen: AenNodeView };
 const EDGE_TYPES = { provenance: ProvenanceEdgeView };
 
-function getEdges(provenance: Provenance, centre: number): ProvenanceEdge[] {
+function getEdges(
+  provenance: Provenance,
+  centre: number,
+  chipDimmed: boolean[],
+): ProvenanceEdge[] {
   const { laneOf, links } = provenance;
   const linked = new Set(links.map((link) => `${link.from}-${link.to}`));
   const edges: ProvenanceEdge[] = [];
@@ -393,7 +463,13 @@ function getEdges(provenance: Provenance, centre: number): ProvenanceEdge[] {
       target: String(i),
       sourceHandle: "out",
       targetHandle: "in",
-      data: { variant: "order", routed: false, current: false },
+      data: {
+        variant: "order",
+        routed: false,
+        current: false,
+        chipDimmed: isEdgeDimmed(chipDimmed, i - 1, i),
+        lanes: [laneOf[i - 1], laneOf[i]],
+      },
     });
   }
 
@@ -409,61 +485,35 @@ function getEdges(provenance: Provenance, centre: number): ProvenanceEdge[] {
       targetHandle: routed ? "top-in" : "in",
       // The centre's links are drawn over the others, so their colour isn't hidden.
       zIndex: current ? 1 : 0,
-      data: { variant: "link", routed, current },
+      data: {
+        variant: "link",
+        routed,
+        current,
+        chipDimmed: isEdgeDimmed(chipDimmed, from, to),
+        lanes: [laneOf[from], laneOf[to]],
+      },
     });
   }
   return edges;
 }
 
-// The lane names, in a column at the left edge that the graph slides under, like a frozen
-// first column. They follow the graph up and down and with the zoom. Screen readers hear
-// each node's file in its own label instead.
-function LaneLabels({
-  provenance,
-  width,
-}: {
-  provenance: Provenance;
-  width: number;
-}) {
-  const { y, zoom } = useViewport();
-  return (
-    <Box
-      className={classes.laneLabels}
-      style={{ "--lane-label-width": `${width}px` }}
-      aria-hidden
-    >
-      {provenance.lanes.map((lane, index) => (
-        <Text
-          key={lane.key}
-          span
-          size="xs"
-          c="dimmed"
-          ff={lane.path === null ? undefined : "monospace"}
-          className={classes.laneLabel}
-          style={{ top: y + (getNodeY(index) + GRAPH.nodeHeight / 2) * zoom }}
-        >
-          {lane.label}
-        </Text>
-      ))}
-    </Box>
-  );
-}
-
 type GraphCanvasProps = Omit<RunGraphProps, "aside" | "asideToggle"> & {
   provenance: Provenance;
+  chipDimmed: boolean[]; // the AENs the chips leave out, without a lane's highlight
 };
 
-// The graph itself: React Flow in its frame, with the lane names and the zoom buttons.
+// The graph itself: React Flow in its frame, with the lane names, the zoom buttons and the
+// minimap.
 function GraphCanvas({
   aens,
   centre,
-  hovered,
+  hover,
   onSelect,
-  onHover,
   onOpenFull,
   centreNodeRef,
   minHeight,
   provenance,
+  chipDimmed,
 }: GraphCanvasProps) {
   const { ref, width, height } = useElementSize<HTMLDivElement>();
   const { wide, narrow, narrowBelow } = GRAPH.laneLabelWidth;
@@ -474,6 +524,30 @@ function GraphCanvas({
   // Whether the first view has been set; after it, the zoom is the user's.
   const viewSet = useRef(false);
   const focusNext = useRef(false);
+  // The lane whose name is under the pointer or focused (#51); the pointer wins.
+  const [hoveredLane, setHoveredLane] = useState<number | null>(null);
+  const [focusedLane, setFocusedLane] = useState<number | null>(null);
+  const highlightedLane = hoveredLane ?? focusedLane;
+
+  // Every AEN's dimming, for the map: the chips' part with the lane's added, as each node
+  // adds it from the spotlight.
+  const dimmed = useMemo(
+    () =>
+      chipDimmed.map(
+        (dimmedByChips, index) =>
+          dimmedByChips ||
+          isOutsideLane(highlightedLane, provenance.laneOf[index]),
+      ),
+    [highlightedLane, chipDimmed, provenance.laneOf],
+  );
+  const labels = useMemo(
+    () => aens.map((_, index) => getNodeLabel(aens, provenance, index)),
+    [aens, provenance],
+  );
+  const stepCounts = useMemo(
+    () => getLaneStepCounts(aens, provenance.laneOf, provenance.lanes.length),
+    [aens, provenance],
+  );
 
   const nodes = useMemo<AenNode[]>(
     () =>
@@ -486,13 +560,23 @@ function GraphCanvas({
         },
         width: GRAPH.nodeWidth,
         height: GRAPH.nodeHeight,
-        data: { aen, index, label: getNodeLabel(aens, provenance, index) },
+        data: {
+          aen,
+          index,
+          // Screen readers hear what the chips leave out; a lane's highlight lasts only
+          // while the focus is on its name, away from the nodes.
+          label: chipDimmed[index]
+            ? `${labels[index]}, doesn't match the highlight`
+            : labels[index],
+          lane: provenance.laneOf[index],
+          chipDimmed: chipDimmed[index],
+        },
       })),
-    [aens, provenance],
+    [aens, provenance, labels, chipDimmed],
   );
   const edges = useMemo(
-    () => getEdges(provenance, centre),
-    [provenance, centre],
+    () => getEdges(provenance, centre, chipDimmed),
+    [provenance, centre, chipDimmed],
   );
 
   // Puts the centre AEN in the middle of the view at the given zoom (getViewCentre).
@@ -537,9 +621,12 @@ function GraphCanvas({
   // user chose, so a clicked node stays under the pointer.
   const revealCentre = useCallback(() => {
     if (!ready || width === 0 || height === 0) return;
-    const { x, y, zoom } = getViewport();
-    const left = x + getNodeX(centre) * zoom;
-    const top = y + getAenY(provenance, centre) * zoom;
+    const viewport = getViewport();
+    const { zoom } = viewport;
+    const { x: left, y: top } = toScreen(viewport, {
+      x: getNodeX(centre),
+      y: getAenY(provenance, centre),
+    });
     const margin = GRAPH.viewMargin;
     const inView =
       left >= gutter + margin &&
@@ -574,28 +661,42 @@ function GraphCanvas({
     showFit(0);
   }, [ready, width, height, revealCentre, showFit]);
 
+  const [spotlight] = useState(() =>
+    createSpotlight({ centre, hovered: hover.get(), lane: highlightedLane }),
+  );
+  // Before paint, so the ring moves in the same frame as the card and the timeline.
+  useLayoutEffect(() => {
+    spotlight.set({ centre, hovered: hover.get(), lane: highlightedLane });
+  }, [spotlight, centre, hover, highlightedLane]);
+  // The hovered AEN goes straight to the nodes, without re-rendering the canvas.
+  useEffect(
+    () =>
+      hover.subscribe(() =>
+        spotlight.set({ ...spotlight.get(), hovered: hover.get() }),
+      ),
+    [spotlight, hover],
+  );
+
+  // The latest handlers, called through stable wrappers: the page passes new ones on
+  // every render, and revealCentre changes with the centre, but the nodes mustn't re-render
+  // for that.
+  const handlers = useRef({ onSelect, onOpenFull, revealCentre });
+  useLayoutEffect(() => {
+    handlers.current = { onSelect, onOpenFull, revealCentre };
+  });
+
   const state = useMemo<GraphState>(
     () => ({
-      centre,
-      hovered,
+      spotlight,
       total: aens.length,
-      onSelect,
-      onHover,
-      onOpenFull,
+      onSelect: (index) => handlers.current.onSelect(index),
+      onHover: hover.set,
+      onOpenFull: () => handlers.current.onOpenFull(),
       centreNodeRef,
-      revealCentre,
+      revealCentre: () => handlers.current.revealCentre(),
       focusNext,
     }),
-    [
-      centre,
-      hovered,
-      aens.length,
-      onSelect,
-      onHover,
-      onOpenFull,
-      centreNodeRef,
-      revealCentre,
-    ],
+    [spotlight, aens.length, centreNodeRef, hover],
   );
 
   return (
@@ -609,8 +710,27 @@ function GraphCanvas({
           "--graph-min-height": `${minHeight}px`,
           "--graph-centre-ring": `${GRAPH.centreRing}px`,
           "--graph-control-size": `${GRAPH.controlSize}px`,
+          "--graph-dimmed-opacity": GRAPH.dimmedOpacity,
+          "--graph-layer-band": GRAPH.layers.band,
+          "--graph-layer-lane-names": GRAPH.layers.laneNames,
+          "--graph-layer-panels": GRAPH.layers.panels,
         }}
       >
+        {/* Before React Flow, so the lane names come before the nodes in the tab order, as
+            they sit left of them. Outside React Flow's own layer, so they also stay over
+            it; the zoom buttons below move out with them to stay on top. */}
+        <LaneLabels
+          lanes={provenance.lanes}
+          stepCounts={stepCounts}
+          width={gutter}
+          centreLane={provenance.laneOf[centre]}
+          highlight={{
+            highlighted: highlightedLane,
+            onHover: setHoveredLane,
+            onFocus: setFocusedLane,
+          }}
+          onEscape={() => centreNodeRef.current?.focus({ preventScroll: true })}
+        />
         {/* Pinned to the frame's edges, so React Flow has a height to measure also where
             the frame's own height comes only from its min-height (a phone's column). React
             Flow sets its own position inline, so it can't be pinned itself. */}
@@ -628,10 +748,12 @@ function GraphCanvas({
             edgesFocusable={false}
             elementsSelectable={false}
             deleteKeyCode={null}
-            // A wheel or trackpad pans; zooming takes a pinch or the buttons, so scrolling
-            // over the graph never zooms it by surprise.
+            // A wheel or trackpad scrolls the page, also over the graph, so the page never
+            // gets stuck under the pointer; the graph moves by dragging, and zooms with a
+            // pinch or the buttons, never by surprise (decision 9).
             zoomOnScroll={false}
-            panOnScroll
+            panOnScroll={false}
+            preventScrolling={false}
             zoomOnDoubleClick={false}
             minZoom={GRAPH.minZoom}
             maxZoom={GRAPH.maxZoom}
@@ -643,26 +765,36 @@ function GraphCanvas({
             // A node is one small button, and React Flow re-renders only the nodes that
             // change, so a run of hundreds of steps stays light (§4).
           >
-            <LaneLabels provenance={provenance} width={gutter} />
-            {/* React Flow's fit button runs its own fit, down to GRAPH.minZoom, before
-                calling onFitView, so it is replaced with one that only runs ours. */}
-            <Controls
-              position="bottom-left"
-              orientation="horizontal"
-              showInteractive={false}
-              showFitView={false}
-            >
-              <ControlButton
-                onClick={() => showFit(motion.duration)}
-                aria-label="fit view"
-                title="fit view"
-              >
-                <FitIcon />
-              </ControlButton>
-              <ZoomLevel />
-            </Controls>
+            {highlightedLane !== null && <LaneBand lane={highlightedLane} />}
           </ReactFlow>
         </div>
+        {/* React Flow's fit button runs its own fit, down to GRAPH.minZoom, before calling
+            onFitView, so it is replaced with one that only runs ours. */}
+        <Controls
+          position="bottom-left"
+          orientation="horizontal"
+          showInteractive={false}
+          showFitView={false}
+        >
+          <ControlButton
+            onClick={() => showFit(motion.duration)}
+            aria-label="fit view"
+            title="fit view"
+          >
+            <FitIcon />
+          </ControlButton>
+          <ZoomLevel />
+        </Controls>
+        {/* The map (#51). To remove it, see GraphMinimap.tsx. */}
+        {width >= GRAPH.minimapFrom && (
+          <GraphMinimap
+            aens={aens}
+            laneOf={provenance.laneOf}
+            laneCount={provenance.lanes.length}
+            dimmed={dimmed}
+            frame={{ width, height, gutter }}
+          />
+        )}
       </Box>
     </GraphContext>
   );
@@ -727,20 +859,54 @@ export default function RunGraph({
   asideToggle,
   ...props
 }: RunGraphProps) {
-  const provenance = useMemo(() => getProvenance(props.aens), [props.aens]);
+  const { aens } = props;
+  const provenance = useMemo(() => getProvenance(aens), [aens]);
+  // The chips that are on (#51). The run page opens a new graph for each run, so they
+  // start off for every run.
+  const [highlight, setHighlight] = useState<Highlight>(NO_HIGHLIGHT);
+  const chipDimmed = useMemo(
+    () => getDimmed(aens, provenance.laneOf, highlight, null),
+    [aens, provenance.laneOf, highlight],
+  );
+  const stats = useMemo(() => getRunStats(aens), [aens]);
+  const available = useMemo(
+    () => getAvailableChips(aens, highlight),
+    [aens, highlight],
+  );
+  // While a chip is on the task is dimmed, so every bright AEN is a step.
+  const matching = chipDimmed.filter((dimmed) => !dimmed).length;
 
   return (
     <Box
       className={classes.layout}
       style={{ "--graph-edge-width": `${GRAPH.edgeWidth}px` }}
     >
-      <Group gap="md" mb="xs" wrap="nowrap" align="center">
-        <Legend provenance={provenance} />
+      {/* The chips, then the legend, which wraps under them where the row is too narrow,
+          so the graph keeps its height; the card's toggle stays at the right end. */}
+      <Group gap="md" mb="xs" wrap="nowrap" align="flex-start">
+        <Group gap="md" wrap="wrap" className={classes.toolbar}>
+          <GraphFilters
+            counts={stats}
+            available={available}
+            highlight={highlight}
+            onChange={setHighlight}
+          />
+          <Legend provenance={provenance} />
+          <MatchCount
+            highlight={highlight}
+            matching={matching}
+            total={stats.steps}
+          />
+        </Group>
         <Box ml="auto">{asideToggle}</Box>
       </Group>
       <Box className={classes.body}>
         <ReactFlowProvider>
-          <GraphCanvas {...props} provenance={provenance} />
+          <GraphCanvas
+            {...props}
+            provenance={provenance}
+            chipDimmed={chipDimmed}
+          />
         </ReactFlowProvider>
         {aside}
       </Box>

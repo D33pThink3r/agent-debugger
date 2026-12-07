@@ -1,0 +1,56 @@
+/* In the graph's bottom right corner, over React Flow's layer, at the height of the zoom
+   buttons in the bottom left (--graph-layer-panels). Open, it is a hairline box like theirs
+   (§2 consistency); folded, only its button shows. Its padding is the small step, so the
+   box stays close around a map of only a few lanes. */
+.map {
+  position: absolute;
+  right: var(--mantine-spacing-xs);
+  bottom: var(--mantine-spacing-xs);
+  z-index: var(--graph-layer-panels);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--mantine-spacing-xxs);
+  /* Kept while folded, only unseen, so the button stays where it was (controls don't
+     move). */
+  padding: var(--mantine-spacing-xxs);
+  border: var(--mosaic-border-width) solid transparent;
+  border-radius: var(--mantine-radius-md);
+  pointer-events: none;
+}
+
+.map > * {
+  pointer-events: auto;
+}
+
+.map[data-open] {
+  border-color: var(--mosaic-color-hairline);
+  background-color: var(--mosaic-color-surface);
+}
+
+.svg {
+  display: block;
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* Every other lane's row a shade darker, so the rows read apart. */
+.row {
+  fill: transparent;
+}
+
+.row:nth-child(even) {
+  fill: var(--mosaic-color-hover);
+}
+
+/* The part of the run in view, in the coral mark of where you are, as thick as the app's
+   other coral marks. */
+.view {
+  fill: none;
+  stroke: var(--mantine-color-coral-8);
+  stroke-width: var(--mosaic-underline-thickness);
+}
+
+.toggle {
+  line-height: 0;
+}

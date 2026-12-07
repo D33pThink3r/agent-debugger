@@ -2,10 +2,10 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
-import type { Step } from "./api";
-import { getEditDiff } from "./editDiff";
-import { FullContent } from "./FullContent";
-import { resolver, theme } from "./theme";
+import type { Step } from "../src/api";
+import { getEditDiff } from "../src/editDiff";
+import { FullContent } from "../src/FullContent";
+import { resolver, theme } from "../src/theme";
 
 beforeAll(() => {
   // jsdom has neither, and Mantine's popup uses both.

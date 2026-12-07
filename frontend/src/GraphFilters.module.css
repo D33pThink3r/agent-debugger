@@ -1,0 +1,15 @@
+.filters {
+  display: contents;
+}
+
+/* Rows of wrapped chips sit close, so each group reads as one (§2 Gestalt). */
+.group {
+  row-gap: var(--mantine-spacing-xxs);
+}
+
+/* "31 of 155 steps match", last in the row, after the legend. Its room is kept while it's
+   empty (its width is set in MatchCount), so nothing moves when a chip turns on (§4 CLS). */
+.status {
+  min-height: 1lh;
+  font-size: var(--mantine-font-size-xs);
+}

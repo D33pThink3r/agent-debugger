@@ -22,12 +22,7 @@ import {
   useMantineTheme,
 } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
-import {
-  IconHierarchy2,
-  IconColumns3,
-  IconLayoutSidebarRightCollapse,
-  IconLayoutSidebarRightExpand,
-} from "@tabler/icons-react";
+import { IconHierarchy2, IconColumns3 } from "@tabler/icons-react";
 import { Link } from "react-router";
 import { getAens, getAenTitle, isTask, type Aen } from "./aens";
 import { getRunOutcome, type Flag, type Run } from "./api";
@@ -43,7 +38,8 @@ import {
 } from "./FlagNavigation";
 import { compareFlagStarts, firstFlagStep, useRunFlags } from "./flags";
 import { useLoad, useRememberedOpen, useStepParam } from "./hooks";
-import { PanelToggle } from "./PanelToggle";
+import { createHoverStore } from "./hoverStore";
+import { PANEL_ICONS, PanelToggle } from "./PanelToggle";
 import { runRoutePath, withStep, type RunRoute } from "./routes";
 import { RunFlags, type FlagPanelHandle } from "./RunFlags";
 import { RunOverview } from "./RunOverview";
@@ -181,15 +177,19 @@ export function RunView({ run, route }: RunViewProps) {
   const [fullOpen, setFullOpen] = useState(false);
   // Whether the graph page is waiting for React Flow to load.
   const [graphLoading, setGraphLoading] = useState(false);
-  // The AEN under the pointer on the timeline or the graph.
-  const [hovered, setHovered] = useState<number | null>(null);
+  // The AEN under the pointer on the timeline or the graph, in a store of its own, so a
+  // move of the pointer doesn't re-render this page (hoverStore.ts).
+  const [hover] = useState(createHoverStore);
   // The centre card's "Full content" button. After Previous or Next in the popup, the
   // button that opened it is gone, so focus returns to the current one instead.
   const fullContentRef = useRef<HTMLButtonElement>(null);
   // The graph's centre node, set by the graph while it is shown.
   const centreNodeRef = useRef<HTMLButtonElement>(null);
   const [fullFromGraph, setFullFromGraph] = useState(false);
-  const card = useRememberedOpen("mosaic-graph-card-open");
+  const card = useRememberedOpen("graphCard");
+  // The Flags panel's content, shown or hidden on both of a run's pages, and kept between
+  // visits, as the card beside the graph is.
+  const flagsPanel = useRememberedOpen("flags");
   const cardId = useId();
 
   const previous: Aen | undefined = aens[centre - 1];
@@ -240,6 +240,7 @@ export function RunView({ run, route }: RunViewProps) {
     <AenCard
       aen={current}
       faded={false}
+      total={run.steps.length}
       diff={diff}
       onOpenFull={() => openFull(false)}
       fullContentRef={fullContentRef}
@@ -271,161 +272,174 @@ export function RunView({ run, route }: RunViewProps) {
 
   return (
     <Stack gap="sm" w="100%" flex={1}>
-      {/* The link to the other page sits at the right end on both pages, so it stays in
-          one place, and carries the centre AEN. */}
-      <Group wrap="nowrap" align="center" justify="space-between" gap="md">
-        {/* h2 size, so a long id fits a phone's width. */}
-        <Title order={1} fz="h2" ff="monospace" style={WRAP}>
-          {run.instance_id}
-        </Title>
-        <Button
-          component={Link}
-          to={withStep(runRoutePath(otherPage.route, run.id), centre)}
-          {...SECONDARY_BUTTON}
-          leftSection={<OtherPageIcon {...MUTED_ICON} aria-hidden />}
-          style={{ flexShrink: 0 }}
-        >
-          {otherPage.label}
-        </Button>
-      </Group>
-
-      <FlagNavigation
-        previous={previousFlag}
-        next={nextFlag}
-        state={flagState}
-        onSelect={selectFlag}
+      {/* The run's screen: its title down to the timeline. On the graph page it is at least
+          as tall as the screen from sm, so the graph gets all the room the screen has and
+          the flags sit below it, a scroll away. */}
+      <Stack
+        gap="sm"
+        flex={1}
+        className={route === "graph" ? classes.graphScreen : undefined}
       >
-        <StartHere
-          summary={outcome.data?.summary}
-          stepCount={run.steps.length}
-          onSelectStep={startAtStep}
-        />
-      </FlagNavigation>
+        {/* The link to the other page sits at the right end on both pages, so it stays in
+          one place, and carries the centre AEN. */}
+        <Group wrap="nowrap" align="center" justify="space-between" gap="md">
+          {/* h2 size, so a long id fits a phone's width. */}
+          <Title order={1} fz="h2" ff="monospace" style={WRAP}>
+            {run.instance_id}
+          </Title>
+          <Button
+            component={Link}
+            to={withStep(runRoutePath(otherPage.route, run.id), centre)}
+            {...SECONDARY_BUTTON}
+            leftSection={<OtherPageIcon {...MUTED_ICON} aria-hidden />}
+            style={{ flexShrink: 0 }}
+          >
+            {otherPage.label}
+          </Button>
+        </Group>
 
-      {route === "run" && (
-        <>
-          {/* Cards and arrows sit in a band whose height depends only on the screen, so the
+        <FlagNavigation
+          previous={previousFlag}
+          next={nextFlag}
+          state={flagState}
+          onSelect={selectFlag}
+        >
+          <StartHere
+            summary={outcome.data?.summary}
+            stepCount={run.steps.length}
+            onSelectStep={startAtStep}
+          />
+        </FlagNavigation>
+
+        {route === "run" && (
+          <>
+            {/* Cards and arrows sit in a band whose height depends only on the screen, so the
               arrows stay put while stepping through (§2 Nielsen: consistency with
               standards; controls don't move). The band fills the room the screen has, and
               the centre card fills the band. A centre card taller than that (an open badge
               or reason) grows downward. */}
-          <Group
-            wrap="nowrap"
-            align="stretch"
-            gap="xs"
-            w="100%"
-            className={classes.row}
-            style={{ "--band-height": `${BAND_HEIGHT}px` }}
-          >
-            <Box visibleFrom="sm" className={classes.band} style={{ flex: 2 }}>
-              {previous && (
-                <UnstyledButton
-                  className={classes.outerStep}
-                  onClick={goToPrevious}
-                  aria-label={`Go to ${getAenTitle(previous)}`}
-                >
-                  <AenCard aen={previous} faded />
-                </UnstyledButton>
-              )}
-            </Box>
-
-            <Center visibleFrom="sm">
-              <StepArrow
-                direction="previous"
-                onClick={previous ? goToPrevious : null}
-              />
-            </Center>
-
-            <Box className={classes.band} mod="fill" style={{ flex: 3 }}>
-              {centreCard}
-            </Box>
-
-            <Center visibleFrom="sm">
-              <StepArrow direction="next" onClick={next ? goToNext : null} />
-            </Center>
-
-            <Box visibleFrom="sm" className={classes.band} style={{ flex: 2 }}>
-              {next && (
-                <UnstyledButton
-                  className={classes.outerStep}
-                  onClick={goToNext}
-                  aria-label={`Go to ${getAenTitle(next)}`}
-                >
-                  <AenCard aen={next} faded />
-                </UnstyledButton>
-              )}
-            </Box>
-          </Group>
-
-          {/* On a phone the buttons sit right under the card's fixed-height slot: near the
-              content and in the same place on every step. */}
-          <Box hiddenFrom="sm">
-            <PreviousNextButtons
-              onPrevious={previous ? goToPrevious : null}
-              onNext={next ? goToNext : null}
-            />
-          </Box>
-        </>
-      )}
-
-      {route === "graph" && (
-        // The status line is on the page before its message, so screen readers announce
-        // "Loading graph …" (§1 live updates).
-        <Box className={classes.graphPanel} aria-busy={graphLoading}>
-          <StatusLine>{graphLoading ? "Loading graph …" : null}</StatusLine>
-          <GraphErrorBoundary>
-            <Suspense
-              fallback={
-                <>
-                  <LoadingSignal onChange={setGraphLoading} />
-                  {graphAside}
-                </>
-              }
+            <Group
+              wrap="nowrap"
+              align="stretch"
+              gap="xs"
+              w="100%"
+              className={classes.row}
+              style={{ "--band-height": `${BAND_HEIGHT}px` }}
             >
-              <RunGraph
-                aens={aens}
-                centre={centre}
-                hovered={hovered}
-                onSelect={selectStep}
-                onHover={setHovered}
-                onOpenFull={() => openFull(true)}
-                centreNodeRef={centreNodeRef}
-                minHeight={isPhone ? GRAPH.phoneHeight : BAND_HEIGHT}
-                aside={graphAside}
-                asideToggle={
-                  <PanelToggle
-                    open={card.open}
-                    onToggle={card.toggle}
-                    controls={cardId}
-                    label={{ hide: "Hide step", show: "Show step" }}
-                    icon={{
-                      hide: IconLayoutSidebarRightCollapse,
-                      show: IconLayoutSidebarRightExpand,
-                    }}
-                    withLabel
-                  />
-                }
-              />
-            </Suspense>
-          </GraphErrorBoundary>
-        </Box>
-      )}
+              <Box
+                visibleFrom="sm"
+                className={classes.band}
+                style={{ flex: 2 }}
+              >
+                {previous && (
+                  <UnstyledButton
+                    className={classes.outerStep}
+                    onClick={goToPrevious}
+                    aria-label={`Go to ${getAenTitle(previous)}`}
+                  >
+                    <AenCard aen={previous} faded />
+                  </UnstyledButton>
+                )}
+              </Box>
 
-      {/* The phone layout keeps the flag buttons and omits the timeline. */}
-      {!isPhone && aens.length > 1 && (
-        <Timeline
-          aens={aens}
-          centre={centre}
-          hovered={hovered}
-          onChange={selectStep}
-          onHover={setHovered}
-          flags={orderedFlags}
-          onSelectFlag={selectFlag}
-        />
-      )}
+              <Center visibleFrom="sm">
+                <StepArrow
+                  direction="previous"
+                  onClick={previous ? goToPrevious : null}
+                />
+              </Center>
+
+              <Box className={classes.band} mod="fill" style={{ flex: 3 }}>
+                {centreCard}
+              </Box>
+
+              <Center visibleFrom="sm">
+                <StepArrow direction="next" onClick={next ? goToNext : null} />
+              </Center>
+
+              <Box
+                visibleFrom="sm"
+                className={classes.band}
+                style={{ flex: 2 }}
+              >
+                {next && (
+                  <UnstyledButton
+                    className={classes.outerStep}
+                    onClick={goToNext}
+                    aria-label={`Go to ${getAenTitle(next)}`}
+                  >
+                    <AenCard aen={next} faded />
+                  </UnstyledButton>
+                )}
+              </Box>
+            </Group>
+
+            {/* On a phone the buttons sit right under the card's fixed-height slot: near the
+              content and in the same place on every step. */}
+            <Box hiddenFrom="sm">
+              <PreviousNextButtons
+                onPrevious={previous ? goToPrevious : null}
+                onNext={next ? goToNext : null}
+              />
+            </Box>
+          </>
+        )}
+
+        {route === "graph" && (
+          // The status line is on the page before its message, so screen readers announce
+          // "Loading graph …" (§1 live updates).
+          <Box className={classes.graphPanel} aria-busy={graphLoading}>
+            <StatusLine>{graphLoading ? "Loading graph …" : null}</StatusLine>
+            <GraphErrorBoundary>
+              <Suspense
+                fallback={
+                  <>
+                    <LoadingSignal onChange={setGraphLoading} />
+                    {graphAside}
+                  </>
+                }
+              >
+                <RunGraph
+                  aens={aens}
+                  centre={centre}
+                  hover={hover}
+                  onSelect={selectStep}
+                  onOpenFull={() => openFull(true)}
+                  centreNodeRef={centreNodeRef}
+                  minHeight={isPhone ? GRAPH.phoneHeight : BAND_HEIGHT}
+                  aside={graphAside}
+                  asideToggle={
+                    <PanelToggle
+                      open={card.open}
+                      onToggle={card.toggle}
+                      controls={cardId}
+                      label={{ hide: "Hide step", show: "Show step" }}
+                      icon={PANEL_ICONS.right}
+                      withLabel
+                    />
+                  }
+                />
+              </Suspense>
+            </GraphErrorBoundary>
+          </Box>
+        )}
+
+        {/* On a phone the graph page gives the timeline's room to the graph (#47) and
+            keeps the flag buttons; the run screen keeps its timeline. */}
+        {!(isPhone && route === "graph") && aens.length > 1 && (
+          <Timeline
+            aens={aens}
+            centre={centre}
+            hover={hover}
+            onChange={selectStep}
+            flags={orderedFlags}
+            onSelectFlag={selectFlag}
+          />
+        )}
+      </Stack>
       {route === "run" && aens.length > 1 && (
         <Box mt="sm">
-          <RunOverview aens={aens} centre={centre} hovered={hovered} />
+          <RunOverview aens={aens} />
         </Box>
       )}
       <Box mt="sm">
@@ -434,6 +448,8 @@ export function RunView({ run, route }: RunViewProps) {
           {...runFlags}
           centre={centre}
           onSelectStep={selectStep}
+          open={flagsPanel.open}
+          onToggle={flagsPanel.toggle}
         />
       </Box>
 

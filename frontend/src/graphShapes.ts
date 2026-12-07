@@ -4,9 +4,59 @@ import { GRAPH } from "./theme";
 // Its own module, so the homepage can draw the graph without loading React Flow, and the
 // view's geometry can be tested without it.
 
+const PITCH = GRAPH.nodeWidth + GRAPH.columnGap;
+
+// Where an AEN's node sits in the graph's px: one column per AEN, one lane per file.
+export function getNodeX(index: number): number {
+  return index * PITCH;
+}
+
+export function getNodeY(lane: number): number {
+  return GRAPH.top + lane * GRAPH.laneHeight;
+}
+
+// From the first AEN's left edge to the last one's right edge, in the graph's px.
+export function getRunWidth(total: number): number {
+  return getNodeX(total - 1) + GRAPH.nodeWidth;
+}
+
+// The top of a lane's row: its node with half the gap above it, so the rows tile.
+export function getLaneTop(lane: number): number {
+  return getNodeY(lane) + GRAPH.nodeHeight / 2 - GRAPH.laneHeight / 2;
+}
+
 interface Size {
   width: number;
   height: number;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+// React Flow's view: the graph's px are moved by (x, y) and scaled by zoom on screen.
+export interface Viewport extends Point {
+  zoom: number;
+}
+
+// A graph point on screen, in px from the frame's top left corner.
+export function toScreen({ x, y, zoom }: Viewport, point: Point): Point {
+  return { x: x + point.x * zoom, y: y + point.y * zoom };
+}
+
+// The graph point at a place on screen, the reverse of toScreen.
+export function toGraph({ x, y, zoom }: Viewport, point: Point): Point {
+  return { x: (point.x - x) / zoom, y: (point.y - y) / zoom };
+}
+
+// The view, at `zoom`, that shows the graph point `graph` at the place `screen`.
+export function getViewportShowing(
+  graph: Point,
+  screen: Point,
+  zoom: number,
+): Viewport {
+  return { x: screen.x - graph.x * zoom, y: screen.y - graph.y * zoom, zoom };
 }
 
 // The zoom at which the whole run fits the frame, zoomed in no further than maxFillZoom.
