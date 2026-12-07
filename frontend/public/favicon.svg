@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The homepage's timeline as the tab icon: the wave peaking at the coral playhead,
+       over the result strip with the failing step in red. The white tile keeps the marks
+       readable on dark tab bars. Bars after the playhead use the unknown ink, not the
+       faint one, so they still meet 3:1 on white at 16 px (§1 contrast).
+       A file in public/ can't read the theme, so the fills copy theme.ts: surface #ffffff,
+       muted #5f5d58, unknownInk #8a8882, coral.8 #934830, positive.7 #2c7f45,
+       negative.7 #ab2242. src/favicon.test.ts fails when one of them drifts. -->
+  <rect width="32" height="32" rx="7" fill="#ffffff"/>
+  <g fill="#5f5d58">
+    <rect x="3" y="11" width="2.5" height="5" rx="1.25"/>
+    <rect x="7" y="8.5" width="2.5" height="10" rx="1.25"/>
+    <rect x="11" y="6" width="2.5" height="15" rx="1.25"/>
+  </g>
+  <g fill="#8a8882">
+    <rect x="18.5" y="6" width="2.5" height="15" rx="1.25"/>
+    <rect x="22.5" y="8.5" width="2.5" height="10" rx="1.25"/>
+    <rect x="26.5" y="11" width="2.5" height="5" rx="1.25"/>
+  </g>
+  <rect x="14.5" y="5" width="3" height="17.5" rx="1.5" fill="#934830"/>
+  <circle cx="16" cy="5" r="3.5" fill="#934830"/>
+  <rect x="3" y="25" width="8.5" height="3" fill="#2c7f45"/>
+  <rect x="12.25" y="25" width="7.5" height="3" fill="#ab2242"/>
+  <polygon points="13.5,28 18.5,28 16,30.5" fill="#ab2242"/>
+  <rect x="20.5" y="25" width="8.5" height="3" fill="#2c7f45"/>
+</svg>
