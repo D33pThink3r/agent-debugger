@@ -76,6 +76,9 @@ _Avoid_: Bash call, terminal step
 A step in which a file was changed, with the diff.
 _Avoid_: Patch, write
 
+**Rejected edit**:
+An edit the editor refused because it would introduce a syntax error.
+
 **Reason**:
 The agent's own explanation of why it took a step: the step's text without its command block. Not every step has one.
 _Avoid_: Thought, rationale, explanation

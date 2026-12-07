@@ -1,13 +1,16 @@
 """Failure flags (#22): detectors, and the findings they return.
 
-A detector is a plain function: it gets a run's steps, in order, each with its "position"
-(from 0) and "result" ("success", "error" or "unknown", from result.get_result), and returns
-the findings it sees. It reads nothing else, so it can be tested without a database and run
-again on any stored run. The detectors of #23 to #26 join DETECTORS.
+A detector is a plain function: it gets a run's steps, in order, and returns its findings.
+Steps carry their "position" (from 0), "result" (from result.get_result), and recorded
+fields such as "kind" and "output". Detectors read nothing else, so they can be tested
+without a database and run again on any stored run.
 """
 
+import re
 from collections.abc import Callable
 from typing import Literal, NamedTuple
+
+from result import SYNTAX_ERROR
 
 # A user's verdict on a flag, as the flags table's CHECK allows it.
 Verdict = Literal["confirmed", "rejected"]
@@ -16,7 +19,7 @@ Verdict = Literal["confirmed", "rejected"]
 class Finding(NamedTuple):
     detector: str  # the detector's fixed id, stored with the flag
     step_positions: list[int]  # the evidence: the steps' positions, in order
-    summary: str  # what looks wrong, in one sentence
+    summary: str  # what looks wrong
 
 
 Detector = Callable[[list[dict]], list[Finding]]
@@ -62,7 +65,69 @@ def detect_error_streaks(steps: list[dict]) -> list[Finding]:
     return findings
 
 
-DETECTORS: list[Detector] = [detect_error_streaks]
+REJECTED_EDITS = "rejected_edits"
+REJECTED_EDITS_MIN = 3
+FILE_HEADER = re.compile(r"^\[File: (.+) \(\d+ lines total\)\][ \t]*\r?$", re.MULTILINE)
+ERRORS_HEADER = re.compile(r"^ERRORS:[ \t]*\r?$", re.MULTILINE)
+FILE_UPDATED = re.compile(r"^File updated(?:\.|[ \t]*\r?$)", re.MULTILINE)
+
+
+def first_edit_error(output: str) -> str:
+    """The first diagnostic in the editor's errors section, shortened for a summary."""
+    header = ERRORS_HEADER.search(output)
+    if header is None:
+        return ""
+    line = output[header.end():].lstrip().partition("\n")[0].rstrip()
+    # A file preview begins a separate section, even when no diagnostic was printed.
+    if line.startswith(("This is how your edit", "This is the original code", "[File: ")):
+        return ""
+    return line if len(line) <= 100 else line[:99] + "…"
+
+
+def detect_rejected_edits(steps: list[dict]) -> list[Finding]:
+    """Flag stretches of syntax-error rejections in the same open file."""
+    findings: list[Finding] = []
+    stretch: list[int] = []
+    open_file = stretch_file = None
+    first_rejection = ""
+
+    def close_stretch() -> None:
+        if len(stretch) >= REJECTED_EDITS_MIN:
+            summary = (
+                f"The editor rejected {len(stretch)} edit attempts in "
+                f"{stretch_file or 'the open file'}, {describe_steps(stretch)}."
+            )
+            error = first_edit_error(first_rejection)
+            if error:
+                summary += " First error: " + error
+            findings.append(Finding(REJECTED_EDITS, list(stretch), summary))
+        stretch.clear()
+
+    for step in steps:
+        output = step.get("output") or ""
+        # An applied edit can show the rejection text in a numbered source line.
+        rejected = (
+            step.get("kind") == "edit"
+            and SYNTAX_ERROR in output
+            and not FILE_UPDATED.search(output)
+        )
+        if not rejected or open_file != stretch_file:
+            close_stretch()
+        if rejected:
+            if not stretch:
+                stretch_file = open_file
+                first_rejection = output
+            stretch.append(step["position"])
+
+        # This output can identify the open file for the next step.
+        for header in FILE_HEADER.finditer(output):
+            open_file = header[1]
+
+    close_stretch()
+    return findings
+
+
+DETECTORS: list[Detector] = [detect_error_streaks, detect_rejected_edits]
 
 
 def find_flags(steps: list[dict]) -> list[Finding]:
