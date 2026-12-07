@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import {
   Anchor,
   Button,
@@ -22,6 +22,7 @@ import {
   type Flag,
   type FlagVerdict,
 } from "./api";
+import { DisclosureButton } from "./AenContent";
 import { ErrorMessage } from "./ErrorMessage";
 import { useLoad } from "./hooks";
 import { useReturnState } from "./loginReturn";
@@ -29,14 +30,42 @@ import { useLoginState } from "./loginStore";
 import { ROUTES } from "./routes";
 import { StatusLine } from "./StatusLine";
 import { BACKEND_DOWN_HINT, LOG_IN, plural } from "./text";
-import { ICON, TABULAR, WEIGHT } from "./theme";
+import { ICON, TABULAR, WEIGHT, WRAP } from "./theme";
 import classes from "./RunFlags.module.css";
 
 // Each detector's name, as the flag list shows it. A detector the frontend doesn't know yet
 // shows its id, so a new backend detector still appears.
 const DETECTOR_LABELS: Record<string, string> = {
   error_streak: "Error streak",
+  rejected_edits: "Rejected edits",
 };
+
+// Keep API order for the top-level flags. A streak moves under a rejected edit finding
+// only when that finding accounts for every step in the streak.
+function groupFlags(flags: Flag[]) {
+  const rejectedEdits = flags
+    .filter((flag) => flag.detector === "rejected_edits")
+    .map((flag) => ({ id: flag.id, positions: new Set(flag.step_positions) }));
+  const relatedStreaks = new Map<number, Flag[]>();
+  const primaryFlags: Flag[] = [];
+
+  for (const flag of flags) {
+    const parent =
+      flag.detector === "error_streak"
+        ? rejectedEdits.find(({ positions }) =>
+            flag.step_positions.every((position) => positions.has(position)),
+          )
+        : undefined;
+    if (parent) {
+      const streaks = relatedStreaks.get(parent.id) ?? [];
+      streaks.push(flag);
+      relatedStreaks.set(parent.id, streaks);
+    } else {
+      primaryFlags.push(flag);
+    }
+  }
+  return { primaryFlags, relatedStreaks };
+}
 
 // A verdict's words: on its button, and as the flag's status once it is set.
 const VERDICTS: Record<
@@ -65,6 +94,12 @@ export function RunFlags({ runId, centre, onSelectStep }: RunFlagsProps) {
   const [saved, setSaved] = useState<Record<number, Flag>>({});
   useEffect(() => setSaved({}), [state.data]);
   const flags = (state.data ?? []).map((flag) => saved[flag.id] ?? flag);
+  const { primaryFlags, relatedStreaks } = groupFlags(flags);
+  const rowProps = {
+    centre,
+    onSelectStep,
+    onSaved: (next: Flag) => setSaved((all) => ({ ...all, [next.id]: next })),
+  };
 
   return (
     <Paper withBorder radius="lg" p="md" bg={theme.other.surface}>
@@ -97,18 +132,21 @@ export function RunFlags({ runId, centre, onSelectStep }: RunFlagsProps) {
         )}
 
         {flags.length > 0 && (
-          <ul className={classes.list}>
-            {flags.map((flag) => (
-              <FlagRow
-                key={flag.id}
-                flag={flag}
-                centre={centre}
-                onSelectStep={onSelectStep}
-                onSaved={(next) =>
-                  setSaved((all) => ({ ...all, [next.id]: next }))
-                }
-              />
-            ))}
+          <ul className={classes.list} role="list">
+            {primaryFlags.map((flag) => {
+              const streaks = relatedStreaks.get(flag.id);
+              return (
+                <FlagRow key={flag.id} flag={flag} {...rowProps}>
+                  {streaks && (
+                    <ErrorStreakDisclosure>
+                      {streaks.map((streak) => (
+                        <FlagRow key={streak.id} flag={streak} {...rowProps} />
+                      ))}
+                    </ErrorStreakDisclosure>
+                  )}
+                </FlagRow>
+              );
+            })}
           </ul>
         )}
       </Stack>
@@ -121,9 +159,16 @@ interface FlagRowProps {
   centre: number;
   onSelectStep: (index: number) => void;
   onSaved: (flag: Flag) => void;
+  children?: ReactNode;
 }
 
-function FlagRow({ flag, centre, onSelectStep, onSaved }: FlagRowProps) {
+function FlagRow({
+  flag,
+  centre,
+  onSelectStep,
+  onSaved,
+  children,
+}: FlagRowProps) {
   const label = DETECTOR_LABELS[flag.detector] ?? flag.detector;
   const summaryId = `flag-${flag.id}-summary`;
   const evidenceId = `flag-${flag.id}-evidence`;
@@ -137,7 +182,9 @@ function FlagRow({ flag, centre, onSelectStep, onSaved }: FlagRowProps) {
           <Text size="sm" c="dimmed">
             {label}
           </Text>
-          <Text id={summaryId}>{flag.summary}</Text>
+          <Text id={summaryId} style={WRAP}>
+            {flag.summary}
+          </Text>
         </Stack>
 
         {/* The evidence: one button per step, after a visible label that is also the
@@ -172,8 +219,34 @@ function FlagRow({ flag, centre, onSelectStep, onSaved }: FlagRowProps) {
         </Group>
 
         <VerdictControls flag={flag} summaryId={summaryId} onSaved={onSaved} />
+        {children}
       </Stack>
     </li>
+  );
+}
+
+function ErrorStreakDisclosure({ children }: { children: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+
+  return (
+    <div>
+      <DisclosureButton
+        open={expanded}
+        controls={listId}
+        onToggle={() => setExpanded((open) => !open)}
+      >
+        Also found by: error streak
+      </DisclosureButton>
+      <ul
+        id={listId}
+        className={`${classes.list} ${classes.related}`}
+        role="list"
+        hidden={!expanded}
+      >
+        {children}
+      </ul>
+    </div>
   );
 }
 

@@ -66,7 +66,7 @@ interface DisclosureButtonProps {
 // The card's one disclosure convention, for Reason and a message's "Show more"
 // (§2 consistency; #11, decision 3): the secondary look, a chevron that turns, and
 // aria-expanded, so screen readers hear whether the content is open (§1).
-function DisclosureButton({
+export function DisclosureButton({
   open,
   controls,
   onToggle,

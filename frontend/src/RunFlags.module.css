@@ -14,6 +14,19 @@
   padding-bottom: 0;
 }
 
+/* Error streaks inside the rejected edits that account for them: indented behind a hairline,
+   so they read as part of that flag, not as flags of their own (§2 Gestalt). */
+.related {
+  margin-top: var(--mantine-spacing-xs);
+  padding-inline-start: var(--mantine-spacing-md);
+  border-inline-start: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+}
+
+.related > .flag:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
 /* The verdict's icon sits on the text's line. */
 .status {
   display: inline-flex;
