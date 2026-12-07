@@ -37,7 +37,7 @@ def save_run(monkeypatch: pytest.MonkeyPatch):
     saved: list[str] = []
     failures: dict[str, Exception] = {}
 
-    def fake_save_run(nebius_row, run, task, steps):
+    def fake_save_run(nebius_row, run, task, steps, *, artifacts=None):
         if run["instance_id"] in failures:
             raise failures[run["instance_id"]]
         saved.append(run["instance_id"])

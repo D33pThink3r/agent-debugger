@@ -1,16 +1,25 @@
-"""What every dataset adapter needs from Hugging Face: a page of a dataset's rows, a file of
-a dataset's repository, and the token that opens gated datasets (HF_TOKEN).
+"""What every dataset adapter needs from Hugging Face: a page of a dataset's rows, the rows
+that match a condition, a file of a dataset's repository, and the token that opens gated
+datasets (HF_TOKEN).
 
 Only requests for a gated dataset send the token. A public dataset's requests never do, so
 a wrong or expired token can't break them. Each adapter says which kind its dataset is."""
 
+import json
 import os
 from collections.abc import Collection
+from typing import Literal, overload
 
 import httpx
 
 ROWS_URL = "https://datasets-server.huggingface.co/rows"
 ROWS_TIMEOUT_SECONDS = 30
+# /filter searches a dataset's index, which Hugging Face builds some time after the dataset
+# changes: until then, or while it is busy, it can be slow or answer with an error.
+FILTER_URL = "https://datasets-server.huggingface.co/filter"
+# Shorter than /rows: opening a run's outcome waits on it the first time (reference.py).
+# 5 s to connect, then 10 s for each wait on Hugging Face (not the whole answer's time).
+FILTER_TIMEOUT_SECONDS = httpx.Timeout(10, connect=5)
 # Longer: a file can be a few MB, where a page of rows is one JSON answer.
 DOWNLOAD_TIMEOUT_SECONDS = 60
 # The 502's message when Hugging Face refuses a request that carries the token (401 or 403).
@@ -57,6 +66,7 @@ def check_status(response: httpx.Response, token_sent: bool) -> None:
     response.raise_for_status()
 
 
+@overload
 def fetch_rows(
     dataset: str,
     config: str,
@@ -65,14 +75,41 @@ def fetch_rows(
     *,
     whole_columns: Collection[str],
     send_token: bool,
-) -> tuple[list[tuple[int, object]], int]:
+    report_truncated: Literal[False] = False,
+) -> tuple[list[tuple[int, object]], int]: ...
+
+
+@overload
+def fetch_rows(
+    dataset: str,
+    config: str,
+    offset: int,
+    length: int,
+    *,
+    whole_columns: Collection[str],
+    send_token: bool,
+    report_truncated: Literal[True],
+) -> tuple[list[tuple[int, object, frozenset[str]]], int]: ...
+
+
+def fetch_rows(
+    dataset: str,
+    config: str,
+    offset: int,
+    length: int,
+    *,
+    whole_columns: Collection[str],
+    send_token: bool,
+    report_truncated: bool = False,
+):
     """Fetch up to `length` rows of the dataset's train split in one request, from row
     `offset` on. Returns each row as (its row number, its values) with the dataset's
     number of rows. Past the last row, the list is empty. The values are not checked.
 
     whole_columns are the columns the caller needs whole: Hugging Face cuts very large
     cells short. send_token says whether the request carries HF_TOKEN: only for a gated
-    dataset.
+    dataset. With report_truncated, each row is (its row number, its values, the columns
+    whose cells were cut short): a cut cell holds only the start of its value.
 
     Raises httpx.HTTPError if Hugging Face can't be reached or answers with an error,
     HuggingFaceAccessError if it refuses the token, TruncatedCellError if a cell in
@@ -91,7 +128,70 @@ def fetch_rows(
         timeout=ROWS_TIMEOUT_SECONDS,
     )
     check_status(response, token_sent=send_token)
+    rows, total = read_rows_answer(response, whole_columns)
+    if not report_truncated:
+        return [(row, values) for row, values, _ in rows], total
+    return rows, total
 
+
+def filter_rows(
+    dataset: str,
+    config: str,
+    where: str,
+    offset: int,
+    length: int,
+    *,
+    send_token: bool,
+    whole_columns: Collection[str] = (),
+) -> tuple[list[tuple[int, object, frozenset[str]]], int, bool]:
+    """Fetch up to `length` of the rows of the dataset's train split that match `where`, from
+    the `offset`th match on, in one request. `where` is a condition in SQL, such as
+    `"instance_id"='a__b-1'`: build its values with sql_text. Returns each row as (its row
+    number, its values, the columns whose cells were cut short) with the number of rows that
+    match, and whether the answer is partial. Past the last match, the list is empty. The
+    values are not checked.
+
+    partial is the answer's "partial" flag, false when it has none: true when Hugging Face
+    searched only part of the dataset, so a row that isn't in the answer may still be in it.
+
+    whole_columns and send_token as in fetch_rows. Raises like fetch_rows; an httpx error
+    too while Hugging Face hasn't built the dataset's index yet.
+    """
+    response = httpx.get(
+        FILTER_URL,
+        params={
+            "dataset": dataset,
+            "config": config,
+            "split": "train",
+            "where": where,
+            "offset": offset,
+            "length": length,
+        },
+        headers=auth_headers() if send_token else {},
+        timeout=FILTER_TIMEOUT_SECONDS,
+    )
+    check_status(response, token_sent=send_token)
+    rows, total = read_rows_answer(response, whole_columns)
+    # read_rows_answer has checked that the answer is a JSON object.
+    partial = response.json().get("partial", False)
+    if not isinstance(partial, bool):
+        raise UnexpectedAnswerError()
+    return rows, total, partial
+
+
+def sql_text(value: str) -> str:
+    """A text value for filter_rows's condition: in single quotes, with each single quote
+    inside it doubled, so the value can't end the text early."""
+    return "'" + value.replace("'", "''") + "'"
+
+
+def read_rows_answer(
+    response: httpx.Response, whole_columns: Collection[str]
+) -> tuple[list[tuple[int, object, frozenset[str]]], int]:
+    """The rows of a /rows or /filter answer, each as (its row number, its values, the
+    columns whose cells were cut short), and its num_rows_total. Raises TruncatedCellError
+    if a cell in whole_columns was cut short, UnexpectedAnswerError if the answer has
+    another shape."""
     try:
         body = response.json()
         total = body["num_rows_total"]
@@ -102,10 +202,39 @@ def fetch_rows(
             truncated = item["truncated_cells"]
             if any(column in truncated for column in whole_columns):
                 raise TruncatedCellError()
-            rows.append((item["row_idx"], item["row"]))
+            # frozenset: an error if the list holds something that isn't hashable.
+            cut = frozenset(truncated)
+            if not all(isinstance(column, str) for column in cut):
+                raise TypeError("truncated_cells holds something that isn't a column")
+            rows.append((item["row_idx"], item["row"], cut))
     except (ValueError, KeyError, IndexError, TypeError) as e:
         raise UnexpectedAnswerError() from e
     return rows, total
+
+
+# The most characters read_truncated_text drops from the end of a cut cell: an escape cut in
+# the middle, at most a 12-character pair such as "\ud83d\ude00", less one.
+MAX_CUT_ESCAPE_CHARS = 11
+
+
+def read_truncated_text(cell: object) -> object:
+    """The start of a text cell that Hugging Face cut short, as text.
+
+    /rows doesn't send a cut cell's value: it sends the start of the value's JSON, so a
+    text starts with a quote and keeps its escapes ("\n" for a line break). This decodes
+    that start, dropping an escape the cut split in two. A cell that isn't such text is
+    returned as it is.
+    """
+    if not (isinstance(cell, str) and cell.startswith('"')):
+        return cell
+    for drop in range(MAX_CUT_ESCAPE_CHARS + 1):
+        try:
+            text = json.loads(cell[: len(cell) - drop] + '"')
+            text.encode()  # half of a UTF-16 pair, cut from its other half
+        except (ValueError, UnicodeEncodeError):
+            continue
+        return text
+    return cell
 
 
 def download(url: str, max_bytes: int) -> bytes:

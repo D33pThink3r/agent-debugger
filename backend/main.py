@@ -10,6 +10,7 @@ from typing import Annotated, NamedTuple
 import httpx
 import psycopg
 from fastapi import (
+    BackgroundTasks,
     Cookie,
     Depends,
     FastAPI,
@@ -27,11 +28,21 @@ from pydantic import BaseModel
 import db
 import flags
 import login_sessions
+import outcome
+import reference
 from align import compare_steps
 import swe_chat
 import swiss_ai
 from hugging_face import FileTooLargeError, HuggingFaceAccessError, UnexpectedAnswerError
-from nebius import NebiusError, check_run, fetch_rows, fetch_run, read_run_file
+from nebius import (
+    NebiusError,
+    check_run,
+    drop_bad_artifacts,
+    fetch_rows,
+    fetch_run,
+    get_artifacts,
+    read_run_file,
+)
 from parse import get_task, get_task_title, parse_steps
 from result import get_result
 from swe_chat import NotImportableError, TranscriptNotFoundError
@@ -273,15 +284,25 @@ def swiss_ai_errors() -> Iterator[None]:
         raise HTTPException(status_code=502, detail=str(e)) from e
 
 
-def import_run(run: dict, nebius_row: int | None = None) -> int:
-    """Check a run in nebius's shape, turn it into steps and store it. Returns its new id.
+def import_run(
+    run: dict, nebius_row: int | None = None, truncated: frozenset[str] = frozenset()
+) -> int:
+    """Check a run in nebius's shape, turn it into steps and store it with its artifacts
+    (its final patch and evaluation log). Returns its new id.
 
-    nebius_row is the dataset row it came from, or None for an uploaded file. Raises
+    nebius_row is the dataset row it came from, or None for an uploaded file. truncated is
+    the columns Hugging Face cut short; a run file is whole, so it is all there is. Raises
     NebiusError if the run can't be read, and the database's errors (see database_errors).
     """
     check_run(run)
     steps = parse_steps(run["trajectory"])
-    return db.save_run(nebius_row, run, get_task(run["trajectory"]), steps)
+    return db.save_run(
+        nebius_row,
+        run,
+        get_task(run["trajectory"]),
+        steps,
+        artifacts=get_artifacts(run, truncated),
+    )
 
 
 def already_imported(response: Response, run_id: int) -> dict:
@@ -294,24 +315,45 @@ def already_imported(response: Response, run_id: int) -> dict:
 @app.post(
     "/api/runs/import/nebius/{row}", status_code=201, dependencies=[LOGIN_REQUIRED]
 )
-def import_nebius_run(response: Response, row: int = Path(ge=0)):
+def import_nebius_run(
+    response: Response, background_tasks: BackgroundTasks, row: int = Path(ge=0)
+):
     # Each nebius row is one run, so importing it again returns the stored run.
     with database_errors():
         existing_id = db.find_nebius_runs([row]).get(row)
     if existing_id is not None:
+        refresh_artifacts_if_not_fetched(existing_id)
         return already_imported(response, existing_id)
 
     with hugging_face_errors():
-        run = fetch_run(row)
-        if run is None:
+        fetched = fetch_run(row)
+        if fetched is None:
             raise HTTPException(status_code=404, detail=RUN_NOT_FOUND_MESSAGE)
         with database_errors():
             try:
-                run_id = import_run(run, nebius_row=row)
+                run_id = import_run(
+                    drop_bad_artifacts(fetched["run"], row),
+                    nebius_row=row,
+                    truncated=fetched["truncated"],
+                )
             # Another request imported the same row since we looked (two tabs, say).
             except psycopg.errors.UniqueViolation:
                 return already_imported(response, db.find_nebius_runs([row])[row])
+    # Fetch the task's reference fix after the answer is sent, so the import never waits on
+    # it, and opening the run's outcome reads it from the database. Not in import_run, so
+    # uploading many run files doesn't fetch it.
+    background_tasks.add_task(store_reference, fetched["run"]["instance_id"])
     return {"id": run_id}
+
+
+def store_reference(instance_id: str) -> None:
+    """Fetch and store a task's reference fix (reference.get_reference), after an import has
+    answered. Any error, Hugging Face's or the database's, only goes to the log: the run is
+    imported anyway, and opening its outcome tries again."""
+    try:
+        reference.get_reference(instance_id)
+    except Exception:
+        logger.exception("Storing the reference fix of %s failed", instance_id)
 
 
 # Limits for one upload. The largest run in the dataset's first 100 rows is about 140 KB.
@@ -398,11 +440,12 @@ def get_dataset_page(offset: int, limit: int) -> DatasetPage:
     """Return the page of up to `limit` dataset runs from row `offset` on, fetched from
     Hugging Face the first time and then kept in memory.
 
-    Raises like fetch_rows, and NebiusError if a run can't be read (check_run).
+    Raises like fetch_rows, and NebiusError if a run can't be read (check_run). The page
+    doesn't use the runs' artifacts, so they aren't checked: a bad one never hides a page.
     """
     rows, total = fetch_rows(offset, limit)
     for row in rows:
-        check_run(row["run"])
+        check_run(row["run"], check_artifacts=False)
     runs = tuple(
         DatasetRun(
             row=row["row"],
@@ -651,6 +694,176 @@ def get_run(run_id: RunIdPath):
     return run
 
 
+def find_artifact_columns(run_id: int) -> dict:
+    """Return what a stored run's outcome is made of (db.get_artifact_columns), or answer
+    404 if there is no such run."""
+    with database_errors():
+        run = db.get_artifact_columns(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail=RUN_NOT_FOUND_MESSAGE)
+    return run
+
+
+@app.get("/api/runs/{run_id}/outcome")
+def get_run_outcome(run_id: RunIdPath):
+    """A run's outcome: {"run_id", "source", "judgement", "exit_status", "artifacts",
+    "evaluation", "patch", "reference", "reference_comparison", "summary"}.
+
+    judgement is {"solved", "score", "basis"}: basis "hidden_tests" for nebius and run files
+    (score null), "ai_score" for SWE-chat (its score, or null if unscored). artifacts has
+    "final_patch" and "eval_log", each {"status", "chars"}: status as
+    outcome.get_availability, chars the stored text's length, or null without one.
+    evaluation is the hidden tests' results (evaluation.parse_evaluation), null without a
+    log to read. patch is {"files": patches.parse_patch}, or {"files": null, "unparsed":
+    true} if the final patch can't be read as a diff, null without one. reference is the
+    task's reference fix and how the run's hidden tests did on its target and kept tests
+    (reference.describe_reference): for nebius runs and run files, fetched from Hugging
+    Face the first time and stored; null for SWE-chat runs, and while Hugging Face fails,
+    which doesn't fail this answer. A new final-patch file the reference fix creates too is
+    never a scratch file.
+
+    Each hunk of a non-scratch file has "matching_edits", the applied edits of the run's
+    steps (as GET /api/runs/{id} answers them) whose new lines match it, and
+    "rejected_attempts", the edits on its file not known to be applied, each {"position",
+    "result"} with result "rejected" or "outcome_unknown" (matching.py); null on a scratch
+    file's hunks. reference_comparison is where each non-scratch file is against
+    the reference fix (matching.compare_with_reference), null without a reference fix to
+    compare with. summary is the outcome summary (summary.summarize): a category, headline
+    and start step where a rule is certain (all null otherwise), and the evidence, which
+    cites the run's failure flags as GET /api/runs/{id}/flags lists them, rejected ones
+    left out, or says they couldn't be read; null if it can't be made.
+    404 if the run doesn't exist. Separate from GET /api/runs/{id}, which stays small.
+    """
+    run = find_artifact_columns(run_id)
+    source = get_source(run)
+    reference_task = find_reference(run, source)
+    with database_errors():
+        steps = db.get_steps(run_id)
+    add_results(steps)
+    return outcome.describe_outcome(
+        run, source, reference_task, steps, outcome_flags(run_id, steps)
+    )
+
+
+def outcome_flags(run_id: int, steps: list[dict]) -> list[dict] | None:
+    """The run's current failure flags for its outcome summary (current_flags). A database
+    that is down still answers 503, as elsewhere; any other error, such as a failing
+    detector, is logged and gives None, so the outcome is still shown and its summary says
+    the flags couldn't be read."""
+    try:
+        return current_flags(run_id, steps)
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Finding the failure flags of run %s for its outcome failed", run_id)
+        return None
+
+
+def find_reference(run: dict, source: str) -> dict | None:
+    """The reference fix of a stored run's task (reference.get_reference), or None: for a
+    SWE-chat run, or while Hugging Face fails. Answers 503 if the database is down."""
+    if source not in reference.REFERENCE_SOURCES:
+        return None
+    with database_errors():
+        return reference.get_reference(run["instance_id"])
+
+
+# The most characters of an artifact one request returns.
+MAX_ARTIFACT_CHARS = 200_000
+ARTIFACT_NOT_FOUND_MESSAGE = "Artifact not found"
+
+
+@app.get("/api/runs/{run_id}/artifacts/{name}")
+def read_run_artifact(
+    run_id: RunIdPath,
+    name: str,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(MAX_ARTIFACT_CHARS, ge=1, le=MAX_ARTIFACT_CHARS),
+):
+    """Up to `limit` characters of a run's artifact ("final_patch" or "eval_log"), or of its
+    task's reference fix ("reference_patch"), from character `offset` on: {"name",
+    "total_chars", "offset", "text", "partial", "truncated_at_source"}. partial is true when
+    text isn't the whole artifact, so the caller asks for the next slice;
+    truncated_at_source when Hugging Face cut the artifact short, so even the whole stored
+    text is only its start (never for a reference fix, stored only whole). The text is
+    plain text, never HTML. 404 if the run doesn't exist, or the artifact isn't present or
+    truncated: for a reference fix, if the task has none or Hugging Face can't be reached."""
+    run = find_artifact_columns(run_id)
+    source = get_source(run)
+    if name == outcome.REFERENCE_PATCH:
+        artifact = outcome.read_reference_patch(find_reference(run, source), offset, limit)
+    else:
+        artifact = outcome.read_artifact(run, source, name, offset, limit)
+    if artifact is None:
+        raise HTTPException(status_code=404, detail=ARTIFACT_NOT_FOUND_MESSAGE)
+    return artifact
+
+
+# The 409 when a stored dataset run's row on Hugging Face holds another run.
+OUTCOME_MISMATCH_MESSAGE = "The dataset row no longer holds this run"
+# The 422 when refreshing the outcome of a run that isn't a dataset run.
+NOT_A_DATASET_RUN_MESSAGE = "Only dataset runs can fetch their outcome again"
+
+
+def fetch_artifacts(stored: dict) -> dict:
+    """Fetch a stored dataset run's artifacts (nebius.get_artifacts) from its row on Hugging
+    Face. Answers 409 if the row is gone or holds another run: another instance_id or
+    model_name. Raises like fetch_run and check_run otherwise (see hugging_face_errors)."""
+    fetched = fetch_run(stored["nebius_row"])
+    if fetched is not None:
+        fetched["run"] = drop_bad_artifacts(fetched["run"], stored["nebius_row"])
+        check_run(fetched["run"])
+    # The stored names went through strip_nul, so the fetched ones do too.
+    if fetched is None or (
+        db.strip_nul(fetched["run"]["instance_id"]) != stored["instance_id"]
+        or db.strip_nul(fetched["run"]["model_name"]) != stored["model_name"]
+    ):
+        raise HTTPException(status_code=409, detail=OUTCOME_MISMATCH_MESSAGE)
+    return get_artifacts(fetched["run"], fetched["truncated"])
+
+
+@app.post("/api/runs/{run_id}/refresh-outcome", dependencies=[LOGIN_REQUIRED])
+def refresh_run_outcome(run_id: RunIdPath):
+    """Fetch a dataset run's final patch and evaluation log again from its row, for runs
+    imported before they were stored. Answers the new outcome, as GET
+    /api/runs/{id}/outcome. Only the five artifact columns change, in one UPDATE: the run's
+    id, steps, flags and verdicts stay. Calling it again only fetches them again.
+
+    404 if the run doesn't exist, 422 if it isn't a dataset run, 409 if its row now holds
+    another run, 502 (and nothing changed) if Hugging Face fails, 401 if not logged in.
+    """
+    stored = find_artifact_columns(run_id)
+    if stored["nebius_row"] is None:
+        raise HTTPException(status_code=422, detail=NOT_A_DATASET_RUN_MESSAGE)
+    refetch_artifacts(run_id, stored)
+    return get_run_outcome(run_id)
+
+
+def refetch_artifacts(run_id: int, stored: dict) -> None:
+    """Fetch a stored dataset run's artifacts again (fetch_artifacts) and replace the stored
+    ones (db.save_artifacts). Answers like fetch_artifacts, hugging_face_errors and
+    database_errors; if the fetch fails, nothing is written."""
+    with hugging_face_errors():
+        artifacts = fetch_artifacts(stored)
+    with database_errors():
+        db.save_artifacts(run_id, artifacts)
+
+
+def refresh_artifacts_if_not_fetched(run_id: int) -> None:
+    """For the nebius import of a row already stored: fetch the run's artifacts if it was
+    imported before they were stored. Best effort: the import answers the stored run's id
+    even if this fails, as it did before, and the failure goes to the log."""
+    try:
+        stored = find_artifact_columns(run_id)
+        if stored["outcome_fetched_at"] is not None:
+            return
+        refetch_artifacts(run_id, stored)
+    except HTTPException as e:
+        logger.warning(
+            "Fetching the artifacts of run %s failed: %s %s", run_id, e.status_code, e.detail
+        )
+
+
 # A flag id in the path: flags.id is a PostgreSQL INTEGER too.
 FlagIdPath = Annotated[int, Path(ge=1, le=MAX_INTEGER_ID)]
 FLAG_NOT_FOUND_MESSAGE = "Flag not found"
@@ -669,7 +882,15 @@ def list_run_flags(run_id: RunIdPath):
     """
     run = find_run(run_id)
     add_results(run["steps"])
-    findings = flags.find_flags(run["steps"])
+    return current_flags(run_id, run["steps"])
+
+
+def current_flags(run_id: int, steps: list[dict]) -> list[dict]:
+    """A stored run's current failure flags, as GET /api/runs/{id}/flags lists them: the
+    detectors run on its steps (with their results, add_results), new findings are saved,
+    and the stored flags they still find are returned with their verdicts. Answers 503 if
+    the database is down."""
+    findings = flags.find_flags(steps)
     with database_errors():
         db.save_flags(run_id, findings)
         stored = db.list_flags(run_id)

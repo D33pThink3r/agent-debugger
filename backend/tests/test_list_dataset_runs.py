@@ -125,3 +125,24 @@ def test_a_full_cache_drops_the_page_used_longest_ago(hugging_face, imported):
     assert len(calls) == size + 1
     get_page(1, 1)
     assert len(calls) == size + 2
+
+
+def test_a_row_whose_log_is_not_text_does_not_hide_its_page(monkeypatch, imported):
+    # The listing doesn't use the artifacts, so it doesn't check them.
+    def fake_get(url: str, params: dict, headers: dict, timeout: float) -> httpx.Response:
+        rows = [
+            {"row_idx": i, "row": nebius_run(f"task-{i}"), "truncated_cells": []}
+            for i in range(3)
+        ]
+        rows[1]["row"]["eval_logs"] = 42
+        return httpx.Response(
+            200,
+            json={"rows": rows, "num_rows_total": 3},
+            request=httpx.Request("GET", url),
+        )
+
+    monkeypatch.setattr(httpx, "get", fake_get)
+
+    page = get_page(0, 3)
+
+    assert [run["instance_id"] for run in page["runs"]] == ["task-0", "task-1", "task-2"]

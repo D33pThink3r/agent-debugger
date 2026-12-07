@@ -11,6 +11,7 @@ from collections.abc import Callable
 from typing import Literal, NamedTuple
 
 import cascade
+from files import FILE_HEADER
 from result import SYNTAX_ERROR
 
 # A user's verdict on a flag, as the flags table's CHECK allows it.
@@ -68,7 +69,6 @@ def detect_error_streaks(steps: list[dict]) -> list[Finding]:
 
 REJECTED_EDITS = "rejected_edits"
 REJECTED_EDITS_MIN = 3
-FILE_HEADER = re.compile(r"^\[File: (.+) \(\d+ lines total\)\][ \t]*\r?$", re.MULTILINE)
 ERRORS_HEADER = re.compile(r"^ERRORS:[ \t]*\r?$", re.MULTILINE)
 FILE_UPDATED = re.compile(r"^File updated(?:\.|[ \t]*\r?$)", re.MULTILINE)
 
@@ -120,7 +120,7 @@ def detect_rejected_edits(steps: list[dict]) -> list[Finding]:
                 first_rejection = output
             stretch.append(step["position"])
 
-        # This output can identify the open file for the next step.
+        # This output can identify the open file for the next step (files.FILE_HEADER).
         for header in FILE_HEADER.finditer(output):
             open_file = header[1]
 

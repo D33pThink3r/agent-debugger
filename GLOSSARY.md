@@ -139,6 +139,58 @@ _Avoid_: Passing run, success
 A run whose task was not completed.
 _Avoid_: Broken run, unsuccessful run
 
+**Final patch**:
+The code change a run submitted at its end: nebius's `generated_patch`, stored with the run and read in slices as the `final_patch` artifact. A run may have none, an empty one, or one Hugging Face cut short (truncated).
+_Avoid_: Patch (alone), diff (for the whole change), solution, Edit (that is one step's change)
+
+**Evaluation log**:
+The log of the hidden tests run on the final patch after the run ended: nebius's `eval_logs`, stored with the run and read in slices as the `eval_log` artifact. It is what the solved or failed judgement of a dataset run or a run file comes from. SWE-chat sessions have none.
+_Avoid_: Test log, eval output, test results (for the log itself)
+
+**Hidden tests**:
+The tests the benchmark runs on the final patch after the run ended; the agent never saw them. Their results are read from the evaluation log on every request, as the outcome's evaluation: counts from pytest's summary line (or unittest's report), and each listed test with its status and its line in the log.
+_Avoid_: Unit tests (for these), test suite, the agent's tests (those are steps)
+
+**Hunk**:
+One changed region of a file in a patch, with the lines it removes and adds. Numbered per file from 0 in the API.
+_Avoid_: Chunk, block, change (alone)
+
+**Scratch file**:
+A file the run added only for itself, such as `reproduce.py`: a new file in the final patch whose name starts with `reproduce`, `repro`, `debug`, `scratch`, `test_repro` or `issue`, or a new `.py` file at the repository's root. A file the project already had never is one, and neither is a new file the reference fix creates too.
+_Avoid_: Temp file, helper file, junk file
+
+**Reference fix**:
+The task's correct patch, from nebius/SWE-bench-extra on Hugging Face (its `patch` column), with the tests it makes pass and must keep passing. Importing a dataset run fetches it in the background, after the import has answered; otherwise the first request for a run's outcome (a dataset run or a run file) fetches it. It is stored once per task in the `tasks` table, also when the dataset has no row for the task ("not found"), but only when Hugging Face's answer is complete (not partial). SWE-chat sessions have none. Its version, changelog and docs files are marked ignored: no run is expected to change them.
+_Avoid_: Gold patch, solution, correct answer, ground truth (in the UI)
+
+**Target test**:
+A hidden test the reference fix makes pass: one of the task's `FAIL_TO_PASS` tests. Matched to the evaluation log's tests by its exact id: passed, failed, or not reported.
+_Avoid_: Failing test (it may pass), F2P (in the UI)
+
+**Kept test**:
+A hidden test that must keep passing with the fix: one of the task's `PASS_TO_PASS` tests. One that failed in the evaluation log is a kept test that broke.
+_Avoid_: Regression test, P2P (in the UI)
+
+**Matching edit**:
+An applied edit whose new lines match a hunk of the final patch: `exact` when all the hunk's added lines (leaving out blank lines and lines of only brackets or punctuation) appear in it, in order, and `partial` when at least half do. Edits to the hunk's file not known to be applied, because the editor rejected them or no output was recorded, are its rejected attempts. Found by matching text, so it is a lead to the step that wrote the change, not proof.
+_Avoid_: The step that caused the failure, culprit step, root cause
+
+**Outcome**:
+How a run ended: its judgement and its artifacts (final patch and evaluation log), each with its availability, the hidden tests' results, the final patch's files and hunks with their matching edits, and its task's reference fix with the results of its target and kept tests and how far each changed file is from it, as `GET /api/runs/{id}/outcome` answers. The stored columns it is made of are the run's artifacts, not its outcome.
+_Avoid_: Result (that is one step's), status (alone)
+
+**Outcome summary**:
+The outcome's one-line category and headline, given only when a rule is certain: `solved`, `no_code_change`, `other_files` (the final patch and the reference fix change different files), `other_region` (the same file, a region away), `kept_test_broke` or `target_test_failing`, checked in this order. With it, the step to start at ("Start here"): the latest exact matching edit of the hunk the rule names, a lead, not proof. Without a certain rule there is no category, only the evidence: the failed target tests, the hunks with their matching edits, what the run did with the reference files it didn't change, the failure flags not rejected, a cut-off run and the scratch files. Computed on every request, never stored.
+_Avoid_: Diagnosis, verdict (that is a person's), root cause
+
+**Judgement**:
+The source's decision that a run is solved or failed: by its hidden tests for a dataset run or a run file, by its AI score for a SWE-chat session. Not a verdict, which is a person's.
+_Avoid_: Verdict (for the source's decision), label, grade
+
+**Availability**:
+Whether an artifact of a run can be read: `not_fetched` (a dataset run imported before artifacts were stored), `missing`, `empty`, `truncated` (Hugging Face cut it short) or `present`. Worked out from the stored columns on every request, never stored.
+_Avoid_: Status (alone), state
+
 **Live run**:
 A run that is still being written, shown step by step as its steps arrive.
 _Avoid_: Streaming run
