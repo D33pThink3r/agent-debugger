@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import favicon from "../public/favicon.svg?raw";
-import { theme } from "./theme";
+import { theme } from "../src/theme";
 
 // The tab icon is a file in public/, so it can't read the theme and copies its colours.
 // Each must still match its token, or the icon has drifted from the app.

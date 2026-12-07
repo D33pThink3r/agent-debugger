@@ -8,7 +8,7 @@ import {
   runRoutePath,
   withStep,
   writeStep,
-} from "./routes";
+} from "../src/routes";
 
 describe("comparePath", () => {
   it("holds both run ids, in order", () => {

@@ -112,7 +112,7 @@ The timeline's position marker, a coral line with a grip, always on the centre A
 _Avoid_: Thumb, cursor, handle
 
 **Run overview**:
-The three panels under the timeline on the run screen (not on the graph page): the current step (or the one under the pointer), the run's steps counted by result, and its AENs counted by kind.
+The two panels under the timeline on the run screen (not on the graph page): the run's steps counted by result, and its AENs counted by kind. Where the centre step sits in the run is on its card ("Step 62 of 155").
 _Avoid_: Run summary, stats, dashboard
 
 **Provenance graph**:

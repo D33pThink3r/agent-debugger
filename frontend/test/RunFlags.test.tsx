@@ -2,6 +2,7 @@
 
 import { MantineProvider } from "@mantine/core";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -10,17 +11,18 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { listFlags, setFlagVerdict, type Flag } from "./api";
-import { useRunFlags } from "./flags";
-import { RunFlags } from "./RunFlags";
-import { resolver, theme } from "./theme";
+import { listFlags, setFlagVerdict, type Flag } from "../src/api";
+import { createRef, useState, type Ref } from "react";
+import { flagEntryId, useRunFlags } from "../src/flags";
+import { RunFlags, type FlagPanelHandle } from "../src/RunFlags";
+import { resolver, theme } from "../src/theme";
 
-vi.mock("./api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./api")>()),
+vi.mock("../src/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/api")>()),
   listFlags: vi.fn(),
   setFlagVerdict: vi.fn(),
 }));
-vi.mock("./loginStore", () => ({ useLoginState: () => "logged-in" }));
+vi.mock("../src/loginStore", () => ({ useLoginState: () => "logged-in" }));
 
 beforeAll(() => {
   window.matchMedia = vi.fn().mockReturnValue({
@@ -34,11 +36,23 @@ afterEach(cleanup);
 
 function RunFlagsPanel({
   onSelectStep,
+  panelRef,
 }: {
   onSelectStep: (step: number) => void;
+  panelRef?: Ref<FlagPanelHandle>;
 }) {
   const flags = useRunFlags(7);
-  return <RunFlags {...flags} centre={17} onSelectStep={onSelectStep} />;
+  const [open, setOpen] = useState(true);
+  return (
+    <RunFlags
+      ref={panelRef}
+      {...flags}
+      centre={17}
+      onSelectStep={onSelectStep}
+      open={open}
+      onToggle={() => setOpen((current) => !current)}
+    />
+  );
 }
 
 it("puts a contained error streak below the rejected edits and keeps its controls available", async () => {
@@ -122,6 +136,43 @@ it("puts a contained error streak below the rejected edits and keeps its control
   ).toBeTruthy();
   expect(setFlagVerdict).toHaveBeenCalledWith(streak.id, "confirmed");
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
+});
+
+it("hides the flags under their heading, and a flag badge shows them again", async () => {
+  const streak: Flag = {
+    id: 5,
+    detector: "error_streak",
+    step_positions: [3, 4, 5],
+    summary: "Steps 4 to 6 failed one after another",
+    verdict: null,
+  };
+  vi.mocked(listFlags).mockResolvedValue([streak]);
+  // jsdom doesn't scroll; the reveal scrolls the flag into view.
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  const panel = createRef<FlagPanelHandle>();
+  render(
+    <MantineProvider theme={theme} cssVariablesResolver={resolver} env="test">
+      <MemoryRouter>
+        <RunFlagsPanel onSelectStep={vi.fn()} panelRef={panel} />
+      </MemoryRouter>
+    </MantineProvider>,
+  );
+  const summary = await screen.findByText(streak.summary);
+
+  // jsdom applies no CSS, so the button's name holds both of its words.
+  const hide = screen.getByRole("button", { name: /Hide flags/ });
+  expect(hide.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(hide);
+  expect(hide.getAttribute("aria-expanded")).toBe("false");
+  expect(summary.closest("[hidden]")).not.toBeNull();
+  // The heading and the count stay, so the panel says what it holds.
+  expect(screen.getByRole("heading", { name: "Flags" })).toBeTruthy();
+
+  act(() => panel.current?.reveal(streak.id));
+  expect(hide.getAttribute("aria-expanded")).toBe("true");
+  expect(summary.closest("[hidden]")).toBeNull();
+  expect(document.activeElement?.id).toBe(flagEntryId(streak.id));
+  Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
 });
 
 it("puts an error streak below an error cascade that has all its steps", async () => {

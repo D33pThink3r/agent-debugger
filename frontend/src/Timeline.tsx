@@ -13,6 +13,7 @@ import { IconFlag, IconFlagFilled } from "@tabler/icons-react";
 import { getAenTitle, isTask, stepNumber, type Aen } from "./aens";
 import type { Flag } from "./api";
 import { describeFlagSteps, firstFlagStep, flagLabel } from "./flags";
+import { useHovered, type HoverStore } from "./hoverStore";
 import { KINDS } from "./stepKinds";
 import { getResult } from "./stepResults";
 import { HAIRLINE, ICON, TARGET_SIZE, TIMELINE, WEIGHT } from "./theme";
@@ -23,9 +24,8 @@ import { ResultStrip } from "./WaveMarks";
 interface TimelineProps {
   aens: Aen[];
   centre: number; // the centre AEN's index
-  hovered: number | null; // the AEN under the pointer
+  hover: HoverStore; // the AEN under the pointer, here or on the graph
   onChange: (index: number) => void;
-  onHover: (index: number | null) => void;
   flags: Flag[];
   onSelectFlag: (flag: Flag) => void;
 }
@@ -75,12 +75,13 @@ function getTickInterval(pxPerAen: number): number {
 export function Timeline({
   aens,
   centre,
-  hovered,
+  hover,
   onChange,
-  onHover,
   flags,
   onSelectFlag,
 }: TimelineProps) {
+  // Sets the hovered AEN; reading it is left to HoverMark and StepName.
+  const onHover = hover.set;
   const { ref: viewportRef, width } = useElementSize<HTMLDivElement>();
   const contentRef = useRef<HTMLDivElement>(null);
   // In a window, dragging pans the wave under the playhead: where the pointer went down,
@@ -165,32 +166,22 @@ export function Timeline({
     ),
     [aens, pxPerAen, trackWidth],
   );
+  // Only the numbered marks: Slider draws every mark again on each move of the playhead,
+  // and an unnumbered one shows nothing (.mark is hidden), so a long run's hundreds of
+  // marks only slowed a drag (§4 browser performance). step={1} keeps the playhead on
+  // whole AENs.
   const marks = useMemo(() => {
-    const tickInterval = pxPerAen > 0 ? getTickInterval(pxPerAen) : 0;
-    return aens.map((_, index) => ({
-      value: index,
+    if (pxPerAen <= 0) return [];
+    const tickInterval = getTickInterval(pxPerAen);
+    const numbered = [];
+    for (let index = 0; index <= last; index += tickInterval) {
       // Step numbers are indexes: the task is 0, step N is N. A number too close to
       // either end would be cut in half, so it is left out.
-      label:
-        tickInterval > 0 &&
-        index % tickInterval === 0 &&
-        Math.min(index, last - index) * pxPerAen >= TIMELINE.tickSpacing / 2
-          ? index
-          : undefined,
-    }));
-  }, [aens, pxPerAen, last]);
-
-  // The AEN named at the marker: the one under the pointer, or else the playhead's while
-  // a keyboard has it focused (§1: timeline markers show a label on hover and focus).
-  const named = hovered ?? (keyboardFocus ? centre : null);
-  // Near an edge of the bar the name lines up with that edge, so it isn't cut off.
-  const namedX = named === null ? 0 : INSET + named * pxPerAen - offset;
-  const nameShift =
-    namedX < TIMELINE.nameRoom
-      ? "0"
-      : namedX > width - TIMELINE.nameRoom
-        ? "-100%"
-        : "-50%";
+      if (Math.min(index, last - index) * pxPerAen >= TIMELINE.tickSpacing / 2)
+        numbered.push({ value: index, label: index });
+    }
+    return numbered;
+  }, [pxPerAen, last]);
 
   // Whether a pointer is over the timeline. The hovered AEN can also come from the graph
   // (#15), which the timeline must leave alone.
@@ -425,16 +416,7 @@ export function Timeline({
             />
           ))}
           {strip}
-          {/* On the centre AEN the playhead covers it. */}
-          {hovered !== null && (
-            <rect
-              className={classes.hoverMark}
-              x={hovered * pxPerAen - TIMELINE.playheadWidth / 2}
-              y={0}
-              width={TIMELINE.playheadWidth}
-              height={TIMELINE.waveHeight}
-            />
-          )}
+          <HoverMark hover={hover} pxPerAen={pxPerAen} />
         </svg>
 
         <Slider
@@ -442,7 +424,6 @@ export function Timeline({
           max={last}
           step={1}
           marks={marks}
-          restrictToMarks
           value={centre}
           onChange={onChange}
           // Slider's floating label would sit over the cards; the step's name shows in the
@@ -462,19 +443,82 @@ export function Timeline({
           }}
         />
 
-        {named !== null && (
-          <div
-            className={classes.stepName}
-            style={{
-              insetInlineStart: INSET + named * pxPerAen,
-              translate: `${nameShift} 0`,
-            }}
-            aria-hidden
-          >
-            {getAenTitle(aens[named])}
-          </div>
-        )}
+        <StepName
+          hover={hover}
+          aens={aens}
+          // The playhead's AEN is named while a keyboard has it focused.
+          focused={keyboardFocus ? centre : null}
+          pxPerAen={pxPerAen}
+          offset={offset}
+          width={width}
+        />
       </div>
     </Box>
+  );
+}
+
+// The parts of the timeline that show the hovered AEN, each reading it on its own, so a
+// move of the pointer re-renders them and not the wave, the flags and the playhead's
+// marks (§4 browser performance).
+
+// A darker bar on the hovered AEN; on the centre AEN the playhead covers it.
+function HoverMark({
+  hover,
+  pxPerAen,
+}: {
+  hover: HoverStore;
+  pxPerAen: number;
+}) {
+  const hovered = useHovered(hover);
+  if (hovered === null) return null;
+  return (
+    <rect
+      className={classes.hoverMark}
+      x={hovered * pxPerAen - TIMELINE.playheadWidth / 2}
+      y={0}
+      width={TIMELINE.playheadWidth}
+      height={TIMELINE.waveHeight}
+    />
+  );
+}
+
+// The AEN named at the marker: the one under the pointer, or else the playhead's while a
+// keyboard has it focused (§1: timeline markers show a label on hover and focus).
+function StepName({
+  hover,
+  aens,
+  focused,
+  pxPerAen,
+  offset,
+  width,
+}: {
+  hover: HoverStore;
+  aens: Aen[];
+  focused: number | null;
+  pxPerAen: number;
+  offset: number;
+  width: number;
+}) {
+  const named = useHovered(hover) ?? focused;
+  if (named === null) return null;
+  // Near an edge of the bar the name lines up with that edge, so it isn't cut off.
+  const namedX = INSET + named * pxPerAen - offset;
+  const nameShift =
+    namedX < TIMELINE.nameRoom
+      ? "0"
+      : namedX > width - TIMELINE.nameRoom
+        ? "-100%"
+        : "-50%";
+  return (
+    <div
+      className={classes.stepName}
+      style={{
+        insetInlineStart: INSET + named * pxPerAen,
+        translate: `${nameShift} 0`,
+      }}
+      aria-hidden
+    >
+      {getAenTitle(aens[named])}
+    </div>
   );
 }

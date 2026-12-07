@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { PairMatch, StepPair } from "./api";
+import type { PairMatch, StepPair } from "../src/api";
 import {
   arrangeForPicking,
   describePair,
   describeSelection,
   getPickable,
   sameTask,
-} from "./comparison";
+} from "../src/comparison";
 
 function pair(a: number | null, b: number | null, match: PairMatch): StepPair {
   return { a, b, label_a: null, label_b: null, match };

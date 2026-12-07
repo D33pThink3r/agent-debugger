@@ -58,6 +58,19 @@
   flex-direction: column;
 }
 
+/* The graph page's run screen, from its title to the timeline, fills the screen under the
+   navbar from sm, so the graph grows into nearly all of it. It leaves the top of the Flags
+   panel in view, its heading and "Hide flags", so the page shows there is more below (§2
+   visibility of system status). On a phone the graph keeps its own height (#47). */
+@media (min-width: $mantine-breakpoint-sm) {
+  .graphScreen {
+    min-height: calc(
+      100dvh - var(--app-shell-header-offset, 0rem) - 2 *
+        var(--app-shell-padding, 0rem) - var(--mosaic-flags-peek)
+    );
+  }
+}
+
 /* An empty status line is out of the row, so it leaves no gap after Next flag. It stays on
    the page, so the words that fill it are announced (§1 live updates). */
 .flagNavigation [role="status"]:empty {

@@ -24,19 +24,19 @@ import {
   type Flag,
   type OutcomeSummary,
   type Run,
-} from "./api";
-import { useLoginState } from "./loginStore";
-import { ROUTES } from "./routes";
-import RunPage from "./RunPage";
-import { resolver, theme } from "./theme";
+} from "../src/api";
+import { useLoginState } from "../src/loginStore";
+import { ROUTES } from "../src/routes";
+import RunPage from "../src/RunPage";
+import { resolver, theme } from "../src/theme";
 
-vi.mock("./api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./api")>()),
+vi.mock("../src/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/api")>()),
   getRun: vi.fn(),
   listFlags: vi.fn(),
   setFlagVerdict: vi.fn(),
 }));
-vi.mock("./loginStore", () => ({ useLoginState: vi.fn() }));
+vi.mock("../src/loginStore", () => ({ useLoginState: vi.fn() }));
 
 const row1001: Run = {
   id: 7,
@@ -406,13 +406,20 @@ it("reveals a focusable marker after moving the playhead by keyboard in a window
   await waitFor(() => expect(currentAddress()).toBe("/runs/7?step=16"));
 });
 
-it.each(["/runs/7", "/runs/7/graph"])(
+// On a phone only the graph page drops the timeline, for the graph's room; the run screen
+// keeps it.
+it.each([
+  ["/runs/7", true],
+  ["/runs/7/graph", false],
+])(
   "keeps flag navigation in the phone layout on %s",
-  async (address) => {
+  async (address, hasTimeline) => {
     responsiveViewport(true);
     openRun(address);
     await waitFor(() => expect(flagButton("Next").disabled).toBe(false));
-    expect(screen.queryByRole("slider", { name: "Timeline" })).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Timeline" }) !== null).toBe(
+      hasTimeline,
+    );
     fireEvent.click(flagButton("Next"));
     await waitFor(() => expect(currentAddress()).toBe(`${address}?step=16`));
   },

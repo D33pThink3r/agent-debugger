@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { getFitZoom, getViewCentre } from "./graphShapes";
-import { GRAPH } from "./theme";
+import {
+  getFitZoom,
+  getViewCentre,
+  getViewportShowing,
+  toGraph,
+  toScreen as toScreenPoint,
+} from "../src/graphShapes";
+import { GRAPH } from "../src/theme";
 
 describe("getFitZoom", () => {
   it("fits the whole run when it fits at or above the least fit zoom", () => {
@@ -105,5 +111,27 @@ describe("getViewCentre", () => {
     expect(toScreen(runHeight, view.y, zoom, frame.height)).toBeLessThanOrEqual(
       frame.height,
     );
+  });
+});
+
+describe("toScreen and toGraph", () => {
+  // Panned 100 px right and 40 px up, at half size.
+  const viewport = { x: 100, y: -40, zoom: 0.5 };
+
+  it("puts a graph point where the view shows it", () => {
+    expect(toScreenPoint(viewport, { x: 200, y: 300 })).toEqual({
+      x: 200,
+      y: 110,
+    });
+  });
+
+  it("finds the graph point at a place on screen", () => {
+    expect(toGraph(viewport, { x: 200, y: 110 })).toEqual({ x: 200, y: 300 });
+  });
+
+  it("finds the view that shows a graph point at a place on screen", () => {
+    expect(
+      getViewportShowing({ x: 200, y: 300 }, { x: 200, y: 110 }, 0.5),
+    ).toEqual(viewport);
   });
 });

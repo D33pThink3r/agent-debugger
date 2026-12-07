@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
-import { STEP_WRITE_DELAY, useStepParam } from "./hooks";
+import { STEP_WRITE_DELAY, useStepParam } from "../src/hooks";
 
 beforeEach(() => {
   vi.useFakeTimers();

@@ -170,6 +170,13 @@ export const theme = createTheme({
     // The login card's distance below the navbar: a share of the screen's height, between
     // the xl spacing and 8rem. In CSS as --mosaic-login-offset.
     loginOffset: "clamp(var(--mantine-spacing-xl), 12vh, 8rem)",
+    // How much of the Flags panel the graph page leaves in view under the timeline, so the
+    // page shows there is more below (#51): its heading row, as tall as "Hide flags" (a
+    // compact-sm button, SECONDARY_BUTTON, 1.625rem in Mantine), with the panel's md
+    // padding and border above and below. The gap above the panel takes the place of the
+    // page's bottom padding. In CSS as --mosaic-flags-peek.
+    flagsPeek:
+      "calc(1.625rem * var(--mantine-scale) + 2 * var(--mantine-spacing-md) + 2 * var(--mosaic-border-width))",
     // The comparison's middle column (#20), between Run A's and Run B's cards: on a phone
     // only the row's icon, from sm its word under it. In CSS as --mosaic-comparison-mark and
     // --mosaic-comparison-mark-wide.
@@ -232,6 +239,7 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mosaic-dataset-list-height": theme.other.datasetListHeight,
     "--mosaic-login-width": theme.other.loginWidth,
     "--mosaic-login-offset": theme.other.loginOffset,
+    "--mosaic-flags-peek": theme.other.flagsPeek,
     "--mosaic-comparison-mark": theme.other.comparisonMark.phone,
     "--mosaic-comparison-mark-wide": theme.other.comparisonMark.wide,
     "--mosaic-divergence-ink": theme.other.divergence.ink,
@@ -423,6 +431,8 @@ export const TIMELINE = {
   // an edge than this, the name lines up with the edge instead of centring.
   nameRoom: 32,
 } as const;
+// The graph's map (#51), in GRAPH.minimap; its width also sets GRAPH.minimapFrom.
+const MINIMAP_WIDTH = 320;
 // The provenance graph (#15), in px. One column per AEN, left to right in run order
 // (§3: position is the most precise channel, so it shows time), and one lane per file.
 export const GRAPH = {
@@ -462,6 +472,32 @@ export const GRAPH = {
   centreRing: 3, // the coral ring around the centre AEN, thicker than any result border
   controlSize: 28, // a zoom button, on the 4 px grid and over TARGET_SIZE
   legendLine: { width: 28, height: 12 }, // a line's sample in the legend
+  // A step the chips or a highlighted lane leave out (#51): dimmed, never hidden, so the
+  // columns still show time. Deliberately under 3:1; the centre's coral ring stays whole.
+  dimmedOpacity: 0.25,
+  // The map in the bottom right corner (#51): a row per lane, as tall as rowHeight while
+  // the rows fit maxHeight, else shorter down to minRowHeight. Shown only in a graph at
+  // least minimapFrom wide, twice the map: the map's width again is left for the lane
+  // names' column (laneLabelWidth) with the zoom buttons in it at the bottom left, and
+  // room between, so the map never reaches them. A
+  // step's tick leaves tickInset px of its row free above and below, so neighbouring rows
+  // read apart, and is at least minTick px wide; the box of the part in view is at least
+  // minView px each way, so it never vanishes zoomed far in.
+  minimap: {
+    width: MINIMAP_WIDTH,
+    rowHeight: 12,
+    minRowHeight: 4,
+    maxHeight: 120,
+    tickInset: 1,
+    minTick: 1,
+    minView: 2,
+  },
+  minimapFrom: 2 * MINIMAP_WIDTH,
+  // What sits over what in the graph's frame, in CSS as --graph-layer-*: the highlighted
+  // lane's band behind React Flow's pane (1) and its nodes and edges (4); the lane names
+  // over React Flow's layer; and the map at the height of React Flow's panels (its zoom
+  // buttons, 5), above the lane names.
+  layers: { band: 0, laneNames: 1, panels: 5 },
 } as const;
 // The run sidebar (#14): its width in px, wide enough for most run names in monospace, and
 // its toggle in the navbar, far over TARGET_SIZE. Below the breakpoint (a phone) the open

@@ -12,6 +12,13 @@
   row-gap: var(--mantine-spacing-xxs);
 }
 
+/* The chips and the legend: the legend wraps under the chips where the row is too narrow. */
+.toolbar {
+  flex: 1;
+  min-width: 0;
+  row-gap: var(--mantine-spacing-xs);
+}
+
 .legendLine {
   flex-shrink: 0;
 }
@@ -38,6 +45,13 @@
   border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
   border-radius: var(--mantine-radius-lg);
   overflow: hidden;
+  /* The lane names and the zoom buttons sit outside React Flow's layer; this keeps their
+     z-index inside the frame. */
+  isolation: isolate;
+  /* The keyboard focus in the graph, on a node and on a lane's name: the coral mark of
+     where to look, as thick as the app's other coral marks (§1: the focus stays visible). */
+  --graph-focus: var(--mosaic-underline-thickness) solid
+    var(--mantine-color-coral-8);
   /* React Flow's own colours, in the app's tokens. */
   --xy-background-color: var(--mantine-color-body);
   --xy-controls-button-background-color: var(--mosaic-color-surface);
@@ -120,7 +134,7 @@
    ring grows from 3 to 5 px instead of a second ring appearing (§1: the focus stays
    visible). */
 .node:focus-visible {
-  outline: 2px solid var(--mantine-color-coral-8);
+  outline: var(--graph-focus);
   outline-offset: var(--graph-centre-ring);
 }
 
@@ -129,6 +143,21 @@
 .node[data-hovered] {
   background-color: var(--mosaic-color-hover);
   box-shadow: 0 0 0 2px var(--mantine-color-dimmed);
+}
+
+/* A step the chips or a highlighted lane leave out (#51): its words, icons and border fade,
+   deliberately under 3:1, but it stays in its place. The node's own opacity stays whole, so
+   the coral centre ring, the hover ring and the focus outline don't fade with it. */
+.node[data-dimmed] > * {
+  opacity: var(--graph-dimmed-opacity);
+}
+
+.node[data-dimmed] {
+  border-color: color-mix(
+    in srgb,
+    var(--node-color) calc(var(--graph-dimmed-opacity) * 100%),
+    transparent
+  );
 }
 
 /* The handles only anchor the edges; nobody connects nodes here. */
@@ -164,27 +193,8 @@
   fill: var(--mantine-color-coral-8);
 }
 
-/* The column of lane names: the graph slides under it while it pans sideways, and the
-   names follow it up and down. */
-.laneLabels {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: var(--lane-label-width);
-  border-right: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
-  background-color: var(--mantine-color-body);
-  pointer-events: none;
-  /* Over React Flow's nodes and edges (z-index up to 1 here), under its panels (5). */
-  z-index: 4;
-}
-
-.laneLabel {
-  position: absolute;
-  left: var(--mantine-spacing-xs);
-  right: var(--mantine-spacing-xs);
-  transform: translateY(-50%);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* A line with a dimmed end (#51). */
+.edge[data-dimmed],
+.arrow[data-dimmed] {
+  opacity: var(--graph-dimmed-opacity);
 }

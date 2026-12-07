@@ -1,35 +1,25 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import {
-  Badge,
   Group,
   Paper,
   Progress,
   SimpleGrid,
   Stack,
   Text,
-  ThemeIcon,
   useMantineTheme,
 } from "@mantine/core";
-import { getAenTitle, isTask, type Aen } from "./aens";
+import type { Aen } from "./aens";
+import { Figure } from "./Figure";
 import { ResultLabel } from "./ResultLabel";
 import { getRunStats } from "./runStats";
 import { KIND_ORDER, KINDS } from "./stepKinds";
-import { getResult, getResultInk, RESULT_STYLES, RESULTS } from "./stepResults";
+import { getResultInk, RESULT_STYLES, RESULTS } from "./stepResults";
 import { plural } from "./text";
-import {
-  CARD_ICON,
-  HAIRLINE,
-  ICON,
-  MUTED_COLOR,
-  TABULAR,
-  TEXT_COLOR,
-  WEIGHT,
-} from "./theme";
+import { ICON, MUTED_COLOR } from "./theme";
+import classes from "./RunOverview.module.css";
 
 interface RunOverviewProps {
   aens: Aen[];
-  centre: number; // the centre AEN's index
-  hovered: number | null; // the AEN under the pointer on the timeline
 }
 
 function percent(count: number, total: number): number {
@@ -42,28 +32,7 @@ interface PanelProps {
   children: ReactNode;
 }
 
-interface FigureProps {
-  children: ReactNode;
-  dimmed?: boolean; // for context, such as a share or a total
-  ml?: "auto";
-}
-
-// A number in the overview, in mono with digits of equal width, so figures line up.
-function Figure({ children, dimmed = false, ml }: FigureProps) {
-  return (
-    <Text
-      size="sm"
-      c={dimmed ? "dimmed" : undefined}
-      ff="monospace"
-      ml={ml}
-      style={TABULAR}
-    >
-      {children}
-    </Text>
-  );
-}
-
-// One of the overview's three panels, and of the comparison's summary (#20): a quiet surface
+// One of the overview's two panels, and of the comparison's summary (#20): a quiet surface
 // with a muted title (§2 Gestalt: an enclosed region reads as one group).
 export function Panel({ title, aside, children }: PanelProps) {
   const theme = useMantineTheme();
@@ -82,60 +51,19 @@ export function Panel({ title, aside, children }: PanelProps) {
   );
 }
 
-// Under the timeline (#13): the step you are on, or the one under the pointer, and the
-// run counted by result and by kind. Overview first, details in the cards (§2).
-export function RunOverview({ aens, centre, hovered }: RunOverviewProps) {
-  const stats = getRunStats(aens);
-  const preview = hovered !== null && hovered !== centre;
-  const shownIndex = preview ? hovered : centre;
-  const shown = aens[shownIndex];
-  const shownResult = getResult(shown);
-  const shownStyle = shownResult && RESULT_STYLES[shownResult];
-  const { icon: KindIcon, label: kindLabel } = KINDS[shown.kind];
+// Under the timeline (#13): the run counted by result and by kind. Overview first, details
+// in the cards (§2). Where the centre step sits in the run is on its card ("Step 62 of
+// 155"), so the overview doesn't repeat the card.
+export function RunOverview({ aens }: RunOverviewProps) {
+  const stats = useMemo(() => getRunStats(aens), [aens]);
   const mostOfAKind = Math.max(...KIND_ORDER.map((kind) => stats.kinds[kind]));
 
   return (
-    <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-      {/* The step under the pointer reads as a preview of a click. */}
-      <Panel
-        title={preview ? "Under the pointer" : "Current step"}
-        aside={`${Math.round(percent(shownIndex, aens.length - 1))}% through`}
-      >
-        <Group gap="sm" wrap="nowrap">
-          <ThemeIcon variant="default" size="xl" radius="md" bd={HAIRLINE}>
-            <KindIcon {...CARD_ICON} aria-hidden />
-          </ThemeIcon>
-          <Stack gap={0} miw={0}>
-            <Group gap="xs" align="baseline" wrap="nowrap">
-              <Text size="xl" fw={WEIGHT.strong}>
-                {getAenTitle(shown)}
-              </Text>
-              {!isTask(shown) && <Figure dimmed>of {stats.steps}</Figure>}
-            </Group>
-            <Text size="sm" c="dimmed">
-              {kindLabel}
-            </Text>
-          </Stack>
-          {/* A light tint of the result's colour; unknown gets the warm neutral. */}
-          {shownStyle && (
-            <Badge
-              ml="auto"
-              size="lg"
-              radius="sm"
-              variant="transparent"
-              bg={shownStyle.tint}
-              tt="none"
-            >
-              <ResultLabel
-                result={shownStyle}
-                c={TEXT_COLOR}
-                fw={WEIGHT.medium}
-              />
-            </Badge>
-          )}
-        </Group>
-      </Panel>
-
+    <SimpleGrid
+      cols={{ base: 1, sm: 2 }}
+      spacing="sm"
+      className={classes.panels}
+    >
       <Panel title="Results" aside={plural(stats.steps, "step")}>
         {/* Hidden from screen readers: the counts below say the same in words. */}
         <Progress.Root size="lg" radius="xl" aria-hidden>
@@ -151,7 +79,7 @@ export function RunOverview({ aens, centre, hovered }: RunOverviewProps) {
           )}
         </Progress.Root>
         {/* The words and icons say which part is which, not only the colours (§1). */}
-        <Group gap="md">
+        <Group gap="md" className={classes.results}>
           {RESULTS.filter((result) => stats.results[result] > 0).map(
             (result) => (
               <Group key={result} gap="xs" wrap="nowrap">
