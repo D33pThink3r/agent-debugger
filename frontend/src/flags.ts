@@ -6,6 +6,7 @@ import { useLoad } from "./hooks";
 const DETECTOR_LABELS: Record<string, string> = {
   error_streak: "Error streak",
   rejected_edits: "Rejected edits",
+  error_cascade: "Error cascade",
 };
 
 export function flagLabel(flag: Flag) {

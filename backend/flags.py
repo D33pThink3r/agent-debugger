@@ -10,6 +10,7 @@ import re
 from collections.abc import Callable
 from typing import Literal, NamedTuple
 
+import cascade
 from result import SYNTAX_ERROR
 
 # A user's verdict on a flag, as the flags table's CHECK allows it.
@@ -127,7 +128,19 @@ def detect_rejected_edits(steps: list[dict]) -> list[Finding]:
     return findings
 
 
-DETECTORS: list[Detector] = [detect_error_streaks, detect_rejected_edits]
+ERROR_CASCADE = "error_cascade"
+
+
+def detect_error_cascades(steps: list[dict]) -> list[Finding]:
+    """Flag a failure and the later failures that repeat it, matched by NLP (cascade.py)."""
+    return [Finding(ERROR_CASCADE, *found) for found in cascade.find_cascades(steps)]
+
+
+DETECTORS: list[Detector] = [
+    detect_error_streaks,
+    detect_rejected_edits,
+    detect_error_cascades,
+]
 
 
 def find_flags(steps: list[dict]) -> list[Finding]:
