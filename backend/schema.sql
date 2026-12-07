@@ -58,3 +58,28 @@ CREATE UNIQUE INDEX IF NOT EXISTS runs_swe_chat_session_key ON runs (swe_chat_se
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS score DOUBLE PRECISION;
 -- Whether the source marked the step's result as an error; null if it doesn't say.
 ALTER TABLE steps ADD COLUMN IF NOT EXISTS is_error BOOLEAN;
+-- The run's outcome (A1), from nebius: the final patch it submitted (generated_patch), the
+-- evaluation log of the hidden tests run after it ended (eval_logs), whether Hugging Face
+-- cut either short, and when they were fetched. outcome_fetched_at is null for a dataset run
+-- imported before these columns existed: POST /api/runs/{id}/refresh-outcome fetches them.
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS generated_patch TEXT;
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS eval_logs TEXT;
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS generated_patch_truncated BOOLEAN;
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS eval_logs_truncated BOOLEAN;
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS outcome_fetched_at TIMESTAMPTZ;
+
+-- The reference fix of each task a run was opened for (A3), from nebius/SWE-bench-extra,
+-- by the task's instance_id: one row per task, fetched once. found is false when the
+-- dataset has no row for the task; its other columns are then null. reference_patch is the
+-- task's correct fix (the dataset's patch), test_patch the tests the evaluator adds, and
+-- fail_to_pass and pass_to_pass the target and kept tests (JSON lists of test ids;
+-- pass_to_pass is null when Hugging Face cut it short).
+CREATE TABLE IF NOT EXISTS tasks (
+    instance_id     TEXT        PRIMARY KEY,
+    found           BOOLEAN     NOT NULL,
+    reference_patch TEXT,
+    test_patch      TEXT,
+    fail_to_pass    JSONB,
+    pass_to_pass    JSONB,
+    fetched_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);

@@ -1,19 +1,24 @@
-"""What the backend tests share: the test client, a run, and steps and pairs as the code
-passes them. Also fixtures that run before every test, in every file: one logs the test in
-(require_login), one clears the pages of dataset runs (get_dataset_page) and of SWE-chat
-sessions (get_swe_chat_page) that the backend keeps, one unsets HF_TOKEN, one unsets the
-Swiss AI keys and model.
+"""What the backend tests share: the test client, a run, steps and pairs as the code
+passes them, and a stored run with its outcome columns (stored_run) in a fake runs table
+(database), with a fake tasks table of reference fixes. Also fixtures that run before
+every test, in every file: one logs the test in (require_login), one clears the pages of
+dataset runs (get_dataset_page) and of SWE-chat sessions (get_swe_chat_page) that the
+backend keeps, one unsets HF_TOKEN, one unsets the Swiss AI keys and model, and one makes
+httpx.get fail unless the test fakes it. And a helper (stream_over) that sends httpx.stream
+requests to a fake network.
 
 pytest loads this file first. The tests import from it, as `from conftest import ...`.
 """
 
 from collections.abc import Callable
 from contextlib import contextmanager
+from datetime import datetime, timezone
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+import db
 import main
 
 # Without "with", TestClient doesn't run the app's lifespan, so no database is needed.
@@ -21,6 +26,11 @@ client = TestClient(main.app)
 
 # The task of nebius_run. It is one line, so it is also the run's task title.
 TASK = "Fix the bug"
+
+# The final patch and evaluation log of stored_run, and when its outcome was fetched.
+PATCH = "diff --git a/src/widget.py b/src/widget.py\n-old\n+new\n"
+EVAL_LOG = "Will execute following command for apply_patch:\n...\nPASSED test_widget\n"
+FETCHED_AT = datetime(2026, 12, 6, 10, 0, tzinfo=timezone.utc)
 
 
 @pytest.fixture(autouse=True)
@@ -45,6 +55,19 @@ def no_hugging_face_token(monkeypatch: pytest.MonkeyPatch):
     """Start every test without HF_TOKEN, even where the container has the real one, so no
     test can send it anywhere. Tests that need a token set a fake one."""
     monkeypatch.delenv("HF_TOKEN", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch: pytest.MonkeyPatch):
+    """Start every test with httpx.get patched to fail, so no test's /rows or /filter request
+    reaches the real Hugging Face, even when it reads an outcome, which looks for the task's
+    reference fix. Only httpx.get: httpx.stream (file downloads) is not patched. A test that
+    needs answers fakes httpx.get itself."""
+
+    def unreachable(url: str, **kwargs):
+        raise httpx.ConnectError("No network in the tests", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", unreachable)
 
 
 @pytest.fixture(autouse=True)
@@ -94,3 +117,116 @@ def pair(
 ) -> dict:
     """One pair of GET /api/runs/compare (make_pair in align.py)."""
     return {"a": a, "b": b, "label_a": label_a, "label_b": label_b, "match": match}
+
+
+def stored_run(run_id: int, source: str = "nebius", **columns) -> dict:
+    """A run as db.get_artifact_columns returns it: by default a dataset run of row run_id with
+    both artifacts fetched whole."""
+    return {
+        "id": run_id,
+        "nebius_row": run_id if source == "nebius" else None,
+        "swe_chat_session": "s-1" if source == "swe-chat" else None,
+        "instance_id": f"task-{run_id}",
+        "model_name": "test-model",
+        "solved": False,
+        "score": 72.0 if source == "swe-chat" else None,
+        "exit_status": "submitted (exit_context)",
+        "generated_patch": None if source == "swe-chat" else PATCH,
+        "eval_logs": None if source == "swe-chat" else EVAL_LOG,
+        "generated_patch_truncated": None if source == "swe-chat" else False,
+        "eval_logs_truncated": None if source == "swe-chat" else False,
+        "outcome_fetched_at": None if source == "swe-chat" else FETCHED_AT,
+        **columns,
+    }
+
+
+# Stored before A1: the outcome columns that ALTER TABLE added are all null.
+NOT_FETCHED = {
+    "generated_patch": None,
+    "eval_logs": None,
+    "generated_patch_truncated": None,
+    "eval_logs_truncated": None,
+    "outcome_fetched_at": None,
+}
+
+
+@pytest.fixture
+def database(monkeypatch: pytest.MonkeyPatch) -> dict:
+    """Stand in for the runs table: `runs` by id, as db.get_artifact_columns returns them.
+    save_run stores a run with its artifacts; `updates` lists each save_artifacts call.
+    For the steps table: `steps` by run id, as db.get_steps returns them (none by default).
+    For the tasks table: `tasks` by instance_id, as db.get_task returns them. And for the
+    flags table: `flags` by run id, as db.list_flags returns them; save_flags adds the
+    findings not stored yet, with no verdict, and a test sets a verdict on a stored one."""
+    fake: dict = {"runs": {}, "updates": [], "tasks": {}, "steps": {}, "flags": {}}
+
+    def fake_find_nebius_runs(rows: list[int]) -> dict[int, int]:
+        return {
+            r["nebius_row"]: r["id"]
+            for r in fake["runs"].values()
+            if r["nebius_row"] in rows
+        }
+
+    def fake_save_run(nebius_row, run, task, steps, *, swe_chat_session=None, score=None,
+                      artifacts=None):
+        run_id = 100 + len(fake["runs"])
+        columns = (
+            NOT_FETCHED if artifacts is None else {**artifacts, "outcome_fetched_at": FETCHED_AT}
+        )
+        fake["runs"][run_id] = stored_run(
+            run_id,
+            nebius_row=nebius_row,
+            instance_id=run["instance_id"],
+            model_name=run["model_name"],
+            **columns,
+        )
+        fake["steps"][run_id] = [{"is_error": None, **step} for step in steps]
+        return run_id
+
+    def fake_save_artifacts(run_id: int, artifacts: dict) -> None:
+        fake["updates"].append((run_id, artifacts))
+        fake["runs"][run_id].update(artifacts, outcome_fetched_at=FETCHED_AT)
+
+    monkeypatch.setattr(db, "find_nebius_runs", fake_find_nebius_runs)
+    monkeypatch.setattr(db, "save_run", fake_save_run)
+    monkeypatch.setattr(db, "save_artifacts", fake_save_artifacts)
+    def fake_save_task(task: dict) -> None:
+        # ON CONFLICT DO NOTHING: a task already stored stays as it is.
+        fake["tasks"].setdefault(task["instance_id"], dict(task))
+
+    monkeypatch.setattr(db, "get_artifact_columns", lambda run_id: fake["runs"].get(run_id))
+    # Fresh rows on every call, as the database gives them: the endpoints change the steps.
+    monkeypatch.setattr(
+        db, "get_steps", lambda run_id: [dict(s) for s in fake["steps"].get(run_id, [])]
+    )
+    monkeypatch.setattr(db, "get_task", lambda instance_id: fake["tasks"].get(instance_id))
+    monkeypatch.setattr(db, "save_task", fake_save_task)
+
+    def fake_save_flags(run_id: int, findings: list) -> None:
+        stored = fake["flags"].setdefault(run_id, [])
+        for finding in findings:
+            same = [
+                f for f in stored
+                if (f["detector"], f["step_positions"])
+                == (finding.detector, list(finding.step_positions))
+            ]
+            if same:
+                same[0]["summary"] = finding.summary
+                continue
+            stored.append(
+                {
+                    "id": 1 + sum(len(flags) for flags in fake["flags"].values()),
+                    "detector": finding.detector,
+                    "step_positions": list(finding.step_positions),
+                    "summary": finding.summary,
+                    "verdict": None,
+                }
+            )
+
+    def fake_list_flags(run_id: int) -> list[dict]:
+        stored = fake["flags"].get(run_id, [])
+        return [dict(f) for f in sorted(stored, key=lambda f: (f["step_positions"][0], f["id"]))]
+
+    monkeypatch.setattr(db, "save_flags", fake_save_flags)
+    monkeypatch.setattr(db, "list_flags", fake_list_flags)
+    return fake

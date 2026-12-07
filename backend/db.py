@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import psycopg
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 if TYPE_CHECKING:
     import flags
@@ -63,17 +64,25 @@ def save_run(
     *,
     swe_chat_session: str | None = None,
     score: float | None = None,
+    artifacts: dict | None = None,
 ) -> int:
     """Store a run in nebius's shape and its steps in one transaction and return the run's id.
     nebius_row is None for a run that doesn't come from the dataset, such as an uploaded file.
     swe_chat_session and score are set only for a run imported from SWE-chat. A step may have
-    "is_error" (True or False, from sources that say); without it, it is stored as null."""
+    "is_error" (True or False, from sources that say); without it, it is stored as null.
+
+    artifacts is the run's final patch and evaluation log (nebius.get_artifacts), for a run
+    from nebius or a run file; outcome_fetched_at is then set to now. Without it, as for
+    SWE-chat, all five artifact columns stay null."""
     with connect() as conn:
         row = conn.execute(
             """
             INSERT INTO runs (nebius_row, swe_chat_session, instance_id, task, model_name,
-                              solved, exit_status, score)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                              solved, exit_status, score,
+                              generated_patch, eval_logs, generated_patch_truncated,
+                              eval_logs_truncated, outcome_fetched_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    CASE WHEN %s THEN now() END)
             RETURNING id
             """,
             (
@@ -85,6 +94,8 @@ def save_run(
                 run["target"],  # nebius calls a solved run's flag "target"
                 strip_nul(run["exit_status"]),
                 score,
+                *artifact_values(artifacts),
+                artifacts is not None,
             ),
         ).fetchone()
 
@@ -108,6 +119,19 @@ def save_run(
                 ],
             )
     return row["id"]
+
+
+def artifact_values(artifacts: dict | None) -> tuple:
+    """The four stored artifact columns, in the order save_run and save_artifacts write them:
+    generated_patch, eval_logs, generated_patch_truncated, eval_logs_truncated."""
+    if artifacts is None:
+        return (None, None, None, None)
+    return (
+        strip_nul(artifacts["generated_patch"]),
+        strip_nul(artifacts["eval_logs"]),
+        artifacts["generated_patch_truncated"],
+        artifacts["eval_logs_truncated"],
+    )
 
 
 def list_runs() -> list[dict]:
@@ -143,17 +167,103 @@ def get_run(run_id: int) -> dict | None:
         ).fetchone()
         if run is None:
             return None
+        steps = select_steps(conn, run_id)
+    return {**run, "steps": steps}
 
-        steps = conn.execute(
+
+def get_steps(run_id: int) -> list[dict]:
+    """Return a stored run's steps in order, as get_run returns them: none if the run
+    doesn't exist."""
+    with connect() as conn:
+        return select_steps(conn, run_id)
+
+
+def select_steps(conn: psycopg.Connection, run_id: int) -> list[dict]:
+    """A run's steps in order, each with its is_error."""
+    return conn.execute(
+        """
+        SELECT position, kind, text, command, output, is_error
+        FROM steps
+        WHERE run_id = %s
+        ORDER BY position
+        """,
+        (run_id,),
+    ).fetchall()
+
+
+def get_artifact_columns(run_id: int) -> dict | None:
+    """Return what a run's outcome is made of, or None if the run doesn't exist: the columns
+    main.get_source reads, its task's names (instance_id, model_name), solved, score and
+    exit_status, and the five artifact columns. Without its steps."""
+    with connect() as conn:
+        return conn.execute(
             """
-            SELECT position, kind, text, command, output, is_error
-            FROM steps
-            WHERE run_id = %s
-            ORDER BY position
+            SELECT id, nebius_row, swe_chat_session, instance_id, model_name, solved, score,
+                   exit_status, generated_patch, eval_logs, generated_patch_truncated,
+                   eval_logs_truncated, outcome_fetched_at
+            FROM runs
+            WHERE id = %s
             """,
             (run_id,),
-        ).fetchall()
-    return {**run, "steps": steps}
+        ).fetchone()
+
+
+def save_artifacts(run_id: int, artifacts: dict) -> None:
+    """Replace a stored run's artifacts (nebius.get_artifacts) in one UPDATE, and set
+    outcome_fetched_at to now. Nothing else of the run changes: its id, steps and flags."""
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE runs
+            SET generated_patch = %s, eval_logs = %s, generated_patch_truncated = %s,
+                eval_logs_truncated = %s, outcome_fetched_at = now()
+            WHERE id = %s
+            """,
+            (*artifact_values(artifacts), run_id),
+        )
+
+
+TASK_COLUMNS = "instance_id, found, reference_patch, test_patch, fail_to_pass, pass_to_pass"
+
+
+def get_task(instance_id: str) -> dict | None:
+    """Return a task's stored reference fix (reference.get_reference), or None if it was
+    never fetched. fail_to_pass and pass_to_pass come back as lists, or null (pass_to_pass
+    when Hugging Face cut it short)."""
+    with connect() as conn:
+        return conn.execute(
+            f"SELECT {TASK_COLUMNS} FROM tasks WHERE instance_id = %s",
+            (strip_nul(instance_id),),
+        ).fetchone()
+
+
+def save_task(task: dict) -> None:
+    """Store a task's reference fix as reference.get_reference fetched it ({"instance_id",
+    "found", "reference_patch", "test_patch", "fail_to_pass", "pass_to_pass"}). A task
+    already stored, by another request at the same time, is left as it is."""
+    with connect() as conn:
+        conn.execute(
+            f"""
+            INSERT INTO tasks ({TASK_COLUMNS})
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT (instance_id) DO NOTHING
+            """,
+            (
+                strip_nul(task["instance_id"]),
+                task["found"],
+                strip_nul(task["reference_patch"]),
+                strip_nul(task["test_patch"]),
+                json_list(task["fail_to_pass"]),
+                json_list(task["pass_to_pass"]),
+            ),
+        )
+
+
+def json_list(ids: list[str] | None) -> Jsonb | None:
+    """A list of test ids for a JSONB column, without NUL characters, or None."""
+    if ids is None:
+        return None
+    return Jsonb([strip_nul(test_id) for test_id in ids])
 
 
 def delete_timed_out_login_sessions(idle_timeout: timedelta) -> None:

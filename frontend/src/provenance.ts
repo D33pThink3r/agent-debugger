@@ -1,5 +1,9 @@
 // The provenance graph (#15): which file each AEN works on, and which earlier step's
 // change to that file it builds on. Pure functions, so the graph only draws the result.
+//
+// Keep in sync with backend/files.py, a copy of the file rules below (getShownFile,
+// getNamedFile, getAccess and the open file in getProvenance) that the outcome's matching
+// edits use. provenance.test.ts and backend/tests/test_files.py check the same cases.
 
 import { isTask, type Aen } from "./aens";
 import type { Step } from "./api";
