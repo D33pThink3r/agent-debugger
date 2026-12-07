@@ -31,6 +31,8 @@ docker compose up --build
 
 `.env` also has `HF_TOKEN`, a Hugging Face access token. It is optional and only needed to import from SWE-chat, which is gated. To get one, sign in on huggingface.co, open https://huggingface.co/datasets/SALT-NLP/SWE-chat and accept the dataset's conditions. Then, under Settings → Access Tokens, create a token of type **Fine-grained**, choose the **Custom** preset, and under **Repositories** tick only **Read contents of gated repos you can access**. Set `HF_TOKEN=hf_...` in `.env`, and run `docker compose up` again. Never commit the token, print it, or write it into a tracked file.
 
+`.env` also has `SWISSAI_API_KEYS`, the Swiss AI inference API keys (`backend/swiss_ai.py`), comma-separated. It is optional; without it the LLM features answer 503. Each key may send 15 requests a minute, and requests take turns between the keys. `SWISSAI_MODEL` picks the model (empty means the default in `swiss_ai.py`); check its id with `GET https://api.swissai.svc.cscs.ch/v1/models`. To check the keys, log in and call `POST /api/llm/ping` from http://localhost:8000/docs. Never commit a key, print it, or write it into a tracked file.
+
 Open http://localhost:8000/docs for the API, or http://localhost:8000/healthz for a health check. Port 8000 must be free: if an old `docker run` backend is still running, find it with `docker ps` and stop it with `docker stop <container>` first, or pick another port (see "Ports" below).
 
 - **When to use `--build`:** the first time, and after changing `backend/requirements.txt` or `backend/Dockerfile`. Otherwise `docker compose up` is enough. Saving a Python file reloads the backend. Restart it after adding a table to `backend/schema.sql`. If you change an existing table, reset the local database (below), because `CREATE TABLE IF NOT EXISTS` won't change a table that already exists.
@@ -73,7 +75,7 @@ Setup before the first deploy (done once in GitLab under Settings → CI/CD → 
 - `K8S_NAMESPACE`: our namespace.
 - `CI_REGISTRY_USER` and `CI_REGISTRY_PWD`: GitLab registry login.
 
-PostgreSQL is enabled under `infrastructure` in `helm/values.yaml`. The backend reads its secrets from Kubernetes secrets in our namespace: `mosaic-pg-app` (database), `mosaic-login` (`DEMO_LOGIN_KEY`) and `mosaic-hf` (`HF_TOKEN`). CI doesn't create `mosaic-login` or `mosaic-hf`; they are made by hand in the namespace. Don't put passwords in the repo.
+PostgreSQL is enabled under `infrastructure` in `helm/values.yaml`. The backend reads its secrets from Kubernetes secrets in our namespace: `mosaic-pg-app` (database), `mosaic-login` (`DEMO_LOGIN_KEY`), `mosaic-hf` (`HF_TOKEN`) and `mosaic-swissai` (`SWISSAI_API_KEYS`, optionally `SWISSAI_MODEL`). CI doesn't create `mosaic-login`, `mosaic-hf` or `mosaic-swissai`; they are made by hand in the namespace, and the backend doesn't start while one is missing. Don't put passwords in the repo.
 
 ## Design rules
 
