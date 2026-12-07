@@ -1,4 +1,4 @@
-"""The error cascade detector (#26): key error extraction, and chains matched by TF-IDF."""
+"""The error cascade detector (#26): key error extraction, and chains matched by identity and similarity."""
 
 import time
 
@@ -203,6 +203,22 @@ def test_an_error_with_no_identity_is_never_chained():
     assert find_cascades(steps(*["E   AssertionError: assert 3 == 4"] * 3)) == []
 
 
+def test_an_error_named_only_by_the_frame_that_raised_it_must_repeat_word_for_word():
+    # One test function fails its asserts for different reasons, and a bare type says nothing.
+    def raised(line):
+        return f'  File "/a/test_x.py", line 13, in test_x\n{line}\n'
+
+    same, other, bare = (
+        raised("AssertionError: assert 3 == 4"),
+        raised("AssertionError: assert 3 == 5"),
+        raised("AssertionError"),
+    )
+
+    assert [c.step_positions for c in find_cascades(steps(same, same, same))] == [[0, 1, 2]]
+    assert find_cascades(steps(same, other, other)) == []
+    assert find_cascades(steps(bare, bare, bare)) == []
+
+
 def test_terminal_colours_and_windows_line_ends_are_read():
     coloured = "\x1b[31mFAILED\x1b[0m tests/a.py::test_b - AssertionError: x\r\n"
 
@@ -229,11 +245,25 @@ def test_exactly_five_repeats_are_all_listed():
     assert "came back at Steps 2, 3, 4, 5 and 6: ImportError" in cascade.summary
 
 
-def test_a_long_line_of_spaces_is_read_quickly():
-    padding = " " * 50_000
-    outputs = [f"ValueError: a{padding}x", f"not found{padding}x", f"FAILED a.py::t - {padding}x"]
+def test_long_lines_and_many_lines_are_read_quickly():
+    # Each would make a pattern that can start inside a long token, or cross blank lines,
+    # take seconds.
+    n = 50_000
+    outputs = [
+        f"ValueError: a{' ' * n}x",
+        f"not found{' ' * n}x",
+        f"FAILED a.py::t - {' ' * n}x",
+        f"AssertionError: assert '{'ab' * n}' == 'x'",
+        f"{'a' * 2 * n} not found",
+        f"{'a' * 2 * n}: command not found",
+        f"ValueError: bad slug {'ab-' * n}",
+        f"FAILED {'::' * n} x",
+        f"ERROR {'test.py' * n} x",
+        "ValueError: x\n" + "\n" * 2 * n,
+        "ValueError: x\n" + " \n" * n,
+    ]
 
-    start = time.perf_counter()
     for output in outputs:
+        start = time.perf_counter()
         extract_error(steps(output)[0])
-    assert time.perf_counter() - start < 0.5
+        assert time.perf_counter() - start < 0.1, output[:40]
