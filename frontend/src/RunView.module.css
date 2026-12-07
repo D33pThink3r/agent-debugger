@@ -57,3 +57,9 @@
   display: flex;
   flex-direction: column;
 }
+
+/* An empty status line is out of the row, so it leaves no gap after Next flag. It stays on
+   the page, so the words that fill it are announced (§1 live updates). */
+.flagNavigation [role="status"]:empty {
+  position: absolute;
+}

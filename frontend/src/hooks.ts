@@ -1,12 +1,12 @@
 // Hooks that more than one component shares.
-import { useEffect, useState, type DependencyList } from "react";
+import { useCallback, useEffect, useState, type DependencyList } from "react";
 import { useMantineTheme } from "@mantine/core";
 import {
   useLocalStorage,
   useMediaQuery,
   useReducedMotion,
 } from "@mantine/hooks";
-import { useLocation, useSearchParams } from "react-router";
+import { useLocation, useNavigationType, useSearchParams } from "react-router";
 import { readStep, STEP_PARAM, writeStep } from "./routes";
 
 // How long the centre AEN rests before the address follows it, in ms. Browsers ignore
@@ -28,28 +28,47 @@ function isCentreWrite(state: unknown): boolean {
 export function useStepParam(total: number) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const addressStep = readStep(params.get(STEP_PARAM), total);
   const [centre, setCentre] = useState(addressStep);
   const [seenKey, setSeenKey] = useState(location.key);
   if (location.key !== seenKey) {
     setSeenKey(location.key);
-    if (!isCentreWrite(location.state)) setCentre(addressStep);
+    // Back can restore an entry we wrote earlier. Its saved step is authoritative.
+    if (navigationType !== "REPLACE" || !isCentreWrite(location.state)) {
+      setCentre(addressStep);
+    }
   }
+
+  const writeAddress = useCallback(
+    (step: number) => {
+      setParams((current) => writeStep(current, step), {
+        replace: true,
+        state: CENTRE_WRITE,
+      });
+    },
+    [setParams],
+  );
 
   useEffect(() => {
     if (centre === addressStep) return;
     const timer = window.setTimeout(
-      () =>
-        setParams((current) => writeStep(current, centre), {
-          replace: true,
-          state: CENTRE_WRITE,
-        }),
+      () => writeAddress(centre),
       STEP_WRITE_DELAY,
     );
     return () => window.clearTimeout(timer);
-  }, [centre, addressStep, setParams]);
+  }, [centre, addressStep, writeAddress]);
 
-  return [centre, setCentre] as const;
+  // Direct jumps are discrete clicks, so their address can be copied or reloaded at once.
+  const jumpToStep = useCallback(
+    (step: number) => {
+      setCentre(step);
+      if (step !== addressStep) writeAddress(step);
+    },
+    [addressStep, writeAddress],
+  );
+
+  return [centre, setCentre, jumpToStep] as const;
 }
 
 // A panel's open or closed state, kept between visits under `key`: the run sidebar on a

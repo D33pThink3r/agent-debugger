@@ -2,6 +2,7 @@ import {
   Component,
   lazy,
   Suspense,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -29,15 +30,22 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "react-router";
 import { getAens, getAenTitle, isTask, type Aen } from "./aens";
-import type { Run } from "./api";
+import { getRunOutcome, type Flag, type Run } from "./api";
 import { getEditDiff } from "./editDiff";
 import { AenCard } from "./AenCard";
 import { ErrorMessage } from "./ErrorMessage";
 import { FullContent } from "./FullContent";
-import { useRememberedOpen, useStepParam } from "./hooks";
+import {
+  FlagNavigation,
+  StartHere,
+  StepFlags,
+  type FlagNavigationState,
+} from "./FlagNavigation";
+import { compareFlagStarts, firstFlagStep, useRunFlags } from "./flags";
+import { useLoad, useRememberedOpen, useStepParam } from "./hooks";
 import { PanelToggle } from "./PanelToggle";
 import { runRoutePath, withStep, type RunRoute } from "./routes";
-import { RunFlags } from "./RunFlags";
+import { RunFlags, type FlagPanelHandle } from "./RunFlags";
 import { RunOverview } from "./RunOverview";
 import { StatusLine } from "./StatusLine";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
@@ -107,11 +115,69 @@ interface RunViewProps {
 // mounted, so the run isn't worked out again.
 export function RunView({ run, route }: RunViewProps) {
   const theme = useMantineTheme();
-  const isPhone = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
+  // Read on the first render, so a phone doesn't mount the timeline and then drop it
+  // (§4 CLS).
+  const isPhone = useMediaQuery(
+    `(max-width: ${theme.breakpoints.sm})`,
+    undefined,
+    { getInitialValueInEffect: false },
+  );
   // Memoised, so the graph's provenance, which parses every step's output, is worked out
   // once per run and not on every move of the centre (§4 INP).
   const aens = useMemo(() => getAens(run), [run]);
-  const [centre, setCentre] = useStepParam(aens.length);
+  const [centre, setCentre, jumpToStep] = useStepParam(aens.length);
+  const runFlags = useRunFlags(run.id);
+  const orderedFlags = useMemo(
+    () =>
+      runFlags.flags
+        .filter((flag) => flag.step_positions.length > 0)
+        .sort(compareFlagStarts),
+    [runFlags.flags],
+  );
+  const { state: outcome } = useLoad(() => getRunOutcome(run.id), [run.id]);
+  const flagPanel = useRef<FlagPanelHandle>(null);
+  const [selectedFlagId, setSelectedFlagId] = useState<number | null>(null);
+  const navigableFlags = useMemo(
+    () =>
+      orderedFlags.flatMap((flag, rank) =>
+        flag.verdict === "rejected" ? [] : [{ flag, rank }],
+      ),
+    [orderedFlags],
+  );
+  const flagState: FlagNavigationState =
+    runFlags.status === "loading"
+      ? "loading"
+      : runFlags.status !== "ready"
+        ? "failed"
+        : navigableFlags.length > 0
+          ? "navigable"
+          : runFlags.flags.length === 0
+            ? "no-flags"
+            : runFlags.flags.every((flag) => flag.verdict === "rejected")
+              ? "all-rejected"
+              : "none-navigable";
+  const current = aens[centre];
+  const stepFlags = isTask(current)
+    ? []
+    : orderedFlags.filter((flag) =>
+        flag.step_positions.includes(current.position),
+      );
+  // On a shared first step, Previous and Next can visit each finding in order. An address
+  // opened directly at that step starts at the first navigable finding there.
+  const selectedFlag =
+    stepFlags.find(
+      (flag) => flag.id === selectedFlagId && firstFlagStep(flag) === centre,
+    ) ??
+    navigableFlags.find(({ flag }) => firstFlagStep(flag) === centre)?.flag;
+  const selectedIndex = selectedFlag ? orderedFlags.indexOf(selectedFlag) : -1;
+  const previousFlag = navigableFlags.findLast(
+    ({ flag, rank }) => firstFlagStep(flag) < centre || rank < selectedIndex,
+  )?.flag;
+  const nextFlag = navigableFlags.find(
+    ({ flag, rank }) =>
+      firstFlagStep(flag) > centre ||
+      (selectedIndex >= 0 && rank > selectedIndex),
+  )?.flag;
   const [fullOpen, setFullOpen] = useState(false);
   // Whether the graph page is waiting for React Flow to load.
   const [graphLoading, setGraphLoading] = useState(false);
@@ -127,7 +193,6 @@ export function RunView({ run, route }: RunViewProps) {
   const cardId = useId();
 
   const previous: Aen | undefined = aens[centre - 1];
-  const current: Aen = aens[centre];
   const next: Aen | undefined = aens[centre + 1];
   // The task is first in the list, so a step's place in run.steps is one lower.
   // Memoised, because it parses the outputs of every earlier step.
@@ -136,12 +201,30 @@ export function RunView({ run, route }: RunViewProps) {
     [current, run.steps, centre],
   );
 
+  const selectStep = useCallback(
+    (index: number) => {
+      setSelectedFlagId(null);
+      setCentre(index);
+    },
+    [setCentre],
+  );
+
+  function startAtStep(index: number) {
+    setSelectedFlagId(null);
+    jumpToStep(index);
+  }
+
+  function selectFlag(flag: Flag) {
+    setSelectedFlagId(flag.id);
+    jumpToStep(firstFlagStep(flag));
+  }
+
   function goToPrevious() {
-    setCentre(centre - 1);
+    selectStep(centre - 1);
   }
 
   function goToNext() {
-    setCentre(centre + 1);
+    selectStep(centre + 1);
   }
 
   // Full content returns the focus to what opened it: the card's button, or the centre
@@ -160,6 +243,13 @@ export function RunView({ run, route }: RunViewProps) {
       diff={diff}
       onOpenFull={() => openFull(false)}
       fullContentRef={fullContentRef}
+      evidence={
+        <StepFlags
+          flags={stepFlags}
+          selected={selectedFlag}
+          onReveal={(id) => flagPanel.current?.reveal(id)}
+        />
+      }
     />
   );
   // Beside the graph, so selecting a node shows its AEN without leaving the graph; under
@@ -198,6 +288,19 @@ export function RunView({ run, route }: RunViewProps) {
           {otherPage.label}
         </Button>
       </Group>
+
+      <FlagNavigation
+        previous={previousFlag}
+        next={nextFlag}
+        state={flagState}
+        onSelect={selectFlag}
+      >
+        <StartHere
+          summary={outcome.data?.summary}
+          stepCount={run.steps.length}
+          onSelectStep={startAtStep}
+        />
+      </FlagNavigation>
 
       {route === "run" && (
         <>
@@ -283,7 +386,7 @@ export function RunView({ run, route }: RunViewProps) {
                 aens={aens}
                 centre={centre}
                 hovered={hovered}
-                onSelect={setCentre}
+                onSelect={selectStep}
                 onHover={setHovered}
                 onOpenFull={() => openFull(true)}
                 centreNodeRef={centreNodeRef}
@@ -308,36 +411,31 @@ export function RunView({ run, route }: RunViewProps) {
         </Box>
       )}
 
-      {/* Under the AENs, and on a phone under Previous and Next, so neither moves (#13).
-          With only the task there is nothing to move between. */}
-      {aens.length > 1 && (
-        <>
-          <Timeline
-            aens={aens}
-            centre={centre}
-            hovered={hovered}
-            onChange={setCentre}
-            onHover={setHovered}
-          />
-          {/* Only on the run screen: the graph page gives its room to the graph.
-              sm on top of the Stack's sm: the overview and the flags are each a group
-              of their own (§2 Gestalt). A flag's step button makes it the centre AEN. */}
-          {route === "run" && (
-            <>
-              <Box mt="sm">
-                <RunOverview aens={aens} centre={centre} hovered={hovered} />
-              </Box>
-              <Box mt="sm">
-                <RunFlags
-                  runId={run.id}
-                  centre={centre}
-                  onSelectStep={setCentre}
-                />
-              </Box>
-            </>
-          )}
-        </>
+      {/* The phone layout keeps the flag buttons and omits the timeline. */}
+      {!isPhone && aens.length > 1 && (
+        <Timeline
+          aens={aens}
+          centre={centre}
+          hovered={hovered}
+          onChange={selectStep}
+          onHover={setHovered}
+          flags={orderedFlags}
+          onSelectFlag={selectFlag}
+        />
       )}
+      {route === "run" && aens.length > 1 && (
+        <Box mt="sm">
+          <RunOverview aens={aens} centre={centre} hovered={hovered} />
+        </Box>
+      )}
+      <Box mt="sm">
+        <RunFlags
+          ref={flagPanel}
+          {...runFlags}
+          centre={centre}
+          onSelectStep={selectStep}
+        />
+      </Box>
 
       {run.steps.length === 0 && <Text>This run has no steps</Text>}
 

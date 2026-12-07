@@ -1,4 +1,12 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {
   Anchor,
   Button,
@@ -15,30 +23,22 @@ import {
   type TablerIcon,
 } from "@tabler/icons-react";
 import { Link } from "react-router";
+import { stepNumber } from "./aens";
 import {
   isNotLoggedIn,
-  listFlags,
   setFlagVerdict,
   type Flag,
   type FlagVerdict,
 } from "./api";
 import { DisclosureButton } from "./AenContent";
 import { ErrorMessage } from "./ErrorMessage";
-import { useLoad } from "./hooks";
+import { flagEntryId, flagLabel, type useRunFlags } from "./flags";
 import { useReturnState } from "./loginReturn";
 import { useLoginState } from "./loginStore";
 import { ROUTES } from "./routes";
-import { StatusLine } from "./StatusLine";
 import { BACKEND_DOWN_HINT, LOG_IN, plural } from "./text";
 import { ICON, TABULAR, WEIGHT, WRAP } from "./theme";
 import classes from "./RunFlags.module.css";
-
-// Each detector's name, as the flag list shows it. A detector the frontend doesn't know yet
-// shows its id, so a new backend detector still appears.
-const DETECTOR_LABELS: Record<string, string> = {
-  error_streak: "Error streak",
-  rejected_edits: "Rejected edits",
-};
 
 // Keep API order for the top-level flags. A streak moves under a rejected edit finding
 // only when that finding accounts for every step in the streak.
@@ -76,8 +76,12 @@ const VERDICTS: Record<
   rejected: { action: "Reject", status: "Rejected", icon: IconX },
 };
 
-interface RunFlagsProps {
-  runId: number;
+export interface FlagPanelHandle {
+  reveal: (id: number) => void;
+}
+
+interface RunFlagsProps extends ReturnType<typeof useRunFlags> {
+  ref?: Ref<FlagPanelHandle>;
   centre: number; // the centre AEN's index, to mark the evidence step being read
   onSelectStep: (index: number) => void; // makes an AEN the centre
 }
@@ -85,48 +89,70 @@ interface RunFlagsProps {
 // The run's failure flags (#22), under the run overview: what looks wrong, the steps it rests
 // on, and the user's verdict. Overview first, details on demand (§2): a step's button moves
 // that step to the centre, where its card has the details.
-export function RunFlags({ runId, centre, onSelectStep }: RunFlagsProps) {
+export function RunFlags({
+  ref,
+  flags,
+  status,
+  onRetry,
+  onSaved,
+  centre,
+  onSelectStep,
+}: RunFlagsProps) {
   const theme = useMantineTheme();
-  const { state, reload } = useLoad(() => listFlags(runId), [runId]);
-  // A saved verdict replaces the loaded flag here, so the list needn't load again. Fresh
-  // data from the backend already holds every saved verdict, so it starts again empty:
-  // an older save can never override what the backend sends after "Try again".
-  const [saved, setSaved] = useState<Record<number, Flag>>({});
-  useEffect(() => setSaved({}), [state.data]);
-  const flags = (state.data ?? []).map((flag) => saved[flag.id] ?? flag);
-  const { primaryFlags, relatedStreaks } = groupFlags(flags);
-  const rowProps = {
-    centre,
-    onSelectStep,
-    onSaved: (next: Flag) => setSaved((all) => ({ ...all, [next.id]: next })),
-  };
+  const { primaryFlags, relatedStreaks } = useMemo(
+    () => groupFlags(flags),
+    [flags],
+  );
+  const rowProps = { centre, onSelectStep, onSaved };
+  const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+  const [reveal, setReveal] = useState<{ id: number } | null>(null);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      reveal(id) {
+        for (const [parent, streaks] of relatedStreaks) {
+          if (streaks.some((streak) => streak.id === id)) {
+            setExpanded((current) => ({ ...current, [parent]: true }));
+            break;
+          }
+        }
+        setReveal({ id });
+      },
+    }),
+    [relatedStreaks],
+  );
+
+  useEffect(() => {
+    if (!reveal) return;
+    const entry = document.getElementById(flagEntryId(reveal.id));
+    entry?.focus({ preventScroll: true });
+    entry?.scrollIntoView({ block: "start" });
+  }, [reveal]);
 
   return (
-    <Paper withBorder radius="lg" p="md" bg={theme.other.surface}>
-      <Stack gap="sm" className={classes.body}>
+    <Paper
+      withBorder
+      radius="lg"
+      p="md"
+      bg={theme.other.surface}
+      aria-busy={status === "loading"}
+    >
+      <Stack gap="sm">
         <Group justify="space-between" gap="xs">
           {/* A heading, so screen readers can jump to the flags (§1 semantics). */}
           <Text component="h2" size="sm" c="dimmed" fw={WEIGHT.regular} m={0}>
             Flags
           </Text>
-          {state.status === "ready" && (
+          {status === "ready" && (
             <Text size="sm" c="dimmed" ff="monospace" style={TABULAR}>
               {plural(flags.length, "flag")}
             </Text>
           )}
         </Group>
 
-        {/* On the page before its message, so screen readers announce it (§1). */}
-        <StatusLine size="sm">
-          {state.status === "loading" && state.data === null
-            ? "Loading flags …"
-            : state.status === "ready" && flags.length === 0
-              ? "No flags for this run: no detector found anything that looks like a failure"
-              : null}
-        </StatusLine>
-
-        {state.status === "error" && (
-          <ErrorMessage onRetry={reload} size="sm">
+        {status === "error" && (
+          <ErrorMessage onRetry={onRetry} size="sm">
             The flags could not be loaded. {BACKEND_DOWN_HINT}
           </ErrorMessage>
         )}
@@ -138,7 +164,15 @@ export function RunFlags({ runId, centre, onSelectStep }: RunFlagsProps) {
               return (
                 <FlagRow key={flag.id} flag={flag} {...rowProps}>
                   {streaks && (
-                    <ErrorStreakDisclosure>
+                    <ErrorStreakDisclosure
+                      expanded={expanded[flag.id] ?? false}
+                      onToggle={() =>
+                        setExpanded((current) => ({
+                          ...current,
+                          [flag.id]: !current[flag.id],
+                        }))
+                      }
+                    >
                       {streaks.map((streak) => (
                         <FlagRow key={streak.id} flag={streak} {...rowProps} />
                       ))}
@@ -169,18 +203,23 @@ function FlagRow({
   onSaved,
   children,
 }: FlagRowProps) {
-  const label = DETECTOR_LABELS[flag.detector] ?? flag.detector;
-  const summaryId = `flag-${flag.id}-summary`;
-  const evidenceId = `flag-${flag.id}-evidence`;
+  const entryId = flagEntryId(flag.id);
+  const summaryId = `${entryId}-summary`;
+  const evidenceId = `${entryId}-evidence`;
 
   return (
-    <li className={classes.flag}>
+    <li
+      id={entryId}
+      className={classes.flag}
+      tabIndex={-1}
+      aria-labelledby={summaryId}
+    >
       {/* 4 px inside the heading block, 12 px between a row's parts (§2 Gestalt: space
           inside a group is smaller than between groups). */}
       <Stack gap="sm">
         <Stack gap="xxs">
           <Text size="sm" c="dimmed">
-            {label}
+            {flagLabel(flag)}
           </Text>
           <Text id={summaryId} style={WRAP}>
             {flag.summary}
@@ -201,7 +240,7 @@ function FlagRow({
             Evidence
           </Text>
           {flag.step_positions.map((position) => {
-            const index = position + 1;
+            const index = stepNumber(position);
             const current = index === centre;
             return (
               <Button
@@ -225,17 +264,20 @@ function FlagRow({
   );
 }
 
-function ErrorStreakDisclosure({ children }: { children: ReactNode }) {
-  const [expanded, setExpanded] = useState(false);
+function ErrorStreakDisclosure({
+  expanded,
+  onToggle,
+  children,
+}: {
+  expanded: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
   const listId = useId();
 
   return (
     <div>
-      <DisclosureButton
-        open={expanded}
-        controls={listId}
-        onToggle={() => setExpanded((open) => !open)}
-      >
+      <DisclosureButton open={expanded} controls={listId} onToggle={onToggle}>
         Also found by: error streak
       </DisclosureButton>
       <ul

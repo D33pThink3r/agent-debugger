@@ -82,6 +82,7 @@ interface AenCardProps {
   diff?: EditDiff | null; // only the centre card shows an edit's summary
   onOpenFull?: () => void; // only the centre card can open the full content popup
   fullContentRef?: Ref<HTMLButtonElement>; // passed on to the "Full content" button
+  evidence?: ReactNode; // failure flags for the centre step
   // A step's line under its header, so two cards read apart at a glance (the comparison, #20).
   withSummary?: boolean;
 }
@@ -92,6 +93,7 @@ export function AenCard({
   diff = null,
   onOpenFull,
   fullContentRef,
+  evidence,
   withSummary = false,
 }: AenCardProps) {
   if (isTask(aen)) {
@@ -184,6 +186,7 @@ export function AenCard({
             </Group>
           ))}
       </Stack>
+      {evidence}
       {/* Only the centre AEN shows its summary and opens the full content popup (issue #7). */}
       {/* The key resets an open badge when another step moves to the centre. */}
       {onOpenFull && (

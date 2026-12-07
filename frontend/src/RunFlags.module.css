@@ -8,6 +8,9 @@
 .flag {
   padding-block: var(--mantine-spacing-sm);
   border-top: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  scroll-margin-top: calc(
+    var(--app-shell-header-offset, 0px) + var(--mantine-spacing-sm)
+  );
 }
 
 .flag:last-child {
@@ -19,7 +22,8 @@
 .related {
   margin-top: var(--mantine-spacing-xs);
   padding-inline-start: var(--mantine-spacing-md);
-  border-inline-start: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-inline-start: var(--mosaic-border-width) solid
+    var(--mosaic-color-hairline);
 }
 
 .related > .flag:first-child {
@@ -34,11 +38,9 @@
   gap: var(--mantine-spacing-xxs);
 }
 
-/* An empty status takes no room: the panel's status line, so the header sits 12 px above
-   the list as in the overview panels, and a flag's verdict, so its buttons start at the
-   left edge. Out of the layout rather than display: none, so screen readers still announce
+/* An empty verdict takes no room, so the buttons start at the left edge. Out of the
+   layout rather than display: none, so screen readers still announce
    the words that fill it (§1). */
-.body > [role="status"]:empty,
 .status:empty {
   position: absolute;
 }
