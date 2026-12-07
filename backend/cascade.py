@@ -4,17 +4,21 @@ The NLP is in two steps, both local and deterministic:
 
 1. Information extraction: from each failed step's output, the key error line (pytest's last
    "FAILED test - message" line, a traceback's last "SomeError: message" line, or a
-   "... not found" line), its error type, and the names it quotes.
-2. Text similarity: the key lines become TF-IDF vectors of character n-grams, compared by
-   cosine similarity. Character n-grams match "lexicon.config" with "lexicon/config.py" and
-   ignore a changed line number, where whole words would not.
+   "... not found" line), its error type, and its identity: the fields that say which thing
+   failed, such as quoted names, an HTTP status, a URL, a path, a test or the function that
+   raised it.
+2. Text similarity: the key error lines become vectors of character 3- to 5-gram counts,
+   compared by cosine similarity. Character n-grams tolerate a changed line number or
+   wording, where whole words would not.
 
-Two key error lines match when they have the same error type, quote the same names, and have
-a similarity of at least CASCADE_SIMILARITY. A failure joins the chain whose first failure it
-matches best, or starts a new chain. Comparing with the first failure, never the latest, keeps
-a chain from drifting to a different problem. The names matter because many errors are one
-fixed sentence around a name: "No module named 'numpy'" and "No module named 'pandas'" are
-similar text but different problems. When unsure, the detector abstains: a wrong flag costs
+Two key error lines match when they have the same error type, the same identity, and a
+similarity of at least CASCADE_SIMILARITY. The identity is compared exactly, because many
+errors are one fixed sentence around a name: "No module named 'numpy'" and "'pandas'", or
+"403 Forbidden" and "404 Not Found" on one URL, are similar text but different problems.
+Similarity only covers the wording around the identity, and an error with no identity
+matches nothing. A failure joins the chain whose first
+failure it matches best, or starts a new chain; comparing with the first failure, never the
+latest, keeps a chain from drifting. When unsure, the detector abstains: a wrong flag costs
 more trust than a missed one.
 
 Rejected edits aren't considered: rejected_edits (#23) flags those, and an editor's message
@@ -24,85 +28,123 @@ says nothing about the error the agent is chasing.
 import re
 from typing import NamedTuple
 
-from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.feature_extraction.text import CountVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 # The least number of failures in a chain, the first included: the first failure and two
 # repeats, so one retry of a failed command isn't a cascade yet.
 CASCADE_MIN = 3
-# The least cosine similarity of two key error lines in one chain. On nebius row 0, repeats
-# of one error score 0.86 to 1.0, different errors of one type 0.15, other types at most
-# 0.41. Checked on 80 nebius runs (rows 0-39 and 1000-1039): see docs/design-principles.md.
+# The least cosine similarity of two key error lines in one chain. It depends only on the two
+# lines, never on the run's other failures. Chosen on nebius runs: see "Error cascade
+# decisions (#26)" in docs/design-principles.md.
 CASCADE_SIMILARITY = 0.6
 # The longest key error line a summary quotes, and the most repeats it lists by number.
 QUOTE_MAX = 100
 LIST_MAX = 5
 
-# An exception's type: a dotted name ending in Error, Exception, Exit or Interrupt, with at
-# least one character before that ending ("Error" alone is no type).
-EXCEPTION_TYPE = r"(?:\w+\.)*\w+(?:Error|Exception|Exit|Interrupt)"
+# Terminal colours, which hide a line's start from the patterns below.
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+# An exception's type: a dotted name whose last part starts with a capital and ends in
+# Error, Exception, Exit or Interrupt ("Error" alone, or "onExit", is no type).
+EXCEPTION_TYPE = r"(?:\w+\.)*[A-Z]\w*(?:Error|Exception|Exit|Interrupt)"
+# The patterns end in a greedy .*: a lazy one before $ backtracks once for every space of a
+# long line. The lines are stripped afterwards.
+#
 # "requests.exceptions.HTTPError: 403 Client Error" at the start of a line, or after pytest's
 # "E   " in a failed test's report.
-EXCEPTION_LINE = re.compile(
-    rf"^(?:E[ \t]+)?({EXCEPTION_TYPE})(?::[ \t]*.*?)?[ \t]*\r?$", re.MULTILINE
-)
-# pytest's short summary: "FAILED tests/test_a.py::test_b - AssertionError: assert 1 == 2".
-# It must name a test file: unittest's "FAILED (errors=1)" says nothing about the error.
+EXCEPTION_LINE = re.compile(rf"^(?:E[ \t]+)?({EXCEPTION_TYPE})(?::.*)?$", re.MULTILINE)
+# pytest's short summary: "FAILED tests/test_a.py::test_b - AssertionError: assert 1 == 2",
+# or "ERROR tests/test_a.py - ImportError: ..." for a test file that can't be collected. It
+# must name a test, or a test file: unittest's "FAILED (errors=1)" says nothing.
 TEST_FAILED_LINE = re.compile(
-    rf"^(?:FAILED|ERROR) \S+\.py\S*(?: - (?:({EXCEPTION_TYPE})\b)?.*?)?[ \t]*\r?$",
+    rf"^(?:FAILED \S+::\S+|ERROR \S*test\S*\.py\S*)(?: - (?:({EXCEPTION_TYPE})\b)?.*)?$",
     re.MULTILINE,
 )
 TEST_FAILED = "TestFailure"
 NOT_FOUND_LINE = re.compile(
-    r"^.*(?:not found|No such file or directory).*?[ \t]*\r?$", re.MULTILINE | re.IGNORECASE
+    r"^.*(?:not found|No such file or directory).*$", re.MULTILINE | re.IGNORECASE
 )
 NOT_FOUND = "NotFound"
-# What a key error line names: quoted names such as 'Config', and pytest ids such as
-# tests/test_a.py::test_b.
-NAME = re.compile(r"'([^'\n]*)'|\"([^\"\n]*)\"|(\S+::\S+)")
+
+# Parts that differ between two runs of the same failing command: memory addresses, temporary
+# directories and long numbers. Replaced before anything is compared.
+VOLATILE = [
+    (re.compile(r"0x[0-9a-fA-F]+"), "0x…"),
+    (re.compile(r"/tmp/[\w.-]+"), "/tmp/…"),
+    (re.compile(r"\b\d{5,}\b"), "…"),
+]
+# The identity fields of a key error line. A quote counts only where it isn't part of a word,
+# so the apostrophe in "can't" opens no name.
+QUOTED = re.compile(r"""(?<![\w'"])(['"])([^'"\n]{0,200})\1(?!\w)""")
+URL = re.compile(r"https?://[^\s?#'\"]+")  # without its query, which can vary per call
+HTTP_STATUS = re.compile(r"\b([1-5]\d\d) (?=[A-Z])")  # "403 Client Error", "404 Not Found"
+TEST_ID = re.compile(r"\S+::\S+")
+PATH = re.compile(r"(?<![\w/.-])(?:[\w.-]+/)+[\w.-]+|\b[\w-]+\.(?:py|json|toml|cfg|ya?ml|txt)\b")
+# What a "not found" line says is missing, where it isn't quoted or a path.
+MISSING = re.compile(r"(?:Directory|File|file) (\S+) not found|(\S+): command not found")
+# The innermost frame of a traceback: the file and the function that raised the error. The
+# line number is left out, so an edit above it doesn't make a new error.
+FRAME = re.compile(r'^\s*File "([^"]+)", line \d+, in (\S+)', re.MULTILINE)
 
 
 class ExtractedError(NamedTuple):
     """A failed step's extracted error."""
 
     position: int
-    error_type: str  # "ImportError", "requests.exceptions.HTTPError" or NOT_FOUND
-    line: str  # the key error line, as the output has it
+    error_type: str  # "ImportError", "requests.exceptions.HTTPError", TEST_FAILED or NOT_FOUND
+    line: str  # the key error line, volatile parts replaced
+    identity: frozenset[str]  # the fields that say which thing failed
 
-    @property
-    def names(self) -> set[str]:
-        return {
-            next(part for part in match.groups() if part is not None)
-            for match in NAME.finditer(self.line)
-        }
+
+def normalize(text: str) -> str:
+    for pattern, placeholder in VOLATILE:
+        text = pattern.sub(placeholder, text)
+    return text
+
+
+def identify(line: str, output: str) -> frozenset[str]:
+    """The identity of a key error line: what it quotes and names, and where it was raised."""
+    fields = {f"quote:{match[2]}" for match in QUOTED.finditer(line)}
+    unquoted = QUOTED.sub(" ", line)
+    fields |= {f"url:{url}" for url in URL.findall(unquoted)}
+    fields |= {f"status:{status}" for status in HTTP_STATUS.findall(unquoted)}
+    fields |= {f"test:{test}" for test in TEST_ID.findall(unquoted)}
+    unquoted = TEST_ID.sub(" ", URL.sub(" ", unquoted))
+    fields |= {f"path:{path}" for path in PATH.findall(unquoted)}
+    fields |= {f"missing:{a or b}" for a, b in MISSING.findall(unquoted)}
+    frames = FRAME.findall(output)
+    if frames:
+        file, function = frames[-1]
+        fields.add(f"raised:{file}:{function}")
+    return frozenset(fields)
 
 
 def extract_error(step: dict) -> ExtractedError | None:
     """The key error of a failed step, or None if its output names none."""
     if step["result"] != "error" or step.get("kind") == "edit":
         return None
-    output = step.get("output") or ""
+    output = normalize(ANSI.sub("", step.get("output") or ""))
+
+    def found(error_type: str, line: str) -> ExtractedError:
+        line = line.strip()
+        return ExtractedError(step["position"], error_type, line, identify(line, output))
+
     # pytest's summary names the failed test, so it says the most.
-    failed_tests = list(TEST_FAILED_LINE.finditer(output))
-    if failed_tests:
-        match = failed_tests[-1]
-        return ExtractedError(step["position"], match[1] or TEST_FAILED, match[0].strip())
+    if failed_tests := list(TEST_FAILED_LINE.finditer(output)):
+        return found(failed_tests[-1][1] or TEST_FAILED, failed_tests[-1][0])
     # The last exception line: a traceback ends with the error that stopped the program.
-    exceptions = list(EXCEPTION_LINE.finditer(output))
-    if exceptions:
-        match = exceptions[-1]
-        return ExtractedError(step["position"], match[1], match[0].strip())
-    not_found = list(NOT_FOUND_LINE.finditer(output))
-    if not_found:
-        return ExtractedError(step["position"], NOT_FOUND, not_found[-1][0].strip())
+    if exceptions := list(EXCEPTION_LINE.finditer(output)):
+        return found(exceptions[-1][1], exceptions[-1][0])
+    if not_found := list(NOT_FOUND_LINE.finditer(output)):
+        return found(NOT_FOUND, not_found[-1][0])
     return None
 
 
 def similarities(lines: list[str]) -> list[list[float]]:
-    """The pairwise matrix of key error lines' cosine similarities, from TF-IDF over character 3- to
-    5-grams within word boundaries. The vectorizer is fitted on this run's lines only, so a
-    fragment every failure shares (such as "Error") weighs little."""
-    vectors = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5)).fit_transform(lines)
+    """The pairwise matrix of the key error lines' cosine similarities, from counts of
+    character 3- to 5-grams within word boundaries. Counts, not TF-IDF: an IDF fitted on the
+    run's own failures would let an unrelated failure change the score of a pair."""
+    vectors = CountVectorizer(analyzer="char_wb", ngram_range=(3, 5)).fit_transform(lines)
     return cosine_similarity(vectors).tolist()
 
 
@@ -119,9 +161,12 @@ def describe_list(numbers: list[int]) -> str:
 
 
 def same_error(first: ExtractedError, later: ExtractedError, similarity: float) -> bool:
+    """An error with no identity matches nothing: similar wording alone (two bare
+    "AssertionError: assert 3 == 4" lines) is no evidence of the same problem."""
     return (
-        first.error_type == later.error_type
-        and first.names == later.names
+        bool(first.identity)
+        and first.error_type == later.error_type
+        and first.identity == later.identity
         and similarity >= CASCADE_SIMILARITY
     )
 
@@ -146,6 +191,7 @@ def find_cascades(steps: list[dict]) -> list[Cascade]:
             if same_error(errors[chain[0]], error, similarity[chain[0]][i])
         ]
         if matches:
+            # The best match; on a tie, the earliest chain.
             max(matches, key=lambda chain: similarity[chain[0]][i]).append(i)
         else:
             chains.append([i])

@@ -1,5 +1,7 @@
 """The error cascade detector (#26): key error extraction, and chains matched by TF-IDF."""
 
+import time
+
 from cascade import NOT_FOUND, extract_error, find_cascades
 from flags import ERROR_CASCADE, detect_error_cascades
 
@@ -151,3 +153,87 @@ def test_a_long_chain_lists_five_repeats_and_counts_the_rest():
 
     assert "came back at Steps 2, 3, 4, 5, 6 and 3 more: ImportError" in cascade.summary
     assert cascade.step_positions == list(range(9))
+
+
+def http(status: str, path: str = "dns.zone_domain_info", query: str = "") -> str:
+    return (
+        f"requests.exceptions.HTTPError: {status} for url: "
+        f"https://api.memset.com/v1/json/{path}{query}\n"
+    )
+
+
+def test_identity_fields_tell_apart_errors_with_similar_text():
+    # Each pair is similar text about a different thing: a status, an endpoint, a path, a
+    # quoted name after an apostrophe, or the function that raised it.
+    def raised_in(function):
+        return (
+            f'  File "/a/{function}.py", line 3, in {function}\n'
+            "IndexError: list index out of range\n"
+        )
+
+    pairs = [
+        (http("403 Client Error: Forbidden"), http("404 Client Error: Not Found")),
+        (
+            http("403 Client Error: Forbidden"),
+            http("403 Client Error: Forbidden", "dns.zone_delete"),
+        ),
+        (
+            "FileNotFoundError: No such file or directory: src/config-alpha.json",
+            "FileNotFoundError: No such file or directory: src/config-beta.json",
+        ),
+        ("ValueError: can't convert 'abc' to int", "ValueError: can't convert 'xyz' to int"),
+        ("Error: File name pkg/run.py not found.", "Error: File name pkg/hook.py not found."),
+        (raised_in("load"), raised_in("save")),
+    ]
+
+    for first, other in pairs:
+        assert find_cascades(steps(first, other, other)) == [], first
+
+
+def test_volatile_parts_and_a_query_string_are_still_one_error():
+    query = http("403 Client Error: Forbidden", query="?domain=example.com")
+    plain = http("403 Client Error: Forbidden")
+    temp = [f"OSError: cannot open '/tmp/{name}/out.json'" for name in ("tmpa1", "tmpz9", "tmpq4")]
+
+    assert [c.step_positions for c in find_cascades(steps(query, plain, plain))] == [[0, 1, 2]]
+    assert [c.step_positions for c in find_cascades(steps(*temp))] == [[0, 1, 2]]
+
+
+def test_an_error_with_no_identity_is_never_chained():
+    assert find_cascades(steps(*["E   AssertionError: assert 3 == 4"] * 3)) == []
+
+
+def test_terminal_colours_and_windows_line_ends_are_read():
+    coloured = "\x1b[31mFAILED\x1b[0m tests/a.py::test_b - AssertionError: x\r\n"
+
+    error = extract_error(steps(coloured)[0])
+    assert (error.error_type, error.line) == (
+        "AssertionError",
+        "FAILED tests/a.py::test_b - AssertionError: x",
+    )
+
+
+def test_the_last_failed_test_and_a_collection_error_are_key_error_lines():
+    two_failed = "FAILED tests/a.py::test_one - ValueError: x\nFAILED tests/a.py::test_two\n"
+    collection = "ERROR tests/test_a.py - ModuleNotFoundError: No module named 'b'\n"
+
+    assert extract_error(steps(two_failed)[0]).line == "FAILED tests/a.py::test_two"
+    assert extract_error(steps(collection)[0]).error_type == "ModuleNotFoundError"
+    assert extract_error(steps("ERROR setup.py - something broke\n")[0]) is None
+    assert extract_error(steps("onExit\n")[0]) is None
+
+
+def test_exactly_five_repeats_are_all_listed():
+    [cascade] = find_cascades(steps(*[IMPORT] * 6))
+
+    assert "came back at Steps 2, 3, 4, 5 and 6: ImportError" in cascade.summary
+
+
+def test_a_long_line_of_spaces_is_read_quickly():
+    padding = " " * 50_000
+    outputs = [f"ValueError: a{padding}x", f"not found{padding}x", f"FAILED a.py::t - {padding}x"]
+
+    start = time.perf_counter()
+    for output in outputs:
+        extract_error(steps(output)[0])
+    assert time.perf_counter() - start < 0.5

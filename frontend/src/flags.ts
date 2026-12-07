@@ -17,15 +17,33 @@ export function flagEntryId(id: number) {
   return `flag-${id}`;
 }
 
-// "Steps 32 to 39" when the evidence is consecutive, else each step: "Steps 1, 29 and 41".
+// The most steps a flag's label names one by one before "and N more", like the summaries.
+const STEPS_LISTED = 5;
+
+// "Steps 32 to 39" when three or more steps are consecutive, else each step: "Steps 1, 29
+// and 41", or past STEPS_LISTED steps "Steps 1, 29, 32, 41, 50 and 3 more".
 export function describeFlagSteps(flag: Flag) {
   const steps = flag.step_positions.map(stepNumber);
   if (steps.length === 1) return `Step ${steps[0]}`;
+  const last = steps[steps.length - 1];
   const consecutive = steps.every(
     (step, i) => i === 0 || step === steps[i - 1] + 1,
   );
-  if (consecutive) return `Steps ${steps[0]} to ${steps[steps.length - 1]}`;
-  return `Steps ${steps.slice(0, -1).join(", ")} and ${steps[steps.length - 1]}`;
+  if (consecutive && steps.length > 2) return `Steps ${steps[0]} to ${last}`;
+  const words = steps.slice(0, STEPS_LISTED).map(String);
+  if (steps.length > STEPS_LISTED)
+    words.push(`${steps.length - STEPS_LISTED} more`);
+  return `Steps ${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+// Detectors whose findings can hold an error streak, in the order they lead at a shared
+// start. A streak moves under one only when that finding accounts for every step in it.
+export const STREAK_PARENTS = ["rejected_edits", "error_cascade"];
+
+// A streak's parent comes before the streak at the same start, as the panel nests them.
+function streakParentRank(flag: Flag) {
+  const index = STREAK_PARENTS.indexOf(flag.detector);
+  return index === -1 ? STREAK_PARENTS.length : index;
 }
 
 // The API sends each flag's evidence in position order.
@@ -36,8 +54,7 @@ export function firstFlagStep(flag: Flag) {
 export function compareFlagStarts(a: Flag, b: Flag) {
   return (
     firstFlagStep(a) - firstFlagStep(b) ||
-    Number(b.detector === "rejected_edits") -
-      Number(a.detector === "rejected_edits")
+    streakParentRank(a) - streakParentRank(b)
   );
 }
 

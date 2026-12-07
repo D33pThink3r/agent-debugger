@@ -32,17 +32,18 @@ import {
 } from "./api";
 import { DisclosureButton } from "./AenContent";
 import { ErrorMessage } from "./ErrorMessage";
-import { flagEntryId, flagLabel, type useRunFlags } from "./flags";
+import {
+  flagEntryId,
+  flagLabel,
+  STREAK_PARENTS,
+  type useRunFlags,
+} from "./flags";
 import { useReturnState } from "./loginReturn";
 import { useLoginState } from "./loginStore";
 import { ROUTES } from "./routes";
 import { BACKEND_DOWN_HINT, LOG_IN, plural } from "./text";
 import { ICON, TABULAR, WEIGHT, WRAP } from "./theme";
 import classes from "./RunFlags.module.css";
-
-// Detectors whose findings can hold an error streak: a streak moves under one only when
-// that finding accounts for every step in the streak. Rejected edits come first.
-const STREAK_PARENTS = ["rejected_edits", "error_cascade"];
 
 // Keep API order for the top-level flags, with streaks under the finding that covers them.
 function groupFlags(flags: Flag[]) {
