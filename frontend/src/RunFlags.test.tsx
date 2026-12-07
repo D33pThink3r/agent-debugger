@@ -123,3 +123,37 @@ it("puts a contained error streak below the rejected edits and keeps its control
   expect(setFlagVerdict).toHaveBeenCalledWith(streak.id, "confirmed");
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
 });
+
+it("puts an error streak below an error cascade that has all its steps", async () => {
+  const cascade: Flag = {
+    id: 5,
+    detector: "error_cascade",
+    step_positions: [0, 1, 2, 9],
+    summary:
+      "The error first seen at Step 1 came back at Steps 2, 3 and 10: ImportError",
+    verdict: null,
+  };
+  const streak: Flag = {
+    id: 6,
+    detector: "error_streak",
+    step_positions: [0, 1, 2],
+    summary: "Steps 1 to 3 failed one after another",
+    verdict: null,
+  };
+  vi.mocked(listFlags).mockResolvedValue([cascade, streak]);
+  render(
+    <MantineProvider theme={theme} cssVariablesResolver={resolver} env="test">
+      <MemoryRouter>
+        <RunFlagsPanel onSelectStep={vi.fn()} />
+      </MemoryRouter>
+    </MantineProvider>,
+  );
+
+  const cascadeRow = (await screen.findByText(cascade.summary)).closest("li")!;
+  expect(screen.getAllByRole("listitem")).toEqual([cascadeRow]);
+  expect(
+    within(cascadeRow).getByRole("button", {
+      name: "Also found by: error streak",
+    }),
+  ).toBeInstanceOf(HTMLButtonElement);
+});
