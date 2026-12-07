@@ -193,6 +193,21 @@ Decided by Can, 2026-12-06. Each decision can be reopened: change it here and sa
 | How do verdicts stay in sync? | The controls, timeline, centre AEN and panel use one flag request for the loaded run. Saving or undoing a verdict updates that shared result. Reading is public and saving a verdict uses the existing login. | Fewer requests (§4), undo (§2), and the existing login boundary (§5). |
 | When is there a starting point? | **Start here: Step N** appears when the outcome supplies a start position. The outcome's reason describes the button. | A reason from the recorded outcome gives the reader an evidence-based lead. |
 
+### Error cascade decisions (#26)
+
+Decided by Can, 2026-12-07. The detector is `backend/cascade.py`; it joins `DETECTORS` as `error_cascade`.
+
+| # | Question | Decision | Why | Rejected options |
+|---|---|---|---|---|
+| 1 | What is a cascade? | **One failure, and later failures that repeat the same error**, wherever they are in the run: successes may come between them. The chain's first step is its first failure | Neither error streak (consecutive only) nor rejected edits (edits only) finds an error the agent never fixed, such as run 1's 403 Forbidden at Steps 1, 29, 32 and 41 | Any error after a first one (every failed run would be one cascade) |
+| 2 | How are errors compared? | **NLP in two steps.** Information extraction: the key error line of each failed step (a traceback's last exception line, or a "not found" line) and its error type. Then text similarity: TF-IDF over character 3- to 5-grams (scikit-learn), compared by cosine | Local, deterministic and fast, so it runs on every request (§4) and can be tested; character n-grams survive changed line numbers and paths. The shared error line is the evidence a reader can check | A pretrained sentence model (more memory, error lines are not sentences, a later option); an LLM (slow, not deterministic, sends traces away; later with #54); exact text match (misses a changed line number) |
+| 3 | When do two errors match? | **Same error type and a cosine of at least 0.6 with the chain's first failure.** On run 1, repeats score 0.86 to 1.0, different errors of the same type 0.15, different types at most 0.41 | Precision over recall: a wrong flag costs more trust than a missed one. Comparing with the first failure, never the latest, keeps a chain from drifting | Comparing with the latest member (a chain can drift to another problem) |
+| 4 | How long is a chain? | **At least 3 failures**: the first and two repeats | One retry of a failed command is normal; two repeats mean the agent didn't fix it. Matches error streak's minimum | 2 (run 1's single ImportError retry at Steps 11 and 14 would be flagged) |
+| 5 | Which steps count? | **Failed steps other than edits** | Rejected edits are #23's, and the editor's message says nothing about the error the agent is chasing | Every failed step (an edit rejection would never match a traceback anyway, but would add noise) |
+| 6 | What does the flag say? | "The error first seen at Step N came back at Steps A, B and C: *key error line*", with every chain step as evidence | The flag links the chain (the ticket's criterion) and quotes the evidence (§2 plain words) | A similarity score in the summary (a number without meaning to the reader) |
+
+**Measuring it:** the confirmed and rejected verdicts on `error_cascade` flags give its precision, next to error streak's as the rule baseline.
+
 ### Comparison decisions (#20)
 
 Decided by Demir, 2026-12-06. Sketch: `Views_Components.pdf` (comparison). Each decision can be reopened: change it here and say why in the ticket that changes it.
