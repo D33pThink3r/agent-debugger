@@ -26,7 +26,12 @@ export function getAenTitle(aen: Aen): string {
 
 // A step's title by its position (from 0), as people count: "Step 1" first.
 export function getStepTitle(position: number): string {
-  return `Step ${position + 1}`;
+  return `Step ${stepNumber(position)}`;
+}
+
+// The task occupies AEN 0, so the displayed step number is also its AEN index.
+export function stepNumber(position: number): number {
+  return position + 1;
 }
 
 // A step in one line, to recognise it at a glance: a command's first line, or the first

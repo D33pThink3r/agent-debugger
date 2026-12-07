@@ -4,8 +4,8 @@
 
 /* The visible part. The padding keeps the playhead's grip inside it. */
 .viewport {
-  overflow: hidden;
-  padding-top: calc(var(--timeline-grip) / 2);
+  overflow: clip;
+  padding-top: calc(var(--timeline-grip) / 2 + var(--timeline-flag-height));
 }
 
 /* A window fades out at an edge where more steps are hidden. The mask's colour only sets
@@ -13,13 +13,20 @@
 .viewport[data-windowed] {
   --fade-start: 0px;
   --fade-end: 0px;
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    black var(--fade-start),
-    black calc(100% - var(--fade-end)),
-    transparent
-  );
+  mask-image:
+    linear-gradient(black, black),
+    linear-gradient(
+      to right,
+      transparent,
+      black var(--fade-start),
+      black calc(100% - var(--fade-end)),
+      transparent
+    );
+  /* Preserve full contrast in the flag strip. The wave below it fades at the edges. */
+  mask-size:
+    100% var(--timeline-flag-height),
+    100% 100%;
+  mask-repeat: no-repeat;
 }
 
 .viewport[data-more-start] {
@@ -58,6 +65,65 @@
   top: 0;
   inset-inline-start: var(--timeline-inset);
   overflow: visible;
+  pointer-events: none;
+}
+
+/* Failure flags have their own strip above the grip. Tied findings stack vertically. */
+.flags {
+  position: absolute;
+  bottom: calc(100% + var(--timeline-grip) / 2);
+  inset-inline: 0;
+  height: var(--timeline-flag-height);
+}
+
+/* The flag's pole stands on its step (--timeline-flag-pole, theme.ts). Near the end of the
+   shown part the target slides left by --flag-shift so all of it stays in view, and the
+   icon slides back by as much, so the pole stays on its step (Timeline.tsx). */
+.flagStack {
+  position: absolute;
+  bottom: 0;
+  translate: calc(-1 * (var(--timeline-flag-pole) + var(--flag-shift, 0px))) 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.flagStack svg {
+  translate: var(--flag-shift, 0px) 0;
+}
+
+.flagStack[hidden] {
+  display: none;
+}
+
+/* The icon sits at the bottom of its target, so its pole ends on the ticks' line. */
+.flagMarker {
+  composes: hoverSurface from "./hover.module.css";
+  display: grid;
+  place-items: end center;
+  width: var(--timeline-flag-target);
+  height: var(--timeline-flag-target);
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-text);
+}
+
+/* A rejected flag is skipped by Previous flag and Next flag, so it stays on the timeline
+   quieter: an outline flag (Timeline.tsx) in the unknown ink, 3.4:1 on the canvas, which
+   meets the 3:1 for graphics. Shape and the word in its label, not colour alone (§1). */
+.flagMarker[data-rejected] {
+  color: var(--mosaic-color-unknown);
+}
+
+.flagMarker:focus-visible {
+  outline-offset: -2px;
+}
+
+.evidenceTick {
+  position: absolute;
+  bottom: var(--timeline-tick-lift);
+  translate: -50% 0;
+  width: var(--timeline-tick-width);
+  height: var(--timeline-tick-height);
+  background: var(--mosaic-color-unknown);
   pointer-events: none;
 }
 

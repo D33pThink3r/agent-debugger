@@ -11,6 +11,7 @@ import {
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { listFlags, setFlagVerdict, type Flag } from "./api";
+import { useRunFlags } from "./flags";
 import { RunFlags } from "./RunFlags";
 import { resolver, theme } from "./theme";
 
@@ -30,6 +31,15 @@ beforeAll(() => {
 });
 
 afterEach(cleanup);
+
+function RunFlagsPanel({
+  onSelectStep,
+}: {
+  onSelectStep: (step: number) => void;
+}) {
+  const flags = useRunFlags(7);
+  return <RunFlags {...flags} centre={17} onSelectStep={onSelectStep} />;
+}
 
 it("puts a contained error streak below the rejected edits and keeps its controls available", async () => {
   const streak: Flag = {
@@ -74,7 +84,7 @@ it("puts a contained error streak below the rejected edits and keeps its control
   render(
     <MantineProvider theme={theme} cssVariablesResolver={resolver} env="test">
       <MemoryRouter>
-        <RunFlags runId={7} centre={17} onSelectStep={selectStep} />
+        <RunFlagsPanel onSelectStep={selectStep} />
       </MemoryRouter>
     </MantineProvider>,
   );

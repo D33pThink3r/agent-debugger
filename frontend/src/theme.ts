@@ -404,6 +404,15 @@ export const TIMELINE = {
   stripHeight: 10,
   segmentGap: 2, // between two segments of the strip
   notch: 5, // the notch under an error segment: its height and half its width
+  // A failure flag's later evidence steps, above the wave: a short stake, about as wide as
+  // the flag's pole and shorter, lifted as far as the pole ends above the strip's baseline,
+  // so ticks and poles stand on one line.
+  evidenceTick: { width: 1, height: 8, lift: 2 },
+  // A failure flag's marker: its pole is flagPole into its 24 px target (the pole is 5 of
+  // the icon's 24 units in, so 3.3 px into the 16 px icon, which starts 4 px into the
+  // target), and the flag's cloth ends flagCloth right of the pole (at 20 units).
+  flagPole: 7,
+  flagCloth: 10,
   // Each step gets at least this much room, so a step's own target is 24 px wide (§1
   // Targets). When a run doesn't fit, the timeline becomes a window that slides to keep
   // the playhead in the middle.

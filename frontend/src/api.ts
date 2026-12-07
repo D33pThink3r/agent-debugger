@@ -222,6 +222,17 @@ export function getRun(id: number): Promise<Run> {
   return request<Run>(`/api/runs/${id}`);
 }
 
+export interface OutcomeSummary {
+  start_step?: number | null; // zero-based position of the recommended step
+  start_reason?: string | null;
+}
+
+export function getRunOutcome(
+  id: number,
+): Promise<{ summary?: OutcomeSummary | null }> {
+  return request(`/api/runs/${id}/outcome`);
+}
+
 // How the two steps of a pair compare, by their step labels (backend/align.py).
 export type PairMatch = "same" | "different" | "only_a" | "only_b";
 

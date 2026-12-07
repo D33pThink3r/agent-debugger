@@ -3,15 +3,19 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent,
   type SyntheticEvent,
 } from "react";
-import { Box, Slider } from "@mantine/core";
+import { Box, Slider, Tooltip, UnstyledButton } from "@mantine/core";
 import { clamp, useElementSize } from "@mantine/hooks";
-import { getAenTitle, isTask, type Aen } from "./aens";
+import { IconFlag, IconFlagFilled } from "@tabler/icons-react";
+import { getAenTitle, isTask, stepNumber, type Aen } from "./aens";
+import type { Flag } from "./api";
+import { firstFlagStep, flagLabel } from "./flags";
 import { KINDS } from "./stepKinds";
 import { getResult } from "./stepResults";
-import { HAIRLINE, TARGET_SIZE, TIMELINE, WEIGHT } from "./theme";
+import { HAIRLINE, ICON, TARGET_SIZE, TIMELINE, WEIGHT } from "./theme";
 import classes from "./Timeline.module.css";
 import { getTimelineRows, waveBarHeight } from "./wave";
 import { ResultStrip } from "./WaveMarks";
@@ -22,6 +26,8 @@ interface TimelineProps {
   hovered: number | null; // the AEN under the pointer
   onChange: (index: number) => void;
   onHover: (index: number | null) => void;
+  flags: Flag[];
+  onSelectFlag: (flag: Flag) => void;
 }
 
 // The room at each end of the bar, so the playhead's grip stays inside it.
@@ -30,6 +36,19 @@ interface TimelineProps {
 const INSET = Math.max(TIMELINE.grip, TARGET_SIZE) / 2;
 // The wave, the strip and the notches under it.
 const { stripTop: STRIP_TOP, height: DRAWING_HEIGHT } = getTimelineRows(0);
+
+// How far a flag marker's target slides left so that all of it is inside the shown part
+// of the timeline, [start, end] in the content's px, while its pole stays on the step at
+// x. Its real span is x − flagPole to x − flagPole + 24. Null where it can't fit, so the
+// marker is hidden rather than clipped (§1 Targets: 24 px). It slides at most as far as
+// keeps the flag's cloth inside the target.
+const FLAG_MAX_SHIFT = TARGET_SIZE - TIMELINE.flagPole - TIMELINE.flagCloth;
+function getFlagShift(x: number, start: number, end: number): number | null {
+  const left = x - TIMELINE.flagPole;
+  const shift = Math.max(0, left + TARGET_SIZE - end);
+  if (shift > FLAG_MAX_SHIFT || left - shift < start) return null;
+  return shift;
+}
 
 // "Task", or a step's title and kind: what screen readers hear from the playhead.
 function getTimelineLabel(aen: Aen): string {
@@ -59,6 +78,8 @@ export function Timeline({
   hovered,
   onChange,
   onHover,
+  flags,
+  onSelectFlag,
 }: TimelineProps) {
   const { ref: viewportRef, width } = useElementSize<HTMLDivElement>();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -84,6 +105,21 @@ export function Timeline({
   // In a window the playhead stays in the middle on every step, even at the ends, and
   // the wave slides under it.
   const offset = windowed ? INSET + playhead - width / 2 : 0;
+  const flagMarks = useMemo(() => {
+    const starts = new Map<number, Flag[]>();
+    const ticks = new Set<number>();
+    let rows = 0;
+    for (const flag of flags) {
+      const step = firstFlagStep(flag);
+      const stack = starts.get(step) ?? [];
+      stack.push(flag);
+      starts.set(step, stack);
+      rows = Math.max(rows, stack.length);
+      for (const position of flag.step_positions.slice(1))
+        ticks.add(stepNumber(position));
+    }
+    return { starts, ticks: [...ticks], rows };
+  }, [flags]);
 
   // Until the bar is measured there is nothing to draw; its height is fixed, so nothing
   // moves when the drawing appears.
@@ -274,10 +310,18 @@ export function Timeline({
       // was a key, so focus during a press doesn't count.
       onFocus={(event) =>
         setKeyboardFocus(
-          !pressing.current && event.target.matches(":focus-visible"),
+          !pressing.current &&
+            event.target.matches(":focus-visible:not(button)"),
         )
       }
-      onKeyDown={() => setKeyboardFocus(true)}
+      onKeyDown={(event) => {
+        if (
+          event.target instanceof HTMLElement &&
+          !event.target.closest("button")
+        ) {
+          setKeyboardFocus(true);
+        }
+      }}
       onBlur={() => setKeyboardFocus(false)}
       style={{
         "--timeline-inset": `${INSET}px`,
@@ -289,6 +333,14 @@ export function Timeline({
         "--timeline-grip": `${TIMELINE.grip}px`,
         "--timeline-fade": `${TIMELINE.fade}px`,
         "--timeline-name-weight": WEIGHT.medium,
+        "--timeline-flag-target": `${TARGET_SIZE}px`,
+        "--timeline-flag-pole": `${TIMELINE.flagPole}px`,
+        // One row is kept even before the flags load, so the timeline doesn't grow when
+        // they arrive (§4 CLS). Only findings that share a start add rows.
+        "--timeline-flag-height": `${Math.max(1, flagMarks.rows) * TARGET_SIZE}px`,
+        "--timeline-tick-width": `${TIMELINE.evidenceTick.width}px`,
+        "--timeline-tick-height": `${TIMELINE.evidenceTick.height}px`,
+        "--timeline-tick-lift": `${TIMELINE.evidenceTick.lift}px`,
       }}
     >
       <div
@@ -299,6 +351,65 @@ export function Timeline({
           translate: `${-offset}px 0`,
         }}
       >
+        {flagMarks.rows > 0 && (
+          <div className={classes.flags}>
+            {flagMarks.ticks.map((step) => (
+              <span
+                key={step}
+                className={classes.evidenceTick}
+                style={{ left: INSET + step * pxPerAen }}
+                aria-hidden
+              />
+            ))}
+            {[...flagMarks.starts].map(([step, findings]) => {
+              const x = INSET + step * pxPerAen;
+              // Keyboard users can pan to the next window with the playhead or flag
+              // buttons. Show a marker only where its whole target fits.
+              const shift = getFlagShift(x, offset, offset + width);
+              return (
+                <div
+                  className={classes.flagStack}
+                  key={step}
+                  style={
+                    {
+                      left: x,
+                      "--flag-shift": `${shift ?? 0}px`,
+                    } as CSSProperties
+                  }
+                  hidden={shift === null}
+                >
+                  {findings.map((flag) => {
+                    const end = stepNumber(
+                      flag.step_positions[flag.step_positions.length - 1],
+                    );
+                    const range =
+                      step === end ? `Step ${step}` : `Steps ${step} to ${end}`;
+                    const rejected = flag.verdict === "rejected";
+                    const label = `Failure flag: ${flagLabel(flag).toLowerCase()}, ${range}${rejected ? ", rejected" : ""}`;
+                    const FlagIcon = rejected ? IconFlag : IconFlagFilled;
+                    return (
+                      <Tooltip
+                        key={flag.id}
+                        label={label}
+                        events={{ hover: true, focus: true, touch: false }}
+                      >
+                        <UnstyledButton
+                          className={classes.flagMarker}
+                          mod={{ rejected }}
+                          aria-label={label}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={() => onSelectFlag(flag)}
+                        >
+                          <FlagIcon {...ICON} aria-hidden />
+                        </UnstyledButton>
+                      </Tooltip>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        )}
         <svg
           className={classes.drawing}
           width={trackWidth}
