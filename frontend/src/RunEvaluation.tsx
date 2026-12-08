@@ -207,7 +207,7 @@ function ReferenceTests({ reference }: { reference: ReferenceFix }) {
         <TestIds label="Passed" ids={results.passed} />
       )}
       {results.not_reported.length > 0 && (
-        <TestIds label="Not reported" ids={results.not_reported} />
+        <TestIds label="Not reported or skipped" ids={results.not_reported} />
       )}
       {/* Its own heading, so the kept tests aren't read as target tests (§1 semantics). */}
       {(broke.length > 0 || keptCount !== 0) && (

@@ -308,12 +308,12 @@ Fill `outcome.summary`, from a pure function `summarize(outcome, steps, flags)` 
 
 | # | Rule | `category` | Headline (fill in the names) | `start_step` |
 | --- | --- | --- | --- | --- |
-| 1 | Solved | `solved` | "Solved: all hidden tests passed." | null |
-| 2 | Final patch present but has no non-scratch file, or patch empty | `no_code_change` | "The final patch changes no project code." | null |
-| 3 | Reference found; no non-scratch final-patch file is a non-ignored reference file | `other_files` | "The final patch changes {files}; the reference fix changes {files}." | latest `exact` matching edit of the first final-patch hunk, else null |
-| 4 | Reference found; a shared file, but no shared file has `overlaps` true | `other_region` | "{file} was changed about {distance} lines away from where the reference fix changes it." | latest `exact` matching edit of that file's hunk |
-| 5 | Reference found; all target tests passed and some kept test failed | `kept_test_broke` | "The target tests pass, but {n} test(s) that passed before now fail." | latest `exact` matching edit of any hunk |
-| 6 | Reference found; overlapping region; a target test failed | `target_test_failing` | "The change is where the reference fix is, but {test} still fails." | latest `exact` matching edit in the overlapping file |
+| 1 | Solved | `solved` | "Solved: all hidden tests passed" | null |
+| 2 | Final patch present but has no non-scratch file, or patch empty | `no_code_change` | "The final patch changes no project code" | null |
+| 3 | Reference found; no non-scratch final-patch file is a non-ignored reference file | `other_files` | "The final patch changes {files}; the reference fix changes {files}" | latest `exact` matching edit of the first final-patch hunk, else null |
+| 4 | Reference found; a shared file, but no shared file has `overlaps` true | `other_region` | "{file} was changed about {distance} lines away from where the reference fix changes it" | latest `exact` matching edit of that file's hunk |
+| 5 | Reference found; all target tests passed and some kept test failed | `kept_test_broke` | "The target tests pass, but {n} test(s) that passed before now fail" | latest `exact` matching edit of any hunk |
+| 6 | Reference found; overlapping region; a target test failed | `target_test_failing` | "The change is where the reference fix is, but {test} still fails" | latest `exact` matching edit in the overlapping file |
 
 `summary = {"category", "headline", "start_step", "start_reason", "evidence": [{"text", "steps": [positions], "hunk": {"path", "index"} | null, "test": id | null}]}`. `start_reason` says why ("Step 13 wrote the change that reached the final patch").
 
@@ -426,7 +426,7 @@ Extend the C2 section.
 - **Evidence list:** each line with buttons for its steps (select the step), its hunk (scroll to it) or its test (open its log line).
 - **Per hunk:** "Matching edit: Step 13" (and further candidates under "Other edits to this file", each with its `reason`); "Rejected attempts: Steps 16–35"; "No matching edit recorded" when empty. Selecting a step selects it on the run page.
 - **Reference tab:** beside "Final patch", a "Reference fix" tab showing the reference's hunks, ignored files under "Also changed by the reference (not compared)", and per file the comparison in words: "Same region", "About 800 lines apart", "Only in the final patch", "Only in the reference fix". `reference.found` false: "No reference fix for this task".
-- Target tests: passed, failed, "Not reported" for ids missing from the log; "Tests that broke" for `kept_failed`.
+- Target tests: passed, failed, "Not reported or skipped" for ids missing from the log or reported as SKIPPED or XPASS; "Tests that broke" for `kept_failed`.
 
 **Acceptance:** row 1001 shows the `other_region` headline, "Start here: Step 13", the hunk's matching edit Step 13 and rejected attempts 16–35, and "About 800 lines apart" on the reference tab. Row 0 shows `memset.py` "Only in the final patch" and `cli.py` "Only in the reference fix". A teammate can answer the four questions in section 1 for row 1001 from this page.
 
@@ -439,7 +439,7 @@ Extend the C2 section.
 In the comparison view (C1), add an "Outcome" strip above the aligned rows, read from both runs' `GET …/outcome`.
 
 - Per side: judgement, counts, and the final patch's files with, if A4 is merged, each file's comparison with the reference ("Same region" / "About 800 lines apart").
-- **Same test, both sides:** a list of test ids that appear in either evaluation; selecting one shows its status on each side ("Failed" / "Passed" / "Not reported").
+- **Same test, both sides:** a list of test ids that appear in either evaluation; selecting one shows its status on each side ("Failed" / "Passed" / "Not reported or skipped", the last for ids missing from that side's log or reported as SKIPPED or XPASS).
 - **Shared file:** for a file both final patches change, a button that shows both hunks one above the other.
 - Each hunk's matching edit is a link that selects that step in its column.
 

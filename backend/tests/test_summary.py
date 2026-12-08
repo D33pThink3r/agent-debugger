@@ -103,7 +103,7 @@ OTHER = "src/other.py"
 def test_rule_1_a_solved_run():
     summary = summarize(outcome([file(WIDGET, hunk(0, 10, 7, (4, "exact")))], solved=True), [], [])
 
-    assert headline_of(summary) == ("solved", "Solved: all hidden tests passed.", None)
+    assert headline_of(summary) == ("solved", "Solved: all hidden tests passed", None)
     assert summary["start_reason"] is None
 
 
@@ -123,7 +123,7 @@ def test_rule_2_no_project_code_changed(final):
 
     assert headline_of(summary) == (
         "no_code_change",
-        "The final patch changes no project code.",
+        "The final patch changes no project code",
         None,
     )
 
@@ -147,11 +147,11 @@ def test_rule_3_other_files_starts_at_the_first_hunks_exact_edit():
 
     assert headline_of(summary) == (
         "other_files",
-        f"The final patch changes {MEMSET}; the reference fix changes {CLI}.",
+        f"The final patch changes {MEMSET}; the reference fix changes {CLI}",
         9,
     )
     assert summary["start_reason"] == (
-        f"Matching edit: Step 10 wrote the lines that the final patch adds in {MEMSET} (hunk 1)."
+        f"Matching edit: Step 10 wrote the lines that the final patch adds in {MEMSET} (hunk 1)"
     )
 
 
@@ -164,7 +164,7 @@ def test_rule_3_names_every_file_and_starts_nowhere_without_an_exact_edit():
     assert headline_of(summary) == (
         "other_files",
         f"The final patch changes {WIDGET} and {OTHER}; "
-        "the reference fix changes a.py, b.py and c.py.",
+        "the reference fix changes a.py, b.py and c.py",
         None,
     )
     assert summary["start_reason"] is None
@@ -184,7 +184,7 @@ def test_rule_3_starts_at_the_first_named_file_with_a_hunk():
 
     assert headline_of(summary) == (
         "other_files",
-        f"The final patch changes {OTHER} and {WIDGET}; the reference fix changes {CLI}.",
+        f"The final patch changes {OTHER} and {WIDGET}; the reference fix changes {CLI}",
         5,
     )
     assert f"in {WIDGET} (hunk 1)" in summary["start_reason"]
@@ -206,12 +206,12 @@ def test_rule_4_other_region_names_the_file_and_the_rounded_distance():
     assert headline_of(summary) == (
         "other_region",
         f"{RANGESLIDER} was changed about 800 lines away from where the reference fix "
-        "changes it.",
+        "changes it",
         12,
     )
     assert summary["start_reason"] == (
         "Matching edit: Step 13 wrote the lines that the final patch adds in "
-        f"{RANGESLIDER} (hunk 1)."
+        f"{RANGESLIDER} (hunk 1)"
     )
 
 
@@ -227,7 +227,7 @@ def test_rule_4_starts_at_the_hunk_closest_to_the_reference_fix():
     # widget.py's second hunk (200-206) is 24 lines from 230; other.py is about 500 away.
     assert headline_of(summary) == (
         "other_region",
-        f"{WIDGET} was changed about 24 lines away from where the reference fix changes it.",
+        f"{WIDGET} was changed about 24 lines away from where the reference fix changes it",
         8,
     )
 
@@ -241,7 +241,7 @@ def test_rule_4_skips_a_shared_file_with_no_hunks():
 
     assert headline_of(summary) == (
         "other_region",
-        f"{OTHER} was changed about 57 lines away from where the reference fix changes it.",
+        f"{OTHER} was changed about 57 lines away from where the reference fix changes it",
         2,
     )
 
@@ -272,7 +272,7 @@ def test_rule_5_a_kept_test_broke():
 
     assert headline_of(summary) == (
         "kept_test_broke",
-        "The target tests pass, but 2 tests that passed before now fail.",
+        "The target tests pass, but 2 tests that passed before now fail",
         6,
     )
     assert "src/other.py (hunk 1)" in summary["start_reason"]
@@ -296,7 +296,7 @@ def test_rule_6_the_change_is_in_place_but_a_target_test_still_fails():
     # Only the first hunk overlaps the reference fix, so its edit is where to start.
     assert headline_of(summary) == (
         "target_test_failing",
-        "The change is where the reference fix is, but t1 still fails.",
+        "The change is where the reference fix is, but t1 still fails",
         20,
     )
 
@@ -306,7 +306,7 @@ def test_rule_6_counts_the_other_failed_target_tests():
     ref = reference(file(CLI, hunk(0, 14, 12)), targets=("a", "b", "c"), failed=("a", "b", "c"))
 
     assert summarize(outcome(final, ref), [], [])["headline"] == (
-        "The change is where the reference fix is, but a and 2 other target tests still fail."
+        "The change is where the reference fix is, but a and 2 other target tests still fail"
     )
 
 
@@ -320,9 +320,9 @@ def test_a_final_patch_cut_short_has_no_category_but_keeps_its_evidence():
     assert summary["start_reason"] is None
     assert [line["text"] for line in summary["evidence"]] == [
         "Target test failed in the hidden tests: t1",
-        f"The final patch's hunk 1 in {MEMSET} matches the edit at Step 6.",
-        "The final patch was cut short, so it may change more than shown.",
-        f"{CLI} doesn't appear in any recorded output of the run.",
+        f"The final patch's hunk 1 in {MEMSET} matches the edit at Step 6",
+        "The final patch was cut short, so it may change more than shown",
+        f"{CLI} doesn't appear in any recorded output of the run",
     ]
 
 
@@ -393,18 +393,18 @@ def test_the_evidence_lists_each_true_line_in_order():
     assert summary["evidence"] == [
         {"text": "Target test failed in the hidden tests: t1", "steps": [], "hunk": None,
          "test": "t1"},
-        {"text": f"The final patch's hunk 1 in {WIDGET} matches the edit at Step 4.",
+        {"text": f"The final patch's hunk 1 in {WIDGET} matches the edit at Step 4",
          "steps": [3], "hunk": {"path": WIDGET, "index": 0}, "test": None},
         {"text": f"{CLI} was shown at Step 1 and opened at Step 2 but never edited with "
-                 "the editor.",
+                 "the editor",
          "steps": [0, 1], "hunk": None, "test": None},
         {"text": "Failure flag: The editor rejected 3 edit attempts.", "steps": [4, 5, 6],
          "hunk": None, "test": None},
         {"text": "Failure flag: An error came back.", "steps": [10, 12], "hunk": None,
          "test": None},
-        {"text": "The run was cut off because its history got too long.", "steps": [],
+        {"text": "The run was cut off because its history got too long", "steps": [],
          "hunk": None, "test": None},
-        {"text": "The final patch also adds reproduce.py.", "steps": [], "hunk": None,
+        {"text": "The final patch also adds reproduce.py", "steps": [], "hunk": None,
          "test": None},
     ]
 
@@ -423,7 +423,7 @@ def reference_file_lines(
     return [
         (line["text"], line["steps"])
         for line in summary["evidence"]
-        if line["text"] != "The final patch was cut short, so it may change more than shown."
+        if line["text"] != "The final patch was cut short, so it may change more than shown"
     ]
 
 
@@ -431,20 +431,20 @@ def test_a_reference_file_shown_but_never_opened():
     assert reference_file_lines([
         step("command", "ls", "README.md"),
         step("command", "grep -rn main", "./lexicon/cli.py:12:def main():\nmycli.py:1:x"),
-    ]) == [(f"{CLI} was shown at Step 2 and never opened.", [1])]
+    ]) == [(f"{CLI} was shown at Step 2 and never opened", [1])]
 
 
 def test_a_reference_file_opened_where_it_was_first_shown():
     assert reference_file_lines([
         step("command", "open lexicon/cli.py", "[File: /lexicon/lexicon/cli.py (90 lines total)]"),
-    ]) == [(f"{CLI} was opened at Step 1 but never edited with the editor.", [0])]
+    ]) == [(f"{CLI} was opened at Step 1 but never edited with the editor", [0])]
 
 
 def test_a_reference_file_that_no_output_shows():
     """A path that only ends like the file's, such as mylexicon/cli.py, isn't the file."""
     assert reference_file_lines([
         step("command", "ls", "/repo/mylexicon/cli.py\nlexicon/cli.pyc"),
-    ]) == [(f"{CLI} doesn't appear in any recorded output of the run.", [])]
+    ]) == [(f"{CLI} doesn't appear in any recorded output of the run", [])]
 
 
 def test_a_reference_file_changed_but_left_out_of_the_final_patch():
@@ -453,7 +453,7 @@ def test_a_reference_file_changed_but_left_out_of_the_final_patch():
         step("command", "open lexicon/cli.py", header),
         step("edit", "edit 1:1\nx = 1\nend_of_edit", header + "\nFile updated."),
         step("edit", "edit 1:1\nx = 2\nend_of_edit", None, result="unknown"),
-    ]) == [(f"{CLI} was changed at Step 2, but the final patch doesn't change it.", [1])]
+    ]) == [(f"{CLI} was changed at Step 2, but the final patch doesn't change it", [1])]
 
 
 def test_a_reference_file_edited_only_without_a_recorded_output():
@@ -463,7 +463,7 @@ def test_a_reference_file_edited_only_without_a_recorded_output():
         step("edit", "edit 1:1\nx = 2\nend_of_edit", None, result="unknown"),
     ]) == [
         (f"{CLI} was edited at Step 2 with no recorded output; "
-         "the final patch doesn't change it.", [1]),
+         "the final patch doesn't change it", [1]),
     ]
 
 
@@ -477,7 +477,7 @@ def test_a_reference_file_edited_with_an_output_but_no_known_result():
              result="unknown"),
     ]) == [
         (f"{CLI} was edited at Step 2 but its result isn't known; "
-         "the final patch doesn't change it.", [1]),
+         "the final patch doesn't change it", [1]),
     ]
 
 
@@ -486,14 +486,14 @@ def test_a_failed_create_of_a_reference_file_is_not_a_change():
     assert reference_file_lines([
         step("function_call", "create lexicon/cli.py", header + "\nError: File already exists",
              result="error"),
-    ]) == [(f"{CLI} was opened at Step 1 but never edited with the editor.", [0])]
+    ]) == [(f"{CLI} was opened at Step 1 but never edited with the editor", [0])]
 
 
 def test_a_successful_create_of_a_reference_file_is_a_change():
     header = "[File: /repo/lexicon/cli.py (1 lines total)]"
     assert reference_file_lines([
         step("function_call", "create lexicon/cli.py", header + "\n1:"),
-    ]) == [(f"{CLI} was changed at Step 1, but the final patch doesn't change it.", [0])]
+    ]) == [(f"{CLI} was changed at Step 1, but the final patch doesn't change it", [0])]
 
 
 @pytest.mark.parametrize(
@@ -516,7 +516,7 @@ def test_a_cut_short_final_patch_keeps_the_lines_about_unchanged_reference_files
     assert reference_file_lines(
         [step("command", "open lexicon/cli.py", "[File: /repo/lexicon/cli.py (90 lines total)]")],
         patch_status="truncated",
-    ) == [(f"{CLI} was opened at Step 1 but never edited with the editor.", [0])]
+    ) == [(f"{CLI} was opened at Step 1 but never edited with the editor", [0])]
 
 
 def flag(id: int, detector: str, positions: list[int], verdict: str | None = None) -> dict:
@@ -553,7 +553,7 @@ def test_an_error_streak_not_inside_a_listed_flag_stays(flags):
 def test_flags_that_could_not_be_read_are_named():
     evidence = summarize(outcome(None), [], None)["evidence"]
 
-    assert [line["text"] for line in evidence] == ["The run's failure flags couldn't be read."]
+    assert [line["text"] for line in evidence] == ["The run's failure flags couldn't be read"]
 
 
 def test_a_swe_chat_run_has_only_its_flags_as_evidence():
@@ -584,7 +584,7 @@ def test_row_1001_changed_rangeslider_py_about_800_lines_from_the_reference_fix(
     assert headline_of(summary) == (
         "other_region",
         f"{RANGESLIDER} was changed about 800 lines away from where the reference fix "
-        "changes it.",
+        "changes it",
         12,
     )
     assert summary["start_reason"].startswith("Matching edit: Step 13 wrote")
@@ -592,7 +592,7 @@ def test_row_1001_changed_rangeslider_py_about_800_lines_from_the_reference_fix(
         "test/test_widget_rangeslider.py::RangeSliderWidgetTest::test_invalid_range"
     )
     assert summary["evidence"][1] == {
-        "text": f"The final patch's hunk 1 in {RANGESLIDER} matches the edit at Step 13.",
+        "text": f"The final patch's hunk 1 in {RANGESLIDER} matches the edit at Step 13",
         "steps": [12], "hunk": {"path": RANGESLIDER, "index": 0}, "test": None,
     }
     # The error streak on Steps 16 to 35 lies inside the rejected-edits flag, so it is
@@ -601,8 +601,8 @@ def test_row_1001_changed_rangeslider_py_about_800_lines_from_the_reference_fix(
     assert "The editor rejected 20 edit attempts" in flag_line["text"]
     assert flag_line["steps"] == list(range(15, 35))  # Steps 16 to 35
     assert texts[-2:] == [
-        "The run was cut off because its history got too long.",
-        "The final patch also adds reproduce.py.",
+        "The run was cut off because its history got too long",
+        "The final patch also adds reproduce.py",
     ]
 
 
@@ -611,7 +611,7 @@ def test_row_1000_is_solved(database):
     database["runs"][run_id]["solved"] = True  # its target in the dataset
 
     assert headline_of(summary_of(database, run_id)) == (
-        "solved", "Solved: all hidden tests passed.", None,
+        "solved", "Solved: all hidden tests passed", None,
     )
 
 
@@ -621,7 +621,7 @@ def test_rows_0_to_2_changed_other_files_than_the_reference_fix(database, row):
 
     assert summary["category"] == "other_files"
     assert summary["headline"] == (
-        f"The final patch changes {MEMSET}; the reference fix changes {CLI}."
+        f"The final patch changes {MEMSET}; the reference fix changes {CLI}"
     )
     assert len([line for line in summary["evidence"] if line["test"]]) == 5
 
@@ -648,7 +648,7 @@ def test_a_failing_detector_leaves_the_outcome_shown_and_says_so(database, monke
     assert summary["category"] == "other_region"
     texts = [line["text"] for line in summary["evidence"]]
     assert not [text for text in texts if text.startswith("Failure flag")]
-    assert "The run's failure flags couldn't be read." in texts
+    assert "The run's failure flags couldn't be read" in texts
 
 
 def test_a_database_down_while_saving_flags_still_answers_503(database, monkeypatch):

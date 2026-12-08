@@ -83,6 +83,8 @@ def first_edit_error(output: str) -> str:
     # A file preview begins a separate section, even when no diagnostic was printed.
     if line.startswith(("This is how your edit", "This is the original code", "[File: ")):
         return ""
+    # The editor lists its diagnostics with a dash ("- E999 SyntaxError: ..."): drop it.
+    line = line.removeprefix("- ").strip()
     return line if len(line) <= 100 else line[:99] + "…"
 
 
@@ -97,11 +99,11 @@ def detect_rejected_edits(steps: list[dict]) -> list[Finding]:
         if len(stretch) >= REJECTED_EDITS_MIN:
             summary = (
                 f"The editor rejected {len(stretch)} edit attempts in "
-                f"{stretch_file or 'the open file'}, {describe_steps(stretch)}."
+                f"{stretch_file or 'the open file'}, {describe_steps(stretch)}"
             )
             error = first_edit_error(first_rejection)
             if error:
-                summary += " First error: " + error
+                summary += ". First error: " + error
             findings.append(Finding(REJECTED_EDITS, list(stretch), summary))
         stretch.clear()
 

@@ -23,7 +23,7 @@ const DETAILS_KEY = "mosaic-evaluation-open";
 const rangeslider = "pygame_menu/widgets/widget/rangeslider.py";
 const testId =
   "test/test_widget_rangeslider.py::RangeSliderWidgetTest::test_invalid_range";
-const headline1001 = `${rangeslider} was changed about 800 lines away from where the reference fix changes it.`;
+const headline1001 = `${rangeslider} was changed about 800 lines away from where the reference fix changes it`;
 // Positions 15 to 34 (Steps 16–35) rejected, position 35 (Step 36) with no output.
 const rejected1001 = [
   ...Array.from({ length: 20 }, (_, i) => ({
@@ -151,7 +151,7 @@ const row1001: RunOutcome = {
         test: testId,
       },
       {
-        text: `The final patch's hunk 1 in ${rangeslider} matches the edit at Step 13.`,
+        text: `The final patch's hunk 1 in ${rangeslider} matches the edit at Step 13`,
         steps: [12],
         hunk: { path: rangeslider, index: 0 },
         test: null,
@@ -163,13 +163,13 @@ const row1001: RunOutcome = {
         test: null,
       },
       {
-        text: "The run was cut off because its history got too long.",
+        text: "The run was cut off because its history got too long",
         steps: [],
         hunk: null,
         test: null,
       },
       {
-        text: "The final patch also adds reproduce.py.",
+        text: "The final patch also adds reproduce.py",
         steps: [],
         hunk: null,
         test: null,
@@ -503,7 +503,7 @@ const row0: RunOutcome = {
   summary: {
     category: "other_files",
     headline:
-      "The final patch changes lexicon/providers/memset.py; the reference fix changes lexicon/cli.py.",
+      "The final patch changes lexicon/providers/memset.py; the reference fix changes lexicon/cli.py",
     start_step: null,
     start_reason: null,
     evidence: [],
@@ -522,9 +522,9 @@ it("places row 0's memset.py and cli.py and names its unreported and broken test
   const cli = within(panel).getByText("lexicon/cli.py");
   expect(cli.nextElementSibling?.textContent).toBe("Only in the reference fix");
   expect(
-    within(screen.getByRole("list", { name: "Not reported" })).getByText(
-      "tests/test_output.py::test_other",
-    ),
+    within(
+      screen.getByRole("list", { name: "Not reported or skipped" }),
+    ).getByText("tests/test_output.py::test_other"),
   ).toBeTruthy();
   expect(
     within(screen.getByRole("list", { name: "Tests that broke" })).getByText(
@@ -555,7 +555,7 @@ it("says Same region for row 1000 and shows no headline for a solved run", async
     },
     summary: {
       category: "solved",
-      headline: "Solved: all hidden tests passed.",
+      headline: "Solved: all hidden tests passed",
       start_step: null,
       start_reason: null,
       evidence: [],
@@ -563,7 +563,7 @@ it("says Same region for row 1000 and shows no headline for a solved run", async
   });
   open();
   expect(await screen.findByText("Solved")).toBeTruthy();
-  expect(screen.queryByText("Solved: all hidden tests passed.")).toBeNull();
+  expect(screen.queryByText("Solved: all hidden tests passed")).toBeNull();
   expect(screen.queryByRole("list", { name: "Evidence" })).toBeNull();
   expect(
     within(screen.getByRole("list", { name: "Passed" })).getByText(testId),

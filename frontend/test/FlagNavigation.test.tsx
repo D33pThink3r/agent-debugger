@@ -243,6 +243,8 @@ it.each(["marker", "Next flag"])(
   10_000,
 );
 
+// The graph page loads lazily, so the test gets its own 10 s limit: waiting for the graph
+// can take up to 4 s, close to the default 5 s.
 it("orders tied findings, then opens and focuses a finding inside the collapsed disclosure", async () => {
   const errorStreak: Flag = {
     id: 1,
@@ -263,7 +265,7 @@ it("orders tied findings, then opens and focuses a finding inside the collapsed 
     // and it moves into the graph's layout as new elements once the graph arrives, so the
     // links below would go stale. The card's toggle (open by default) is rendered only by
     // the loaded graph.
-    await screen.findByRole("button", { name: /Hide step/ });
+    await screen.findByRole("button", { name: /Hide step/ }, { timeout: 4000 });
     await waitFor(() => expect(flagButton("Next").disabled).toBe(false));
     fireEvent.click(flagButton("Next"));
     const step = await screen.findByRole("list", {
@@ -305,7 +307,7 @@ it("orders tied findings, then opens and focuses a finding inside the collapsed 
     run.unmount();
     Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   }
-});
+}, 10_000);
 
 it("restores the run's step when going back after jumping to a different flag on the graph", async () => {
   vi.mocked(listFlags).mockResolvedValue([lastStepFlag, rejectedEdits]);
