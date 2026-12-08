@@ -355,7 +355,11 @@ export function RunView({ run, route }: RunViewProps) {
 
         {route === "run" && (
           <>
-            <RunEvaluation state={outcome} reload={reloadOutcome} />
+            <RunEvaluation
+              state={outcome}
+              reload={reloadOutcome}
+              onSelectStep={startAtStep}
+            />
             {/* Cards and arrows sit in a band whose height depends only on the screen, so the
               arrows stay put while stepping through (§2 Nielsen: consistency with
               standards; controls don't move). The band fills the room the screen has, and

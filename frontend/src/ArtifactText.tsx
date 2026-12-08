@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Code, Group, Stack, Text } from "@mantine/core";
-import { getArtifact, type ArtifactName } from "./api";
+import { getArtifact, type ReadableArtifact } from "./api";
 import { ErrorMessage } from "./ErrorMessage";
 import { StatusLine } from "./StatusLine";
 import { CODE_TEXT, SECONDARY_BUTTON, WRAP } from "./theme";
@@ -22,7 +22,7 @@ interface Passage {
 // fixed number of those characters, regardless of the returned JS string length.
 async function readPage(
   runId: number,
-  name: ArtifactName,
+  name: ReadableArtifact,
   offset: number,
   signal: AbortSignal,
 ): Promise<Passage> {
@@ -37,7 +37,7 @@ async function readPage(
 // line page i (of LINE_PAGE characters) starts in; later tests resume from it.
 async function findLine(
   runId: number,
-  name: ArtifactName,
+  name: ReadableArtifact,
   line: number,
   signal: AbortSignal,
   pageLines?: number[],
@@ -85,7 +85,7 @@ export function RecordedText({ children }: { children: string }) {
 
 interface ArtifactProps {
   runId: number;
-  name: ArtifactName;
+  name: ReadableArtifact;
   line?: number;
   pageLines?: number[];
 }
@@ -179,17 +179,19 @@ function PassageView({
 // screen it wraps between its parts rather than inside a word, and its first part stays on
 // the line of the disclosure triangle. It marks each break with a NUL rather than splitting
 // with a lookbehind, which Safari before 16.4 can't parse.
-function breakAtSeparators(id: string) {
+export function breakAtSeparators(id: string) {
   return id
     .replace(/(::|\/|\.)/g, "$1\u0000")
     .split("\u0000")
     .flatMap((part, index) => (index ? [<wbr key={index} />, part] : [part]));
 }
 
+// id is the disclosure's, so the evidence list can open and scroll to it (RunEvaluation).
 export function ArtifactText({
   label,
+  id,
   ...props
-}: ArtifactProps & { label: string }) {
+}: ArtifactProps & { label: string; id?: string }) {
   const [open, setOpen] = useState(false);
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const summaryRef = useRef<HTMLElement>(null);
@@ -202,6 +204,7 @@ export function ArtifactText({
   return (
     <details
       ref={detailsRef}
+      id={id}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary ref={summaryRef} style={WRAP}>
