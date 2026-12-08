@@ -192,7 +192,7 @@ The task's correct patch, from nebius/SWE-bench-extra on Hugging Face (its `patc
 _Avoid_: Gold patch, solution, correct answer, ground truth (in the UI)
 
 **Target test**:
-A hidden test the reference fix makes pass: one of the task's `FAIL_TO_PASS` tests. Matched to the evaluation log's tests by its exact id: passed, failed, or not reported.
+A hidden test the reference fix makes pass: one of the task's `FAIL_TO_PASS` tests. Matched to the evaluation log's tests by its exact id: passed, failed, or not reported or skipped (missing from the log, or reported as SKIPPED or XPASS).
 _Avoid_: Failing test (it may pass), F2P (in the UI)
 
 **Kept test**:

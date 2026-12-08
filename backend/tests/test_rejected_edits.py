@@ -7,7 +7,7 @@ import pytest
 
 import db
 from conftest import client
-from flags import Finding, find_flags
+from flags import Finding, find_flags, first_edit_error
 from parse import get_kind
 from result import SYNTAX_ERROR, get_result
 
@@ -33,6 +33,17 @@ def rejected_edits(steps: list[dict]) -> list[Finding]:
     return [flag for flag in find_flags(steps) if flag.detector == "rejected_edits"]
 
 
+def test_the_first_edit_error_of_row_1001_drops_its_list_dash():
+    output = json.loads(
+        (FIXTURES / "pygame-menu-357-row-1001-outputs.json").read_text(encoding="utf-8")
+    )["outputs"][15]
+
+    assert "ERRORS:\n- E999 SyntaxError" in output
+    assert first_edit_error(output) == (
+        "E999 SyntaxError: unterminated string literal (detected at line 105)"
+    )
+
+
 def test_nebius_row_1001_flags_twenty_recorded_rejected_edits():
     commands = json.loads(
         (FIXTURES / "pygame-menu-357-commands.json").read_text(encoding="utf-8")
@@ -53,7 +64,7 @@ def test_nebius_row_1001_flags_twenty_recorded_rejected_edits():
             list(range(15, 35)),
             "The editor rejected 20 edit attempts in "
             "/pygame-menu/pygame_menu/widgets/widget/rangeslider.py, Steps 16 to 35. "
-            "First error: - E999 SyntaxError: unterminated string literal (detected at line 105)",
+            "First error: E999 SyntaxError: unterminated string literal (detected at line 105)",
         )
     ]
 
@@ -71,7 +82,7 @@ def test_rejected_edits_in_different_line_ranges_form_one_finding():
         Finding(
             "rejected_edits",
             [2, 3, 4],
-            "The editor rejected 3 edit attempts in src/new.py, Steps 3 to 5.",
+            "The editor rejected 3 edit attempts in src/new.py, Steps 3 to 5",
         )
     ]
 
@@ -132,12 +143,12 @@ def test_a_new_file_in_the_latest_earlier_output_starts_a_new_stretch():
         Finding(
             "rejected_edits",
             [1, 2, 3],
-            "The editor rejected 3 edit attempts in a.py, Steps 2 to 4.",
+            "The editor rejected 3 edit attempts in a.py, Steps 2 to 4",
         ),
         Finding(
             "rejected_edits",
             [4, 5, 6],
-            "The editor rejected 3 edit attempts in b.py, Steps 5 to 7.",
+            "The editor rejected 3 edit attempts in b.py, Steps 5 to 7",
         ),
     ]
 
@@ -147,8 +158,9 @@ def test_a_new_file_in_the_latest_earlier_output_starts_a_new_stretch():
     [
         ("", ""),
         ("\r\nThis is how your edit would have looked if applied", ""),
-        ("\r\n  - E999 SyntaxError\r\nAnother error", " First error: - E999 SyntaxError"),
-        ("x" * 120, " First error: " + "x" * 99 + "…"),
+        ("\r\n  - E999 SyntaxError\r\nAnother error", ". First error: E999 SyntaxError"),
+        ("-   E999 a - b", ". First error: E999 a - b"),
+        ("x" * 120, ". First error: " + "x" * 99 + "…"),
     ],
 )
 def test_unknown_file_summary_appends_only_the_first_error_line(error_section, suffix):
@@ -161,7 +173,7 @@ def test_unknown_file_summary_appends_only_the_first_error_line(error_section, s
         Finding(
             "rejected_edits",
             [0, 1, 2],
-            "The editor rejected 3 edit attempts in the open file, Steps 1 to 3." + suffix,
+            "The editor rejected 3 edit attempts in the open file, Steps 1 to 3" + suffix,
         )
     ]
 
@@ -211,7 +223,7 @@ def test_rejected_edit_flag_and_existing_error_streak_keep_separate_verdicts(mon
         "id": 2,
         "detector": "rejected_edits",
         "step_positions": [0, 1, 2],
-        "summary": "The editor rejected 3 edit attempts in the open file, Steps 1 to 3.",
+        "summary": "The editor rejected 3 edit attempts in the open file, Steps 1 to 3",
         "verdict": None,
     }
 

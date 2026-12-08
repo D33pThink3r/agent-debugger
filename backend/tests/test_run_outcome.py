@@ -337,7 +337,7 @@ def test_the_outcome_of_a_dataset_run(database):
             "start_step": None,
             "start_reason": None,
             "evidence": [
-                {"text": "The run was cut off because its history got too long.",
+                {"text": "The run was cut off because its history got too long",
                  "steps": [], "hunk": None, "test": None},
             ],
         },

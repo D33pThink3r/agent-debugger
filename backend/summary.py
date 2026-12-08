@@ -33,9 +33,9 @@ EXIT_CONTEXT = "exit_context"
 # The detectors whose flag an error streak inside it is folded under, as STREAK_PARENTS in
 # frontend/src/flags.ts.
 STREAK_PARENTS = (REJECTED_EDITS, ERROR_CASCADE)
-CUT_OFF = "The run was cut off because its history got too long."
-PATCH_CUT_SHORT = "The final patch was cut short, so it may change more than shown."
-FLAGS_UNREADABLE = "The run's failure flags couldn't be read."
+CUT_OFF = "The run was cut off because its history got too long"
+PATCH_CUT_SHORT = "The final patch was cut short, so it may change more than shown"
+FLAGS_UNREADABLE = "The run's failure flags couldn't be read"
 
 
 def shown_step(position: int) -> str:
@@ -83,7 +83,7 @@ def start_at(places: list[tuple[str, list[dict]]]) -> tuple[int | None, str | No
     position, path, index = latest
     return position, (
         f"Matching edit: {shown_step(position)} wrote the lines that the final patch adds "
-        f"in {path} (hunk {index + 1})."
+        f"in {path} (hunk {index + 1})"
     )
 
 
@@ -108,14 +108,14 @@ def choose_category(outcome: dict) -> dict | None:
         # SWE-chat's solved is an AI's score: no rule here is certain about it.
         return None
     if judgement["solved"] is True:
-        return category("solved", "Solved: all hidden tests passed.")
+        return category("solved", "Solved: all hidden tests passed")
     if patch_cut_short(outcome):
         # Only the final patch's start is stored: it may change more files and regions.
         return None
 
     files = project_files(outcome)
     if files is not None and not files:
-        return category("no_code_change", "The final patch changes no project code.")
+        return category("no_code_change", "The final patch changes no project code")
 
     comparison = outcome["reference_comparison"]
     reference = outcome["reference"]
@@ -141,7 +141,7 @@ def choose_category(outcome: dict) -> dict | None:
         return category(
             "other_files",
             f"The final patch changes {join(in_final)}; "
-            f"the reference fix changes {join(in_reference)}.",
+            f"the reference fix changes {join(in_reference)}",
             position,
             reason,
         )
@@ -166,7 +166,7 @@ def choose_category(outcome: dict) -> dict | None:
         return category(
             "other_region",
             f"{path} was changed {about(distance)} away from where the reference fix "
-            "changes it.",
+            "changes it",
             position,
             reason,
         )
@@ -186,7 +186,7 @@ def choose_category(outcome: dict) -> dict | None:
         position, reason = start_at([(file["path"], file["hunks"]) for file in files])
         return category(
             "kept_test_broke",
-            f"The target tests pass, but {broke} {tests}.",
+            f"The target tests pass, but {broke} {tests}",
             position,
             reason,
         )
@@ -210,7 +210,7 @@ def choose_category(outcome: dict) -> dict | None:
         position, reason = start_at([(path, hunks)])
         return category(
             "target_test_failing",
-            f"The change is where the reference fix is, but {fails}.",
+            f"The change is where the reference fix is, but {fails}",
             position,
             reason,
         )
@@ -270,7 +270,7 @@ def matched_hunks(outcome: dict) -> list[dict]:
             lines.append(
                 evidence_line(
                     f"The final patch's hunk {hunk['index'] + 1} in {file['path']} "
-                    f"matches the edit at {shown_step(position)}.",
+                    f"matches the edit at {shown_step(position)}",
                     steps=[position],
                     hunk={"path": file["path"], "index": hunk["index"]},
                 )
@@ -322,7 +322,7 @@ def unchanged_reference_files(outcome: dict, steps: list[dict]) -> list[dict]:
                 last = applied[-1]["position"]
                 text = (
                     f"{path} was changed at {shown_step(last)}, "
-                    "but the final patch doesn't change it."
+                    "but the final patch doesn't change it"
                 )
             else:
                 # Edits whose result is unknown: no output, or one without "File updated".
@@ -335,7 +335,7 @@ def unchanged_reference_files(outcome: dict, steps: list[dict]) -> list[dict]:
                 )
                 text = (
                     f"{path} was edited at {shown_step(last)} {how}; "
-                    "the final patch doesn't change it."
+                    "the final patch doesn't change it"
                 )
             lines.append(evidence_line(text, steps=[last]))
             continue
@@ -351,16 +351,16 @@ def unchanged_reference_files(outcome: dict, steps: list[dict]) -> list[dict]:
             None,
         )
         if shown is None:
-            text, cited = f"{path} doesn't appear in any recorded output of the run.", []
+            text, cited = f"{path} doesn't appear in any recorded output of the run", []
         elif opened is None:
-            text, cited = f"{path} was shown at {shown_step(shown)} and never opened.", [shown]
+            text, cited = f"{path} was shown at {shown_step(shown)} and never opened", [shown]
         elif opened == shown:
-            text = f"{path} was opened at {shown_step(opened)} but never edited with the editor."
+            text = f"{path} was opened at {shown_step(opened)} but never edited with the editor"
             cited = [opened]
         else:
             text = (
                 f"{path} was shown at {shown_step(shown)} and opened at {shown_step(opened)} "
-                "but never edited with the editor."
+                "but never edited with the editor"
             )
             cited = [shown, opened]
         lines.append(evidence_line(text, steps=cited))
@@ -395,7 +395,7 @@ def scratch_files(outcome: dict) -> list[dict]:
     scratch = [file["path"] for file in patch["files"] if file["scratch"]]
     if not scratch:
         return []
-    return [evidence_line(f"The final patch also adds {join(scratch)}.")]
+    return [evidence_line(f"The final patch also adds {join(scratch)}")]
 
 
 def summarize(outcome: dict, steps: list[dict], flags: list[dict] | None) -> dict:
