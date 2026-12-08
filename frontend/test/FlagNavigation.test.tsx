@@ -426,6 +426,26 @@ it("shows no flag buttons, Start here or timeline on the compact graph page", as
   expect(screen.queryByRole("slider", { name: "Timeline" })).toBeNull();
 });
 
+// #56: the compact graph page scrolls, and the Flags panel sits under the graph, open or
+// hidden as it was last left.
+it("shows the Flags panel, hidden as last left, on the compact graph page", async () => {
+  responsiveViewport(true);
+  localStorage.setItem("mosaic-flags-open", "false");
+  try {
+    openRun("/runs/7/graph");
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Flags" }),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("button", { name: /Show flags/ })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+  } finally {
+    localStorage.removeItem("mosaic-flags-open");
+  }
+});
+
 it.each([
   [12, 13],
   [0, 1],

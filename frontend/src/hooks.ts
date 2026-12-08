@@ -11,7 +11,7 @@ import {
   useReducedMotion,
 } from "@mantine/hooks";
 import { useLocation, useNavigationType, useSearchParams } from "react-router";
-import { readStep, STEP_PARAM, writeStep } from "./routes";
+import { matchRunRoute, readStep, STEP_PARAM, writeStep } from "./routes";
 import { TOUCH_QUERIES } from "./theme";
 
 // How long the centre AEN rests before the address follows it, in ms. Browsers ignore
@@ -155,6 +155,14 @@ export function useCompactGraph() {
   const portrait = useMediaQuery(TOUCH_QUERIES.portrait, undefined, options);
   const compact = narrow || sideways;
   return { compact, upright: compact && portrait } as const;
+}
+
+// Whether the open page is the compact graph page, for the app's navbar, which is smaller
+// there and scrolls away with the page (#56).
+export function useCompactGraphPage(): boolean {
+  const { pathname } = useLocation();
+  const { compact } = useCompactGraph();
+  return compact && matchRunRoute(pathname) === "graph";
 }
 
 // The newest request's status, and the data of the last request that worked. The data stays

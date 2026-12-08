@@ -11,7 +11,7 @@ import {
   type RunSide,
 } from "./comparison";
 import { ErrorMessage } from "./ErrorMessage";
-import { usePhone, useRememberedOpen } from "./hooks";
+import { useCompactGraphPage, usePhone, useRememberedOpen } from "./hooks";
 import { PANEL_ICONS, PanelToggle } from "./PanelToggle";
 import { hasMissingRun, useRunList } from "./runList";
 import {
@@ -30,10 +30,13 @@ import classes from "./RunSidebar.module.css";
 // The run sidebar's state, for App's AppShell. A wider screen keeps the choice between
 // visits, read before the first paint so a closed sidebar doesn't flash open. On a phone
 // the open sidebar covers the page, so it starts closed and closes again on every new page,
-// such as a run chosen in it.
+// such as a run chosen in it. The compact graph page (#56) treats a phone held sideways,
+// wider than the breakpoint, as a phone too: the graph keeps the whole width, and the
+// sidebar can't be left open beside it after its toggle has scrolled away with the navbar.
 export function useRunSidebar() {
   const location = useLocation();
-  const isPhone = usePhone(SIDEBAR.breakpoint);
+  const compactGraphPage = useCompactGraphPage();
+  const isPhone = usePhone(SIDEBAR.breakpoint) || compactGraphPage;
   const desktop = useRememberedOpen("runSidebar");
   const [mobileOpen, setMobileOpen] = useState(false);
   const runList = useRunList();
