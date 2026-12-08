@@ -19,10 +19,12 @@ import {
   Text,
   Title,
   UnstyledButton,
-  useMantineTheme,
 } from "@mantine/core";
-import { useMediaQuery } from "@mantine/hooks";
-import { IconHierarchy2, IconColumns3 } from "@tabler/icons-react";
+import {
+  IconColumns3,
+  IconDeviceMobileRotated,
+  IconHierarchy2,
+} from "@tabler/icons-react";
 import { Link } from "react-router";
 import { getAens, getAenTitle, isTask, type Aen } from "./aens";
 import { getRunOutcome, type Flag, type Run } from "./api";
@@ -37,7 +39,12 @@ import {
   type FlagNavigationState,
 } from "./FlagNavigation";
 import { compareFlagStarts, firstFlagStep, useRunFlags } from "./flags";
-import { useLoad, useRememberedOpen, useStepParam } from "./hooks";
+import {
+  useCompactGraph,
+  useLoad,
+  useRememberedOpen,
+  useStepParam,
+} from "./hooks";
 import { createHoverStore } from "./hoverStore";
 import { PANEL_ICONS, PanelToggle } from "./PanelToggle";
 import { runRoutePath, withStep, type RunRoute } from "./routes";
@@ -51,6 +58,7 @@ import {
   GRAPH,
   MUTED_ICON,
   SECONDARY_BUTTON,
+  TOUCH_BUTTON,
   WRAP,
 } from "./theme";
 import classes from "./RunView.module.css";
@@ -101,6 +109,23 @@ function LoadingSignal({ onChange }: { onChange: (loading: boolean) => void }) {
   return null;
 }
 
+// Held upright on a touch screen, the graph page asks for a turn. A hint, not a wall: the
+// graph below still works upright (graph decision 15, #47).
+function RotateNotice() {
+  return (
+    <Group gap="xs" wrap="nowrap" mb="xs">
+      <IconDeviceMobileRotated
+        {...MUTED_ICON}
+        aria-hidden
+        style={{ flexShrink: 0 }}
+      />
+      <Text size="sm" c="dimmed">
+        Turn your phone sideways to see more
+      </Text>
+    </Group>
+  );
+}
+
 interface RunViewProps {
   run: Run;
   route: RunRoute;
@@ -110,14 +135,10 @@ interface RunViewProps {
 // kept in the address, the timeline and Full content. Moving between the pages keeps it
 // mounted, so the run isn't worked out again.
 export function RunView({ run, route }: RunViewProps) {
-  const theme = useMantineTheme();
-  // Read on the first render, so a phone doesn't mount the timeline and then drop it
-  // (§4 CLS).
-  const isPhone = useMediaQuery(
-    `(max-width: ${theme.breakpoints.sm})`,
-    undefined,
-    { getInitialValueInEffect: false },
-  );
+  // Read on the first render, so a phone doesn't mount the wide layout and then drop it
+  // (§4 CLS). The compact graph page (#47) is the graph route on a narrow or a sideways phone.
+  const { compact, upright } = useCompactGraph();
+  const compactGraph = route === "graph" && compact;
   // Memoised, so the graph's provenance, which parses every step's output, is worked out
   // once per run and not on every move of the centre (§4 INP).
   const aens = useMemo(() => getAens(run), [run]);
@@ -253,8 +274,9 @@ export function RunView({ run, route }: RunViewProps) {
       }
     />
   );
-  // Beside the graph, so selecting a node shows its AEN without leaving the graph; under
-  // it on a phone. Closed, it stays mounted, so a reason opened on it stays open.
+  // Beside the graph, so selecting a node shows its AEN without leaving the graph. Closed,
+  // it stays mounted, so a reason opened on it stays open. The compact graph page has no
+  // card (#47).
   const graphAside = (
     <Box
       id={cardId}
@@ -269,47 +291,63 @@ export function RunView({ run, route }: RunViewProps) {
 
   const otherPage = OTHER_PAGE[route];
   const OtherPageIcon = otherPage.icon;
+  // The link to the other page sits at the right end on both pages, so it stays in one place,
+  // and carries the centre AEN. On the compact graph page it is the row's first control, a
+  // finger's target (§1 targets).
+  const otherPageButton = (
+    <Button
+      component={Link}
+      to={withStep(runRoutePath(otherPage.route, run.id), centre)}
+      {...SECONDARY_BUTTON}
+      {...(compactGraph ? TOUCH_BUTTON : {})}
+      leftSection={<OtherPageIcon {...MUTED_ICON} aria-hidden />}
+      style={{ flexShrink: 0 }}
+    >
+      {otherPage.label}
+    </Button>
+  );
 
   return (
     <Stack gap="sm" w="100%" flex={1}>
       {/* The run's screen: its title down to the timeline. On the graph page it is at least
           as tall as the screen from sm, so the graph gets all the room the screen has and
-          the flags sit below it, a scroll away. */}
+          the flags sit below it, a scroll away. The compact graph page fills the screen
+          exactly, with only the graph and its row (#47). */}
       <Stack
         gap="sm"
         flex={1}
-        className={route === "graph" ? classes.graphScreen : undefined}
+        className={
+          compactGraph
+            ? classes.compactScreen
+            : route === "graph"
+              ? classes.graphScreen
+              : undefined
+        }
       >
-        {/* The link to the other page sits at the right end on both pages, so it stays in
-          one place, and carries the centre AEN. */}
-        <Group wrap="nowrap" align="center" justify="space-between" gap="md">
-          {/* h2 size, so a long id fits a phone's width. */}
-          <Title order={1} fz="h2" ff="monospace" style={WRAP}>
-            {run.instance_id}
-          </Title>
-          <Button
-            component={Link}
-            to={withStep(runRoutePath(otherPage.route, run.id), centre)}
-            {...SECONDARY_BUTTON}
-            leftSection={<OtherPageIcon {...MUTED_ICON} aria-hidden />}
-            style={{ flexShrink: 0 }}
-          >
-            {otherPage.label}
-          </Button>
-        </Group>
+        {!compactGraph && (
+          <Group wrap="nowrap" align="center" justify="space-between" gap="md">
+            {/* h2 size, so a long id fits a phone's width. */}
+            <Title order={1} fz="h2" ff="monospace" style={WRAP}>
+              {run.instance_id}
+            </Title>
+            {otherPageButton}
+          </Group>
+        )}
 
-        <FlagNavigation
-          previous={previousFlag}
-          next={nextFlag}
-          state={flagState}
-          onSelect={selectFlag}
-        >
-          <StartHere
-            summary={outcome.data?.summary}
-            stepCount={run.steps.length}
-            onSelectStep={startAtStep}
-          />
-        </FlagNavigation>
+        {!compactGraph && (
+          <FlagNavigation
+            previous={previousFlag}
+            next={nextFlag}
+            state={flagState}
+            onSelect={selectFlag}
+          >
+            <StartHere
+              summary={outcome.data?.summary}
+              stepCount={run.steps.length}
+              onSelectStep={startAtStep}
+            />
+          </FlagNavigation>
+        )}
 
         {route === "run" && (
           <>
@@ -395,7 +433,7 @@ export function RunView({ run, route }: RunViewProps) {
                 fallback={
                   <>
                     <LoadingSignal onChange={setGraphLoading} />
-                    {graphAside}
+                    {!compactGraph && graphAside}
                   </>
                 }
               >
@@ -406,17 +444,29 @@ export function RunView({ run, route }: RunViewProps) {
                   onSelect={selectStep}
                   onOpenFull={() => openFull(true)}
                   centreNodeRef={centreNodeRef}
-                  minHeight={isPhone ? GRAPH.phoneHeight : BAND_HEIGHT}
-                  aside={graphAside}
+                  minHeight={
+                    compactGraph ? GRAPH.compactMinHeight : BAND_HEIGHT
+                  }
+                  compact={
+                    compactGraph
+                      ? {
+                          start: otherPageButton,
+                          notice: upright ? <RotateNotice /> : null,
+                        }
+                      : null
+                  }
+                  aside={compactGraph ? undefined : graphAside}
                   asideToggle={
-                    <PanelToggle
-                      open={card.open}
-                      onToggle={card.toggle}
-                      controls={cardId}
-                      label={{ hide: "Hide step", show: "Show step" }}
-                      icon={PANEL_ICONS.right}
-                      withLabel
-                    />
+                    compactGraph ? undefined : (
+                      <PanelToggle
+                        open={card.open}
+                        onToggle={card.toggle}
+                        controls={cardId}
+                        label={{ hide: "Hide step", show: "Show step" }}
+                        icon={PANEL_ICONS.right}
+                        withLabel
+                      />
+                    )
                   }
                 />
               </Suspense>
@@ -424,9 +474,9 @@ export function RunView({ run, route }: RunViewProps) {
           </Box>
         )}
 
-        {/* On a phone the graph page gives the timeline's room to the graph (#47) and
-            keeps the flag buttons; the run screen keeps its timeline. */}
-        {!(isPhone && route === "graph") && aens.length > 1 && (
+        {/* The compact graph page gives the timeline's room to the graph (#47); the run
+            screen and the desktop graph page keep it. */}
+        {!compactGraph && aens.length > 1 && (
           <Timeline
             aens={aens}
             centre={centre}
@@ -442,16 +492,18 @@ export function RunView({ run, route }: RunViewProps) {
           <RunOverview aens={aens} />
         </Box>
       )}
-      <Box mt="sm">
-        <RunFlags
-          ref={flagPanel}
-          {...runFlags}
-          centre={centre}
-          onSelectStep={selectStep}
-          open={flagsPanel.open}
-          onToggle={flagsPanel.toggle}
-        />
-      </Box>
+      {!compactGraph && (
+        <Box mt="sm">
+          <RunFlags
+            ref={flagPanel}
+            {...runFlags}
+            centre={centre}
+            onSelectStep={selectStep}
+            open={flagsPanel.open}
+            onToggle={flagsPanel.toggle}
+          />
+        </Box>
+      )}
 
       {run.steps.length === 0 && <Text>This run has no steps</Text>}
 

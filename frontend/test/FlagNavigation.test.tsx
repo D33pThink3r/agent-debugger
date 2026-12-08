@@ -25,10 +25,12 @@ import {
   type OutcomeSummary,
   type Run,
 } from "../src/api";
+import { phoneQuery } from "../src/hooks";
 import { useLoginState } from "../src/loginStore";
 import { ROUTES } from "../src/routes";
 import RunPage from "../src/RunPage";
 import { resolver, theme } from "../src/theme";
+import { stubMatchMedia } from "./matchMedia";
 
 vi.mock("../src/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/api")>()),
@@ -73,11 +75,7 @@ const lastStepFlag: Flag = {
 };
 
 function responsiveViewport(phone: boolean) {
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: phone && query === `(max-width: ${DEFAULT_THEME.breakpoints.sm})`,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }));
+  stubMatchMedia((query) => phone && query === phoneQuery(DEFAULT_THEME));
 }
 
 const fetchOutcome = vi.fn<typeof fetch>();
@@ -406,24 +404,27 @@ it("reveals a focusable marker after moving the playhead by keyboard in a window
   await waitFor(() => expect(currentAddress()).toBe("/runs/7?step=16"));
 });
 
-// On a phone only the graph page drops the timeline, for the graph's room; the run screen
-// keeps it.
-it.each([
-  ["/runs/7", true],
-  ["/runs/7/graph", false],
-])(
-  "keeps flag navigation in the phone layout on %s",
-  async (address, hasTimeline) => {
-    responsiveViewport(true);
-    openRun(address);
-    await waitFor(() => expect(flagButton("Next").disabled).toBe(false));
-    expect(screen.queryByRole("slider", { name: "Timeline" }) !== null).toBe(
-      hasTimeline,
-    );
-    fireEvent.click(flagButton("Next"));
-    await waitFor(() => expect(currentAddress()).toBe(`${address}?step=16`));
-  },
-);
+// On a phone the run screen keeps flag navigation and the timeline. The compact graph page
+// (#47) has neither, for the graph's room.
+it("keeps flag navigation in the phone layout on the run screen", async () => {
+  responsiveViewport(true);
+  openRun("/runs/7");
+  await waitFor(() => expect(flagButton("Next").disabled).toBe(false));
+  expect(screen.getByRole("slider", { name: "Timeline" })).toBeTruthy();
+  fireEvent.click(flagButton("Next"));
+  await waitFor(() => expect(currentAddress()).toBe("/runs/7?step=16"));
+});
+
+it("shows no flag buttons, Start here or timeline on the compact graph page", async () => {
+  responsiveViewport(true);
+  openRun("/runs/7/graph");
+  await screen.findByRole("link", { name: /Steps/ });
+  await waitFor(() => expect(listFlags).toHaveBeenCalled());
+  expect(screen.queryByRole("button", { name: "Next flag" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Previous flag" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Start here/ })).toBeNull();
+  expect(screen.queryByRole("slider", { name: "Timeline" })).toBeNull();
+});
 
 it.each([
   [12, 13],

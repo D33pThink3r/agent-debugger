@@ -1,24 +1,16 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import type { Step } from "../src/api";
 import { getEditDiff } from "../src/editDiff";
 import { FullContent } from "../src/FullContent";
 import { resolver, theme } from "../src/theme";
+import { stubMatchMedia } from "./matchMedia";
 
 beforeAll(() => {
   // jsdom has neither, and Mantine's popup uses both.
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  }));
+  stubMatchMedia(() => false);
   window.ResizeObserver = class {
     observe() {}
     unobserve() {}

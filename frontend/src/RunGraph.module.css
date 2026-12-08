@@ -96,6 +96,59 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The compact page's one control (#47): its Fit button is a finger's target and the box holds
+   no more than that, so it isn't the three-button box above. The selectors are more specific
+   than the rules above they override. */
+.graph .touchControls:global(.react-flow__controls) {
+  width: auto;
+}
+
+.graph .touchControls :global(.react-flow__controls-button) {
+  width: var(--graph-touch-control-size);
+  height: var(--graph-touch-control-size);
+}
+
+/* The Fit icon is the size of the page's other navigation icons (NAV_ICON in theme.ts, set as
+   --graph-touch-icon-size in RunGraph.tsx), larger than React Flow's 12 px, to fill the
+   finger's target. */
+.graph .touchControls :global(.react-flow__controls-button) svg {
+  max-width: var(--graph-touch-icon-size);
+  max-height: var(--graph-touch-icon-size);
+}
+
+/* The zoom readout beside the Fit button (#47): it shows while the zoom changes and fades
+   out after GRAPH.zoomReadoutHide. It takes no pointer, so it never blocks a drag, and it
+   sits over the graph's layers as the buttons do. */
+.zoomReadout {
+  position: absolute;
+  bottom: var(--mantine-spacing-xs);
+  /* Beside the Fit button: React Flow's panel margin (spacing-xs, set on .react-flow__panel
+     above), then the controls box's two borders and the Fit button, then the same gap again. */
+  left: calc(
+    2 * var(--mantine-spacing-xs) + var(--graph-touch-control-size) + 2 *
+      var(--mosaic-border-width)
+  );
+  z-index: var(--graph-layer-panels);
+  height: var(--graph-touch-control-size);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--mantine-spacing-xs);
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mosaic-color-surface);
+  color: var(--mantine-color-text);
+  font-size: var(--mantine-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  transition-property: opacity;
+}
+
+/* Shown while the zoom changes; its duration is set inline, zero under reduced motion. */
+.zoomReadout[data-shown] {
+  opacity: 1;
+}
+
 .fill {
   position: absolute;
   inset: 0;
