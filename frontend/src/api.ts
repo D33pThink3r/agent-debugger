@@ -227,10 +227,78 @@ export interface OutcomeSummary {
   start_reason?: string | null;
 }
 
-export function getRunOutcome(
-  id: number,
-): Promise<{ summary?: OutcomeSummary | null }> {
+export type ArtifactName = "eval_log" | "final_patch";
+export interface ArtifactInfo {
+  status: "present" | "truncated" | "empty" | "missing" | "not_fetched";
+  chars: number | null;
+}
+
+export interface Evaluation {
+  parsed: boolean;
+  complete: boolean;
+  counts_from_summary: boolean;
+  counts: Record<"failed" | "passed" | "errors" | "skipped", number> | null;
+  tests: {
+    id: string;
+    status: "PASSED" | "FAILED" | "ERROR" | "SKIPPED" | "XFAIL" | "XPASS";
+    log_line: number;
+  }[];
+}
+
+export interface PatchFile {
+  path: string;
+  scratch: boolean;
+  hunks: {
+    index: number;
+    old_start: number;
+    new_start: number;
+    text: string;
+  }[];
+}
+
+export interface RunOutcome {
+  run_id: number;
+  source: RunSource;
+  judgement: {
+    solved: boolean;
+    score: number | null;
+    basis: "hidden_tests" | "ai_score";
+  };
+  exit_status: string | null;
+  artifacts: Record<ArtifactName, ArtifactInfo>;
+  evaluation: Evaluation | null;
+  patch: { files: PatchFile[] | null; unparsed?: boolean } | null;
+  summary?: OutcomeSummary | null;
+}
+
+export function getRunOutcome(id: number): Promise<RunOutcome> {
   return request(`/api/runs/${id}/outcome`);
+}
+
+export function refreshRunOutcome(id: number): Promise<RunOutcome> {
+  return request(`/api/runs/${id}/refresh-outcome`, { method: "POST" });
+}
+
+interface ArtifactPage {
+  name: ArtifactName;
+  total_chars: number;
+  offset: number;
+  text: string;
+  partial: boolean;
+  truncated_at_source: boolean;
+}
+
+export function getArtifact(
+  id: number,
+  name: ArtifactName,
+  offset: number,
+  limit: number,
+  signal: AbortSignal,
+): Promise<ArtifactPage> {
+  return request(
+    `/api/runs/${id}/artifacts/${name}?${pageParams(offset, limit)}`,
+    { signal },
+  );
 }
 
 // How the two steps of a pair compare, by their step labels (backend/align.py).

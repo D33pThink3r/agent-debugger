@@ -187,6 +187,9 @@ _Avoid_: Diagnosis, verdict (that is a person's), root cause
 The source's decision that a run is solved or failed: by its hidden tests for a dataset run or a run file, by its AI score for a SWE-chat session. Not a verdict, which is a person's.
 _Avoid_: Verdict (for the source's decision), label, grade
 
+**Stop reason**:
+How a run ended, from its `exit_status`, in plain words: `submitted (exit_context)` reads "Submitted automatically after the run got too long".
+
 **Availability**:
 Whether an artifact of a run can be read: `not_fetched` (a dataset run imported before artifacts were stored), `missing`, `empty`, `truncated` (Hugging Face cut it short) or `present`. Worked out from the stored columns on every request, never stored.
 _Avoid_: Status (alone), state

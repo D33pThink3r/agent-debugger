@@ -231,6 +231,19 @@ Decided by Demir, 2026-12-06. Sketch: `Views_Components.pdf` (comparison). Each 
 
 **States:** loading ("Loading runs …"), an error with Try again, a missing run (Page not found), runs of different tasks, and runs that do the same steps ("None: the runs do the same steps").
 
+### Evaluation section decisions (#55)
+
+Decided by Yiğit, 2026-12-08. Each decision can be reopened: change it here and say why in the ticket that changes it.
+
+| # | Question | Decision | Why | Rejected options |
+|---|---|---|---|---|
+| 1 | Where does the evaluation go? | **Above the AENs**: the source judgement, benchmark results, stop reason and final patch. Commands and their output stay in the step view | Overview first, details on demand (§2) | Under the timeline, read last; step output copied into this section |
+| 2 | How much shows at first? | **A compact line** (result, basis, test counts or why there are none), at most two lines on a phone. The details (source, stop reason, failing tests, final patch) are closed by default behind "Show evaluation", remembered between visits, so the AENs and the timeline stay on the first screen, on a phone too | Overview first, details on demand (§2), consistency with "Hide flags" (§2) | The details open by default (they push the AENs and the timeline off a phone's first screen) |
+| 3 | How does a long test id wrap? | **After its separators** (`::`, `/`, `.`), not inside a word, so it starts on the line of its disclosure triangle | Gestalt grouping (§2): a part of the id stays whole | Breaking anywhere inside a word; a lookbehind pattern (Safari before 16.4 can't parse it) |
+| 4 | How are the result and its limits shown? | **The result icon paired with its word.** The source is named, and incomplete logs, listed-test counts and source-truncated patches are marked in words. The compact line adds a muted note to counts from an incomplete log or from the listed tests only ("· log incomplete", "· counted from listed tests"), since the counts alone can mislead | Colour alone is never enough (§1), honesty (§3) | The result by colour alone; counts without their caveats |
+| 5 | How is the final patch laid out? | **Hunks grouped by file, with scratch files together.** Native disclosures open individual hunks and log citations by keyboard. Long paths and recorded lines wrap | Gestalt grouping (§2), semantics and keyboard access (§1) | One flat list of hunks; custom toggles in place of native disclosures |
+| 6 | When is data read? | **The outcome is shared with Start here.** Log context and raw artifact pages are read on demand, with local progress and retry controls | Fewer requests (§4), visibility of system status and error recovery (§2) | A second outcome request for this section; reading whole logs up front |
+
 ## Sources
 
 Lecture slides in `lecture-slides/`: accessibility (9), UI and UX design (10), visualization concepts (11), browser and user management (7). The UI and UX lecture cites Nielsen Norman Group, Fitts (1954), and Bringhurst; the accessibility lecture cites WCAG 2.1 and 2.2.
