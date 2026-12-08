@@ -12,7 +12,7 @@ pytest loads this file first. The tests import from it, as `from conftest import
 
 from collections.abc import Callable
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -150,6 +150,11 @@ NOT_FETCHED = {
 }
 
 
+def _is_running_search(row: dict | None, started_at: datetime) -> bool:
+    """As the SQL's WHERE: the row is still running and was started by this phase search."""
+    return row is not None and row["status"] == "running" and row["started_at"] == started_at
+
+
 @pytest.fixture
 def database(monkeypatch: pytest.MonkeyPatch) -> dict:
     """Stand in for the runs table: `runs` by id, as db.get_artifact_columns returns them.
@@ -157,8 +162,21 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
     For the steps table: `steps` by run id, as db.get_steps returns them (none by default).
     For the tasks table: `tasks` by instance_id, as db.get_task returns them. And for the
     flags table: `flags` by run id, as db.list_flags returns them; save_flags adds the
-    findings not stored yet, with no verdict, and a test sets a verdict on a stored one."""
-    fake: dict = {"runs": {}, "updates": [], "tasks": {}, "steps": {}, "flags": {}}
+    findings not stored yet, with no verdict, and a test sets a verdict on a stored one.
+    For the phases table: `phases` by run id, as db.get_phases returns them (with stale).
+    start_phases, set_phases_progress, finish_phases and fail_phases change the rows the way
+    the SQL does: a phase search can't start while a row is running and fresh, a restart
+    keeps the phases found before, and the updates change a row only for the phase search
+    that started it (the same started_at).
+    get_run is db.get_run: a stored run with its task and steps."""
+    fake: dict = {
+        "runs": {},
+        "updates": [],
+        "tasks": {},
+        "steps": {},
+        "flags": {},
+        "phases": {},
+    }
 
     def fake_find_nebius_runs(rows: list[int]) -> dict[int, int]:
         return {
@@ -229,4 +247,72 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
 
     monkeypatch.setattr(db, "save_flags", fake_save_flags)
     monkeypatch.setattr(db, "list_flags", fake_list_flags)
+
+    def fake_get_run(run_id: int) -> dict | None:
+        if run_id not in fake["runs"]:
+            return None
+        steps = [dict(s) for s in fake["steps"].get(run_id, [])]
+        return {**fake["runs"][run_id], "task": TASK, "steps": steps}
+
+    def fake_start_phases(run_id: int, model: str, stale_after: timedelta) -> datetime | None:
+        # As the SQL: started unless a row is running and started within stale_after. The
+        # phases found before stay until a search finishes.
+        now = datetime.now(timezone.utc)
+        row = fake["phases"].get(run_id)
+        running = row is not None and row["status"] == "running"
+        if running and row["started_at"] >= now - stale_after:
+            return None
+        fake["phases"][run_id] = {
+            "status": "running",
+            "answer_state": "reading",
+            "progress": 0,
+            "phases": row["phases"] if row is not None else None,
+            "model": model,
+            "error": None,
+            "error_status": None,
+            "started_at": now,
+            "finished_at": None,
+        }
+        return now
+
+    def fake_set_phases_progress(
+        run_id: int, started_at: datetime, answer_state: str, progress: int
+    ) -> None:
+        row = fake["phases"].get(run_id)
+        if _is_running_search(row, started_at):
+            row.update(answer_state=answer_state, progress=progress)
+
+    def fake_finish_phases(run_id: int, started_at: datetime, phases: list[dict]) -> None:
+        row = fake["phases"].get(run_id)
+        if _is_running_search(row, started_at):
+            row.update(
+                status="done", phases=phases, finished_at=datetime.now(timezone.utc)
+            )
+
+    def fake_fail_phases(run_id: int, started_at: datetime, error: str, error_status: int) -> None:
+        row = fake["phases"].get(run_id)
+        if _is_running_search(row, started_at):
+            row.update(
+                status="failed",
+                error=error,
+                error_status=error_status,
+                finished_at=datetime.now(timezone.utc),
+            )
+
+    def fake_get_phases(run_id: int, stale_after: timedelta) -> dict | None:
+        row = fake["phases"].get(run_id)
+        if row is None:
+            return None
+        stale = (
+            row["status"] == "running"
+            and row["started_at"] < datetime.now(timezone.utc) - stale_after
+        )
+        return {**row, "stale": stale}
+
+    monkeypatch.setattr(db, "get_run", fake_get_run)
+    monkeypatch.setattr(db, "start_phases", fake_start_phases)
+    monkeypatch.setattr(db, "set_phases_progress", fake_set_phases_progress)
+    monkeypatch.setattr(db, "finish_phases", fake_finish_phases)
+    monkeypatch.setattr(db, "fail_phases", fake_fail_phases)
+    monkeypatch.setattr(db, "get_phases", fake_get_phases)
     return fake

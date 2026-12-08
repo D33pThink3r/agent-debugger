@@ -24,9 +24,10 @@ services:
       HF_TOKEN: ${HF_TOKEN:-}
       # The shared login key, read from .env. Empty means no one can log in.
       DEMO_LOGIN_KEY: ${DEMO_LOGIN_KEY:-}
-      # Swiss AI keys and model, read from .env. Empty keys turn the LLM features off.
+      # Swiss AI keys and models, read from .env. Empty keys turn the LLM features off.
       SWISSAI_API_KEYS: ${SWISSAI_API_KEYS:-}
       SWISSAI_MODEL: ${SWISSAI_MODEL:-}
+      SWISSAI_PHASES_MODEL: ${SWISSAI_PHASES_MODEL:-}
       # The frontend in dev mode. Only this origin may send the login session cookie.
       CORS_ORIGINS: http://localhost:${VITE_FRONTEND_PORT:-3000}
     # The host port is VITE_BACKEND_PORT from .env, 8000 if unset. Inside, it's always 8000.

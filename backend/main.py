@@ -4,6 +4,7 @@ import os
 import secrets
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
+from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Annotated, NamedTuple
 
@@ -29,6 +30,7 @@ import db
 import flags
 import login_sessions
 import outcome
+import phases
 import reference
 from align import compare_steps
 import swe_chat
@@ -925,3 +927,162 @@ def ping_llm():
     with swiss_ai_errors():
         reply = swiss_ai.chat([{"role": "user", "content": PING_PROMPT}], model=model)
     return {"model": model, "reply": reply}
+
+
+# How long a phase search may take before its row counts as cut off: two attempts of at most
+# phases.MAX_ANSWER_SECONDS each, plus a margin. A running row older than this was stopped,
+# e.g. by a restart.
+PHASES_STALE_AFTER = timedelta(minutes=12)
+# The stored failure of a phase search that was cut off before it finished (see phases_body),
+# and its HTTP status: a gateway timeout, as the search ran past its time limit.
+STOPPED_MESSAGE = "Finding phases stopped before it finished. Start it again"
+STOPPED_STATUS = 504
+# The stored failure of a phase search that failed in a way nobody expected. Its traceback
+# goes to the log.
+PHASES_FAILED_MESSAGE = "Finding phases failed unexpectedly"
+
+
+def phases_body(step_count: int, stored: db.PhaseSearch | None) -> dict:
+    """The answer of GET and POST /api/runs/{id}/phases, from the run's phase search row
+    (db.get_phases), or None if no phase search was ever started. status is None, "running",
+    "done" or "failed", and says how the latest phase search went. answer_state is "reading"
+    while the model reads the run (the frontend shows "AI is reading the run") and "writing"
+    once its answer text arrives (the frontend shows "step {progress} of {step_count}", where
+    progress is the highest step the answer has reached); it is None unless the status is
+    running. A running row that is stale is reported as failed with STOPPED_MESSAGE and
+    STOPPED_STATUS. phases are the last ones found, whatever the status, so a rerun or a failed
+    rerun still shows them. When there are phases, clusters, returns and loops are computed
+    from them (phases.find_clusters, find_returns); a loop is a return whose loop is true.
+    Nothing is stored for them: they are computed on each request."""
+    answer = {
+        "status": None,
+        "answer_state": None,
+        "progress": 0,
+        "step_count": step_count,
+        "model": None,
+        "error": None,
+        "error_status": None,
+        "started_at": None,
+        "finished_at": None,
+        "phases": None,
+        "clusters": None,
+        "returns": None,
+        "loops": None,
+    }
+    if stored is None:
+        return answer
+
+    status, error, error_status = stored["status"], stored["error"], stored["error_status"]
+    if stored["stale"]:
+        status, error, error_status = "failed", STOPPED_MESSAGE, STOPPED_STATUS
+    found = stored["phases"]
+    returns = clusters = loops = None
+    if found is not None:
+        clusters = phases.find_clusters(found)
+        returns = phases.find_returns(found)
+        loops = [r for r in returns if r["loop"]]
+    answer.update(
+        status=status,
+        answer_state=stored["answer_state"] if status == "running" else None,
+        progress=stored["progress"],
+        model=stored["model"],
+        error=error,
+        error_status=error_status,
+        started_at=stored["started_at"],
+        finished_at=stored["finished_at"],
+        phases=found,
+        clusters=clusters,
+        returns=returns,
+        loops=loops,
+    )
+    return answer
+
+
+@app.get("/api/runs/{run_id}/phases")
+def get_run_phases(run_id: RunIdPath):
+    """A run's phases (#58) and their state, as phases_body answers them: status (null if
+    never found, else "running", "done" or "failed"), answer_state (null unless running:
+    "reading" or "writing"), progress and step_count (the frontend shows "step {progress} of
+    {step_count}" while writing), model, error and error_status for a failure, started_at and
+    finished_at, then phases, clusters, returns and loops: the phases are the last ones found,
+    so while a rerun runs or after a failed one they are still shown. Reading needs no login,
+    like the run itself. 404 if the run doesn't exist."""
+    run = find_run(run_id)
+    with database_errors():
+        stored = db.get_phases(run_id, PHASES_STALE_AFTER)
+    return phases_body(len(run["steps"]), stored)
+
+
+@app.post("/api/runs/{run_id}/phases", dependencies=[LOGIN_REQUIRED])
+def start_run_phases(
+    run_id: RunIdPath, response: Response, background_tasks: BackgroundTasks
+):
+    """Start a phase search for a run's phases with the Swiss AI model (phases.find_phases).
+    Answers 202 and the phase search's state as GET answers it, while the search runs in the
+    background: it keeps running when the browser leaves. A search already running for the
+    run is answered with 200 and its state; no second search starts. A rerun of a finished run
+    replaces its phases when it succeeds. 404 if the run doesn't exist, 422 if it has no
+    steps, 503 if Swiss AI isn't configured (nothing is stored then)."""
+    run = find_run(run_id)
+    if not run["steps"]:
+        raise HTTPException(status_code=422, detail=phases.NO_STEPS_MESSAGE)
+    if not swiss_ai.api_keys():
+        raise HTTPException(status_code=503, detail=swiss_ai.NOT_CONFIGURED_MESSAGE)
+
+    model = phases.configured_model()
+    with database_errors():
+        started_at = db.start_phases(run_id, model, PHASES_STALE_AFTER)
+        stored = db.get_phases(run_id, PHASES_STALE_AFTER)
+    if started_at is not None:
+        background_tasks.add_task(
+            find_and_store_phases, run_id, started_at, run["task"], run["steps"], model
+        )
+        response.status_code = 202
+    else:
+        response.status_code = 200
+    return phases_body(len(run["steps"]), stored)
+
+
+@contextmanager
+def logged_database_errors(run_id: int) -> Iterator[None]:
+    """Log, instead of raising, a database error while a background task stores a run's
+    phases: nobody is waiting for the answer, and the row stays running until it is stale."""
+    try:
+        yield
+    except DATABASE_DOWN_ERRORS:
+        logger.exception("Storing the phases of run %s failed: no database", run_id)
+
+
+def find_and_store_phases(
+    run_id: int, started_at: datetime, task: str, steps: list[dict], model: str
+) -> None:
+    """Find a run's phases (phases.find_phases) and store them, after POST has answered. The
+    search is the one that started at started_at: it changes the row only while it is still
+    the run's current search, so a search overtaken by a newer one stores nothing. The model's
+    answer state and progress are stored as its answer reaches each step. A failure is stored
+    with its reason and HTTP status (the same as the Swiss AI errors of other endpoints), so
+    GET shows it; an unexpected error is logged and stored as PHASES_FAILED_MESSAGE."""
+
+    def on_progress(answer_state: str, progress: int) -> None:
+        with logged_database_errors(run_id):
+            db.set_phases_progress(run_id, started_at, answer_state, progress)
+
+    try:
+        with swiss_ai_errors():
+            try:
+                found = phases.find_phases(task, steps, model, on_progress)
+            except phases.BadAnswerError as e:
+                raise HTTPException(status_code=502, detail=str(e)) from e
+            except phases.AnswerTooSlowError as e:
+                raise HTTPException(status_code=504, detail=str(e)) from e
+    except HTTPException as e:
+        with logged_database_errors(run_id):
+            db.fail_phases(run_id, started_at, e.detail, e.status_code)
+        return
+    except Exception:
+        logger.exception("Finding the phases of run %s failed", run_id)
+        with logged_database_errors(run_id):
+            db.fail_phases(run_id, started_at, PHASES_FAILED_MESSAGE, 500)
+        return
+    with logged_database_errors(run_id):
+        db.finish_phases(run_id, started_at, found)

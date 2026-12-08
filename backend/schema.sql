@@ -83,3 +83,24 @@ CREATE TABLE IF NOT EXISTS tasks (
     pass_to_pass    JSONB,
     fetched_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- A run's phases (#58), found by the Swiss AI model (phases.py) in a phase search: one row
+-- per run. A new phase search replaces the row's state, but keeps phases until it finishes.
+-- status is running while the model answers. answer_state is reading while the model reads
+-- the run and reasons (nothing written yet), then writing once its answer text arrives.
+-- progress is the highest first_step its answer has reached so far, and starts again at 0
+-- when an attempt is retried. phases is the checked JSON list of the last phase search that
+-- finished; error the plain-language reason and error_status the HTTP status (429, 502, 503,
+-- 504) when failed. started_at tells a phase search's own updates from a newer one's.
+CREATE TABLE IF NOT EXISTS phases (
+    run_id       INTEGER     PRIMARY KEY REFERENCES runs (id) ON DELETE CASCADE,
+    status       TEXT        NOT NULL CHECK (status IN ('running', 'done', 'failed')),
+    answer_state TEXT        CHECK (answer_state IN ('reading', 'writing')),
+    progress     INTEGER     NOT NULL DEFAULT 0,
+    phases       JSONB,
+    model        TEXT        NOT NULL,
+    error        TEXT,
+    error_status INTEGER,
+    started_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at  TIMESTAMPTZ
+);
