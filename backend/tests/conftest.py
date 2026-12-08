@@ -150,8 +150,9 @@ NOT_FETCHED = {
 }
 
 
-def _is_running_search(row: dict | None, started_at: datetime) -> bool:
-    """As the SQL's WHERE: the row is still running and was started by this phase search."""
+def _is_running(row: dict | None, started_at: datetime) -> bool:
+    """As the SQL's WHERE: the row is still running and was started by this phase search or
+    analysis (the same started_at)."""
     return row is not None and row["status"] == "running" and row["started_at"] == started_at
 
 
@@ -168,6 +169,8 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
     the SQL does: a phase search can't start while a row is running and fresh, a restart
     keeps the phases found before, and the updates change a row only for the phase search
     that started it (the same started_at).
+    For the analyses table: `analyses` by run id, as db.get_analysis returns it (with stale),
+    changed the same way as the phases table by the analysis functions.
     get_run is db.get_run: a stored run with its task and steps."""
     fake: dict = {
         "runs": {},
@@ -176,6 +179,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
         "steps": {},
         "flags": {},
         "phases": {},
+        "analyses": {},
     }
 
     def fake_find_nebius_runs(rows: list[int]) -> dict[int, int]:
@@ -279,19 +283,19 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
         run_id: int, started_at: datetime, answer_state: str, progress: int
     ) -> None:
         row = fake["phases"].get(run_id)
-        if _is_running_search(row, started_at):
+        if _is_running(row, started_at):
             row.update(answer_state=answer_state, progress=progress)
 
     def fake_finish_phases(run_id: int, started_at: datetime, phases: list[dict]) -> None:
         row = fake["phases"].get(run_id)
-        if _is_running_search(row, started_at):
+        if _is_running(row, started_at):
             row.update(
                 status="done", phases=phases, finished_at=datetime.now(timezone.utc)
             )
 
     def fake_fail_phases(run_id: int, started_at: datetime, error: str, error_status: int) -> None:
         row = fake["phases"].get(run_id)
-        if _is_running_search(row, started_at):
+        if _is_running(row, started_at):
             row.update(
                 status="failed",
                 error=error,
@@ -309,10 +313,72 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
         )
         return {**row, "stale": stale}
 
+    def fake_start_analysis(run_id: int, model: str, stale_after: timedelta) -> datetime | None:
+        # As the SQL: started unless a row is running and started within stale_after. The
+        # analysis kept before stays until an analysis finishes.
+        now = datetime.now(timezone.utc)
+        row = fake["analyses"].get(run_id)
+        running = row is not None and row["status"] == "running"
+        if running and row["started_at"] >= now - stale_after:
+            return None
+        fake["analyses"][run_id] = {
+            "status": "running",
+            "answer_state": "reading",
+            "progress": 0,
+            "analysis": row["analysis"] if row is not None else None,
+            "model": model,
+            "error": None,
+            "error_status": None,
+            "started_at": now,
+            "finished_at": None,
+        }
+        return now
+
+    def fake_set_analysis_progress(
+        run_id: int, started_at: datetime, answer_state: str, progress: int
+    ) -> None:
+        row = fake["analyses"].get(run_id)
+        if _is_running(row, started_at):
+            row.update(answer_state=answer_state, progress=progress)
+
+    def fake_finish_analysis(run_id: int, started_at: datetime, analysis: dict) -> None:
+        row = fake["analyses"].get(run_id)
+        if _is_running(row, started_at):
+            row.update(
+                status="done", analysis=analysis, finished_at=datetime.now(timezone.utc)
+            )
+
+    def fake_fail_analysis(
+        run_id: int, started_at: datetime, error: str, error_status: int
+    ) -> None:
+        row = fake["analyses"].get(run_id)
+        if _is_running(row, started_at):
+            row.update(
+                status="failed",
+                error=error,
+                error_status=error_status,
+                finished_at=datetime.now(timezone.utc),
+            )
+
+    def fake_get_analysis(run_id: int, stale_after: timedelta) -> dict | None:
+        row = fake["analyses"].get(run_id)
+        if row is None:
+            return None
+        stale = (
+            row["status"] == "running"
+            and row["started_at"] < datetime.now(timezone.utc) - stale_after
+        )
+        return {**row, "stale": stale}
+
     monkeypatch.setattr(db, "get_run", fake_get_run)
     monkeypatch.setattr(db, "start_phases", fake_start_phases)
     monkeypatch.setattr(db, "set_phases_progress", fake_set_phases_progress)
     monkeypatch.setattr(db, "finish_phases", fake_finish_phases)
     monkeypatch.setattr(db, "fail_phases", fake_fail_phases)
     monkeypatch.setattr(db, "get_phases", fake_get_phases)
+    monkeypatch.setattr(db, "start_analysis", fake_start_analysis)
+    monkeypatch.setattr(db, "set_analysis_progress", fake_set_analysis_progress)
+    monkeypatch.setattr(db, "finish_analysis", fake_finish_analysis)
+    monkeypatch.setattr(db, "fail_analysis", fake_fail_analysis)
+    monkeypatch.setattr(db, "get_analysis", fake_get_analysis)
     return fake

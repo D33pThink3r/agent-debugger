@@ -26,6 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+import analysis
 import db
 import flags
 import login_sessions
@@ -1044,13 +1045,14 @@ def start_run_phases(
 
 
 @contextmanager
-def logged_database_errors(run_id: int) -> Iterator[None]:
+def logged_database_errors(run_id: int, what: str = "phases") -> Iterator[None]:
     """Log, instead of raising, a database error while a background task stores a run's
-    phases: nobody is waiting for the answer, and the row stays running until it is stale."""
+    phases, or its analysis when what is "analysis": nobody is waiting for the answer, and the
+    row stays running until it is stale."""
     try:
         yield
     except DATABASE_DOWN_ERRORS:
-        logger.exception("Storing the phases of run %s failed: no database", run_id)
+        logger.exception("Storing the %s of run %s failed: no database", what, run_id)
 
 
 def find_and_store_phases(
@@ -1086,3 +1088,172 @@ def find_and_store_phases(
         return
     with logged_database_errors(run_id):
         db.finish_phases(run_id, started_at, found)
+
+
+# How long an analysis may take before its row counts as cut off: as for phases, two attempts
+# of at most phases.MAX_ANSWER_SECONDS each, plus a margin. A running row older than this was
+# stopped, e.g. by a restart.
+ANALYSIS_STALE_AFTER = PHASES_STALE_AFTER
+# The stored failure of an analysis that was cut off before it finished (see analysis_body),
+# and the stored failure of one that failed in a way nobody expected. Its traceback goes to the
+# log.
+ANALYSIS_STOPPED_MESSAGE = "The analysis stopped before it finished. Start it again"
+ANALYSIS_FAILED_MESSAGE = "The analysis failed unexpectedly"
+# The 502 of POST when the run's reference fix can't be fetched from Hugging Face right now.
+REFERENCE_UNAVAILABLE_MESSAGE = "The reference fix couldn't be fetched from Hugging Face. Try again"
+
+
+def find_analysis_reference(run_id: int) -> dict | None:
+    """The reference fix of a stored run's task (find_reference), for its analysis. Answers 404
+    if the run doesn't exist, or it has no reference fix to compare with: a SWE-chat run, or a
+    task the dataset has no row for. None while Hugging Face fails, which the caller answers."""
+    run = find_artifact_columns(run_id)
+    source = get_source(run)
+    if source not in reference.REFERENCE_SOURCES:
+        raise HTTPException(status_code=404, detail=analysis.NO_REFERENCE_MESSAGE)
+    task = find_reference(run, source)
+    if task is not None and not task["found"]:
+        raise HTTPException(status_code=404, detail=analysis.NO_REFERENCE_MESSAGE)
+    return task
+
+
+def analysis_body(stored: db.StoredAnalysis | None) -> dict:
+    """The answer of GET and POST /api/runs/{id}/analysis, from the run's analysis row
+    (db.get_analysis), or None if no analysis was ever started. status is None, "running",
+    "done" or "failed", and says how the latest analysis went. answer_state is "reading" while
+    the model reads the run (the frontend shows "AI is reading the run") and "writing" once its
+    answer text arrives (progress counts the claims written so far); it is None unless the
+    status is running. A running row that is stale is reported as failed with
+    ANALYSIS_STOPPED_MESSAGE and STOPPED_STATUS. analysis is the last one found, whatever the
+    status, so a rerun or a failed rerun still shows it."""
+    answer = {
+        "status": None,
+        "answer_state": None,
+        "progress": 0,
+        "model": None,
+        "error": None,
+        "error_status": None,
+        "started_at": None,
+        "finished_at": None,
+        "analysis": None,
+    }
+    if stored is None:
+        return answer
+
+    status, error, error_status = stored["status"], stored["error"], stored["error_status"]
+    if stored["stale"]:
+        status, error, error_status = "failed", ANALYSIS_STOPPED_MESSAGE, STOPPED_STATUS
+    answer.update(
+        status=status,
+        answer_state=stored["answer_state"] if status == "running" else None,
+        progress=stored["progress"],
+        model=stored["model"],
+        error=error,
+        error_status=error_status,
+        started_at=stored["started_at"],
+        finished_at=stored["finished_at"],
+        analysis=stored["analysis"],
+    )
+    return answer
+
+
+@app.get("/api/runs/{run_id}/analysis")
+def get_run_analysis(run_id: RunIdPath):
+    """A run's analysis (#61) and its state, as analysis_body answers them: status (null if
+    never analysed, else "running", "done" or "failed"), answer_state (null unless running:
+    "reading" or "writing"), progress (the claims written so far), model, error and
+    error_status for a failure, started_at and finished_at, then analysis: the last one found,
+    so while a rerun runs or after a failed one it is still shown. Reading needs no login, like
+    the run itself. 404 if the run doesn't exist, or has no reference fix to compare with (a
+    SWE-chat run, or a task the dataset has no row for)."""
+    find_analysis_reference(run_id)
+    with database_errors():
+        stored = db.get_analysis(run_id, ANALYSIS_STALE_AFTER)
+    return analysis_body(stored)
+
+
+@app.post("/api/runs/{run_id}/analysis", dependencies=[LOGIN_REQUIRED])
+def start_run_analysis(
+    run_id: RunIdPath, response: Response, background_tasks: BackgroundTasks
+):
+    """Start an analysis of a run with the Swiss AI model (analysis.find_analysis). Answers 202
+    and the analysis's state as GET answers it, while the analysis runs in the background: it
+    keeps running when the browser leaves. An analysis already running for the run is answered
+    with 200 and its state; no second one starts. A rerun of a finished analysis replaces it
+    when it succeeds. 404 if the run doesn't exist, or has no reference fix to compare with;
+    502 if the reference fix can't be fetched from Hugging Face right now; 503 if Swiss AI isn't
+    configured; 409 if the run has no phases yet (nothing is stored then)."""
+    task = find_analysis_reference(run_id)
+    if task is None:
+        raise HTTPException(status_code=502, detail=REFERENCE_UNAVAILABLE_MESSAGE)
+    if not swiss_ai.api_keys():
+        raise HTTPException(status_code=503, detail=swiss_ai.NOT_CONFIGURED_MESSAGE)
+
+    with database_errors():
+        found = db.get_phases(run_id, PHASES_STALE_AFTER)
+    if found is None or found["phases"] is None:
+        raise HTTPException(status_code=409, detail=analysis.NO_PHASES_MESSAGE)
+    run = find_run(run_id)
+    outcome_body = get_run_outcome(run_id)
+    model = analysis.configured_model()
+    with database_errors():
+        started_at = db.start_analysis(run_id, model, ANALYSIS_STALE_AFTER)
+        stored = db.get_analysis(run_id, ANALYSIS_STALE_AFTER)
+    if started_at is not None:
+        background_tasks.add_task(
+            find_and_store_analysis,
+            run_id,
+            started_at,
+            run["task"],
+            run["steps"],
+            found["phases"],
+            outcome_body,
+            model,
+        )
+        response.status_code = 202
+    else:
+        response.status_code = 200
+    return analysis_body(stored)
+
+
+def find_and_store_analysis(
+    run_id: int,
+    started_at: datetime,
+    task: str,
+    steps: list[dict],
+    phases_found: list[dict],
+    outcome_body: dict,
+    model: str,
+) -> None:
+    """Analyse a run (analysis.find_analysis) and store it, after POST has answered. The
+    analysis is the one that started at started_at: it changes the row only while it is still
+    the run's current analysis, so one overtaken by a newer one stores nothing. The model's
+    answer state and progress are stored as its answer reaches each claim. A failure is stored
+    with its reason and HTTP status (the same as the Swiss AI errors of other endpoints), so GET
+    shows it; an unexpected error is logged and stored as ANALYSIS_FAILED_MESSAGE."""
+
+    def on_progress(answer_state: str, progress: int) -> None:
+        with logged_database_errors(run_id, "analysis"):
+            db.set_analysis_progress(run_id, started_at, answer_state, progress)
+
+    try:
+        with swiss_ai_errors():
+            try:
+                found = analysis.find_analysis(
+                    task, steps, phases_found, outcome_body, model, on_progress
+                )
+            except phases.BadAnswerError as e:
+                raise HTTPException(status_code=502, detail=str(e)) from e
+            except phases.AnswerTooSlowError as e:
+                raise HTTPException(status_code=504, detail=str(e)) from e
+    except HTTPException as e:
+        with logged_database_errors(run_id, "analysis"):
+            db.fail_analysis(run_id, started_at, e.detail, e.status_code)
+        return
+    except Exception:
+        logger.exception("Analysing run %s failed", run_id)
+        with logged_database_errors(run_id, "analysis"):
+            db.fail_analysis(run_id, started_at, ANALYSIS_FAILED_MESSAGE, 500)
+        return
+    with logged_database_errors(run_id, "analysis"):
+        db.finish_analysis(run_id, started_at, found)

@@ -22,6 +22,7 @@ from phases import (
     find_clusters,
     find_phases,
     find_returns,
+    format_step,
     highest_first_step,
     max_phases,
     shorten,
@@ -379,6 +380,16 @@ def test_extract_json_falls_back_to_the_first_object():
     assert extract_json('Note {"a": 1} and {"b": 2}') == {"a": 1}
 
 
+def test_extract_json_prefers_the_object_with_the_given_key():
+    answer = 'Note {"a": 1} then {"claims": []}'
+
+    assert extract_json(answer, key="claims") == {"claims": []}
+
+
+def test_extract_json_without_a_key_still_looks_for_phases():
+    assert extract_json('Note {"a": 1} then {"claims": 2}') == {"a": 1}
+
+
 def test_extract_json_rejects_text_without_json():
     with pytest.raises(BadAnswerError, match="The answer has no JSON"):
         extract_json("I cannot split this run.")
@@ -554,6 +565,18 @@ def test_build_messages_leaves_out_missing_command_and_output_lines():
     assert "Output:" not in content
 
 
+def test_format_step_is_the_block_the_prompt_shows():
+    step = {"position": 4, "kind": "command", "text": "why", "command": "ls", "output": "a.py"}
+
+    assert format_step(step) == "Step 5 [kind: command]\nReason: why\nCommand: ls\nOutput: a.py"
+
+
+def test_format_step_leaves_out_missing_command_and_output():
+    step = {"position": 0, "kind": "edit", "text": "why", "command": None, "output": None}
+
+    assert format_step(step) == "Step 1 [kind: edit]\nReason: why"
+
+
 def test_shorten_keeps_short_text_and_marks_a_cut():
     assert shorten(None, 5) == ""
     assert shorten("abcde", 5) == "abcde"
@@ -683,3 +706,22 @@ def test_find_phases_gives_the_retry_its_own_time_limit():
     )
 
     assert len(result) == 3
+
+
+# stream_answer and its measure
+
+
+def test_stream_answer_reports_each_rise_of_the_measure():
+    events: list[tuple[str, int]] = []
+
+    text = stream_answer(
+        [],
+        "m",
+        lambda s, p: events.append((s, p)),
+        FakeStream("a" * 15),
+        clock=lambda: 0.0,
+        measure=lambda text: len(text) // 7,
+    )
+
+    assert text == "a" * 15
+    assert events == [("writing", 1), ("writing", 2)]

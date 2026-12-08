@@ -34,9 +34,9 @@ components:
     - secretRef: mosaic-login
     # HF_TOKEN for the gated SWE-chat dataset
     - secretRef: mosaic-hf
-    # SWISSAI_API_KEYS (and optionally SWISSAI_MODEL and SWISSAI_PHASES_MODEL) for the Swiss
-    # AI client. Create it in the namespace before deploying: the backend doesn't start while
-    # it is missing.
+    # SWISSAI_API_KEYS (and optionally SWISSAI_MODEL, SWISSAI_PHASES_MODEL and
+    # SWISSAI_ANALYSIS_MODEL) for the Swiss AI client. Create it in the namespace before
+    # deploying: the backend doesn't start while it is missing.
     - secretRef: mosaic-swissai
     extraEnv:
       DATABASE_URL: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)"

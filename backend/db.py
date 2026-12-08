@@ -489,3 +489,107 @@ def get_phases(run_id: int, stale_after: timedelta) -> PhaseSearch | None:
             """,
             (stale_after, run_id),
         ).fetchone()
+
+
+class StoredAnalysis(TypedDict):
+    """A run's row in the analyses table, as get_analysis returns it. status is running, done or
+    failed. answer_state is reading or writing while running, else None, and progress is how
+    many claims the answer has written so far. analysis is the last one found (None before the
+    first analysis finishes), error and error_status are set when failed, and stale is true
+    when the row says running but the analysis started long ago, so it was cut off."""
+
+    status: str
+    answer_state: str | None
+    progress: int
+    analysis: dict | None
+    model: str
+    error: str | None
+    error_status: int | None
+    started_at: datetime
+    finished_at: datetime | None
+    stale: bool
+
+
+def start_analysis(run_id: int, model: str, stale_after: timedelta) -> datetime | None:
+    """Start an analysis of a run, with this model, in the reading state at 0. Returns the new
+    analysis's started_at, or None if an analysis is already running for the run. One
+    statement, so two requests at the same time start one analysis. A running row older than
+    stale_after counts as stopped (the backend restarted in the middle of the analysis), so it
+    is started again. The analysis found before stays until the new one finishes."""
+    with connect() as conn:
+        row = conn.execute(
+            """
+            INSERT INTO analyses (run_id, status, answer_state, model)
+            VALUES (%s, 'running', 'reading', %s)
+            ON CONFLICT (run_id) DO UPDATE
+            SET status = 'running', answer_state = 'reading', progress = 0,
+                model = EXCLUDED.model,
+                error = NULL, error_status = NULL, started_at = now(), finished_at = NULL
+            WHERE analyses.status <> 'running' OR analyses.started_at < now() - %s
+            RETURNING started_at
+            """,
+            (run_id, model, stale_after),
+        ).fetchone()
+    return row["started_at"] if row is not None else None
+
+
+def set_analysis_progress(
+    run_id: int, started_at: datetime, answer_state: str, progress: int
+) -> None:
+    """Record the answer state of a run's analysis (reading or writing) and how far its answer
+    has reached: the number of claims written so far. Both are set exactly, so a retry can start
+    again from 0. Does nothing once the analysis is done or failed, or if a newer analysis has
+    started since (started_at is the analysis's own)."""
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE analyses SET answer_state = %s, progress = %s
+            WHERE run_id = %s AND status = 'running' AND started_at = %s
+            """,
+            (answer_state, progress, run_id, started_at),
+        )
+
+
+def finish_analysis(run_id: int, started_at: datetime, analysis: dict) -> None:
+    """Store a run's checked analysis (analysis.find_analysis) and mark it done, in place of the
+    analysis found before. Does nothing if the analysis is no longer running (it failed, or a
+    newer analysis started since)."""
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE analyses SET status = 'done', analysis = %s, finished_at = now()
+            WHERE run_id = %s AND status = 'running' AND started_at = %s
+            """,
+            (Jsonb(strip_nul_json(analysis)), run_id, started_at),
+        )
+
+
+def fail_analysis(run_id: int, started_at: datetime, error: str, error_status: int) -> None:
+    """Mark a run's analysis as failed, with the plain-language reason and the HTTP status for
+    it. The analysis found before is kept. Does nothing if the analysis is no longer running or
+    a newer analysis started since."""
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE analyses
+            SET status = 'failed', error = %s, error_status = %s, finished_at = now()
+            WHERE run_id = %s AND status = 'running' AND started_at = %s
+            """,
+            (strip_nul(error), error_status, run_id, started_at),
+        )
+
+
+def get_analysis(run_id: int, stale_after: timedelta) -> StoredAnalysis | None:
+    """Return a run's row in the analyses table, or None if no analysis was ever started for it.
+    The columns are those of the table, without run_id, and stale: true when the row says
+    running but it started more than stale_after ago, so the analysis was cut off."""
+    with connect() as conn:
+        return conn.execute(
+            """
+            SELECT status, answer_state, progress, analysis, model, error, error_status, started_at,
+                   finished_at, status = 'running' AND started_at < now() - %s AS stale
+            FROM analyses
+            WHERE run_id = %s
+            """,
+            (stale_after, run_id),
+        ).fetchone()

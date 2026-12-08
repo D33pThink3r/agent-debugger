@@ -104,3 +104,21 @@ CREATE TABLE IF NOT EXISTS phases (
     started_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at  TIMESTAMPTZ
 );
+
+-- A run's analysis (#61), made by the Swiss AI model (analysis.py) on request: one row per
+-- run, like the phases table. A new analysis replaces the row's state, but keeps the last
+-- analysis until it finishes. progress is how many claims the answer has written so far, and
+-- starts again at 0 when an attempt is retried. analysis is the checked JSON object of the
+-- last analysis that finished.
+CREATE TABLE IF NOT EXISTS analyses (
+    run_id       INTEGER     PRIMARY KEY REFERENCES runs (id) ON DELETE CASCADE,
+    status       TEXT        NOT NULL CHECK (status IN ('running', 'done', 'failed')),
+    answer_state TEXT        CHECK (answer_state IN ('reading', 'writing')),
+    progress     INTEGER     NOT NULL DEFAULT 0,
+    analysis     JSONB,
+    model        TEXT        NOT NULL,
+    error        TEXT,
+    error_status INTEGER,
+    started_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at  TIMESTAMPTZ
+);
