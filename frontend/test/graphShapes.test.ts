@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getFitZoom,
   getViewCentre,
+  getViewExtent,
   getViewportShowing,
   toGraph,
   toScreen as toScreenPoint,
@@ -111,6 +112,83 @@ describe("getViewCentre", () => {
     expect(toScreen(runHeight, view.y, zoom, frame.height)).toBeLessThanOrEqual(
       frame.height,
     );
+  });
+});
+
+describe("getViewExtent", () => {
+  const frame = { width: 1000, height: 400 };
+  const gutter = 120;
+  const pad = GRAPH.columnGap;
+
+  it("spans the run sideways and all its lanes when the run is long", () => {
+    const [[x0, y0], [x1, y1]] = getViewExtent({
+      zoom: 0.5,
+      frame,
+      gutter,
+      pad,
+      runWidth: 10000,
+      runHeight: 1200,
+    });
+    expect(x0).toBe(-pad - gutter / 0.5);
+    expect(x1).toBe(10000 + pad);
+    expect(y0).toBe(0);
+    expect(y1).toBe(1200);
+  });
+
+  it("is as wide as the view when the run is narrower, so it can't be dragged", () => {
+    const [[x0], [x1]] = getViewExtent({
+      zoom: 1,
+      frame,
+      gutter,
+      pad,
+      runWidth: 100,
+      runHeight: 300,
+    });
+    expect(x1 - x0).toBe(frame.width);
+  });
+
+  it("stays centred on the run when all lanes fit the frame", () => {
+    const [[, y0], [, y1]] = getViewExtent({
+      zoom: 1,
+      frame,
+      gutter,
+      pad,
+      runWidth: 600,
+      runHeight: 300,
+    });
+    expect(y1 - y0).toBe(frame.height);
+    expect((y0 + y1) / 2).toBe(300 / 2);
+  });
+
+  it("allows the same view centres as getViewCentre clamps to", () => {
+    const zoom = 0.5;
+    const runWidth = 10000;
+    const runHeight = 1200;
+    const [[x0, y0], [x1, y1]] = getViewExtent({
+      zoom,
+      frame,
+      gutter,
+      pad,
+      runWidth,
+      runHeight,
+    });
+    const size = { width: frame.width, height: frame.height };
+    const far = (left: number, top: number) =>
+      getViewCentre({
+        zoom,
+        frame,
+        gutter,
+        pad,
+        runWidth,
+        runHeight,
+        node: { left, top, width: GRAPH.nodeWidth, height: GRAPH.nodeHeight },
+      });
+    const lowest = far(-1e9, -1e9);
+    const highest = far(1e9, 1e9);
+    expect(lowest.x).toBeCloseTo(x0 + size.width / 2 / zoom);
+    expect(highest.x).toBeCloseTo(x1 - size.width / 2 / zoom);
+    expect(lowest.y).toBeCloseTo(y0 + size.height / 2 / zoom);
+    expect(highest.y).toBeCloseTo(y1 - size.height / 2 / zoom);
   });
 });
 

@@ -82,6 +82,10 @@ interface ViewInput {
   node: { left: number; top: number; width: number; height: number }; // the centre AEN
 }
 
+// The frame and the run's size, without the zoom and the centre AEN: what the view's centre,
+// its fit and its drag limit are worked out from, so a caller builds it once.
+export type ViewBounds = Omit<ViewInput, "zoom" | "node">;
+
 // The graph point to put in the frame's middle: the centre AEN in the middle of the room
 // right of the lane names, but never empty room the run doesn't fill. Sideways the view
 // stops at the first and last AEN (a run narrower than the view starts at the left), and up
@@ -105,6 +109,31 @@ export function getViewCentre({
       ? runHeight / 2
       : clamp(node.top + node.height / 2, halfView, runHeight - halfView);
   return { x, y };
+}
+
+// The area of the graph, in graph px, the view may show: React Flow's translateExtent. Its
+// centre range is the one getViewCentre clamps to.
+export function getViewExtent({
+  zoom,
+  frame,
+  gutter,
+  pad,
+  runWidth,
+  runHeight,
+}: ViewBounds & { zoom: number }): [[number, number], [number, number]] {
+  const x0 = -pad - gutter / zoom;
+  const x1 = Math.max(runWidth + pad, x0 + frame.width / zoom);
+  if (runHeight * zoom <= frame.height) {
+    const y0 = runHeight / 2 - frame.height / (2 * zoom);
+    return [
+      [x0, y0],
+      [x1, y0 + frame.height / zoom],
+    ];
+  }
+  return [
+    [x0, 0],
+    [x1, runHeight],
+  ];
 }
 
 // An arrowhead whose tip is at (x, y), pointing right or down, as an SVG path.

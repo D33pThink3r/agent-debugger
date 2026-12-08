@@ -360,6 +360,11 @@ export const HAIRLINE =
   "var(--mosaic-border-width) solid var(--mosaic-color-hairline)";
 // The smallest target for a pointer or a finger, in px (§1 Targets, WCAG 2.2).
 export const TARGET_SIZE = 24;
+// The least target for a finger on the compact graph page (#47): Apple's 44 × 44 pt (§1 targets).
+export const TOUCH_TARGET_SIZE = 44;
+// A button a finger presses, at least TOUCH_TARGET_SIZE tall (§1 targets). Declared here, after
+// TOUCH_TARGET_SIZE, because it reads that value.
+export const TOUCH_BUTTON = { size: "md", mih: TOUCH_TARGET_SIZE } as const;
 // The room Mantine's focus ring takes outside a focused element, as CSS: its outline is 2 px
 // wide and drawn 0.125rem (2 px) out (@mantine/core styles/global.css, .mantine-focus-auto;
 // the .region ring in DatasetRuns.module.css matches it). Whatever may cover an element's
@@ -450,8 +455,16 @@ export const GRAPH = {
   top: 40, // the gap above the first lane
   arrow: 7, // the arrowhead's length
   edgeWidth: 1.5, // a line between two nodes, in the graph, its legend and the homepage's
-  // The graph's height on a phone, where the centre AEN's card sits under it.
-  phoneHeight: 280,
+  // The Kind and Result labels in the Filter panel share one width, as wide as "Result", the
+  // longer label, so both rows of chips start on one line. In ch, so the width follows text
+  // zoom (§1 resize text) (#47).
+  chipLabelWidth: "6ch",
+  // The least height of the graph on the compact page, in px: the graph otherwise fills the
+  // screen under its row, and a short screen still leaves it room to read.
+  compactMinHeight: 200,
+  // How long the zoom readout stays after the last zoom change on the compact page, in ms
+  // (#47). Under reduced motion it still waits this long, but drops out without a fade.
+  zoomReadoutHide: 1500,
   // The centre AEN's card beside the graph, from sm: as wide as a card in the band of a
   // laptop screen, so the graph gets the rest.
   cardWidth: 360,
@@ -506,6 +519,14 @@ export const SIDEBAR = {
   width: 280,
   toggle: 40,
   breakpoint: "sm",
+} as const;
+// A phone's short side is under this many px, so a phone held sideways gets the compact graph
+// page (#47) and a tablet keeps the desktop page.
+export const COMPACT_SHORT_SIDE = 500;
+// The touch-screen media queries of the compact graph page (#47), shared with its tests.
+export const TOUCH_QUERIES = {
+  sideways: `(pointer: coarse) and (max-height: ${COMPACT_SHORT_SIDE - 1}px)`,
+  portrait: "(pointer: coarse) and (orientation: portrait)",
 } as const;
 // Rows a long list renders beyond each edge of what is on screen (§4 long lists), so a fast
 // scroll stays filled: the import popup's dataset runs and the comparison's rows.

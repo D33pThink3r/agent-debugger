@@ -1,10 +1,16 @@
-import type { ReactNode } from "react";
-import { Button, Group, Text } from "@mantine/core";
-import { IconCircleDashed, type TablerIcon } from "@tabler/icons-react";
+import { useState, type ReactNode } from "react";
+import { Button, Drawer, Group, Stack, Text } from "@mantine/core";
+import {
+  IconCircleDashed,
+  IconFilter,
+  type TablerIcon,
+} from "@tabler/icons-react";
 import type { StepKind, StepResult } from "./api";
+import { usePopupSettings } from "./hooks";
 import {
   isHighlightOn,
   KIND_CHIPS,
+  NO_HIGHLIGHT,
   type AvailableChips,
   type Highlight,
 } from "./graphHighlight";
@@ -12,7 +18,18 @@ import type { RunStats } from "./runStats";
 import { StatusLine } from "./StatusLine";
 import { KINDS } from "./stepKinds";
 import { getResultInk, RESULT_STYLES, RESULTS } from "./stepResults";
-import { ICON, MUTED_COLOR, TABULAR, WEIGHT } from "./theme";
+import {
+  GRAPH,
+  ICON,
+  MUTED_COLOR,
+  MUTED_ICON,
+  SECONDARY_BUTTON,
+  TABULAR,
+  TOUCH_BUTTON,
+  TOUCH_TARGET_SIZE,
+  WEIGHT,
+} from "./theme";
+import navClasses from "./RunView.module.css";
 import classes from "./GraphFilters.module.css";
 
 interface GraphFiltersProps {
@@ -22,6 +39,10 @@ interface GraphFiltersProps {
   highlight: Highlight;
   onChange: (highlight: Highlight) => void;
 }
+
+// "compact" for a row of chips beside the graph; "touch" for a panel a finger uses, with
+// chips at least 44 px tall (§1 targets).
+type ChipSize = "compact" | "touch";
 
 function toggle<T>(list: T[], item: T): T[] {
   return list.includes(item)
@@ -42,6 +63,7 @@ function HighlightChip({
   count,
   available,
   pressed,
+  size,
   onToggle,
 }: {
   icon: TablerIcon;
@@ -50,13 +72,18 @@ function HighlightChip({
   count: number;
   available: boolean;
   pressed: boolean;
+  size: ChipSize;
   onToggle: () => void;
 }) {
   const disabled = !pressed && !available;
+  const touch = size === "touch";
   return (
     <Button
       variant={pressed ? "light" : "default"}
-      size="compact-sm"
+      // At least 44 px tall for a finger on the touch panel (§1 targets).
+      {...(touch ? TOUCH_BUTTON : { size: "compact-sm" })}
+      // The app's disabled look, not Mantine's grey (§2 consistency).
+      className={navClasses.navButton}
       // The control radius of the page's other buttons (§2 consistency), not a pill.
       radius="md"
       fw={WEIGHT.medium}
@@ -83,9 +110,13 @@ function HighlightChip({
 
 function ChipGroup({
   label,
+  labelWidth,
   children,
 }: {
   label: string;
+  // The label's width, a CSS length, when two groups share one, so their chips start on one
+  // line.
+  labelWidth?: string;
   children: ReactNode;
 }) {
   return (
@@ -96,7 +127,15 @@ function ChipGroup({
       aria-label={label}
       className={classes.group}
     >
-      <Text span size="xs" c="dimmed" aria-hidden mr="xxs">
+      <Text
+        span
+        size="xs"
+        c="dimmed"
+        aria-hidden
+        mr="xxs"
+        w={labelWidth}
+        style={labelWidth === undefined ? undefined : { flexShrink: 0 }}
+      >
         {label}
       </Text>
       {children}
@@ -116,19 +155,34 @@ export function MatchCount({
   highlight,
   matching,
   total,
+  inRow = false,
 }: {
   highlight: Highlight;
   matching: number; // the steps that stay bright
   total: number; // the run's steps, without the task
+  // The copy in FilterMenu's row (#47). It is not live: the panel's copy announces every
+  // change, and that only happens while the panel is open, so one copy is announced at a
+  // time. It takes no room while nothing is on, so a phone's row stays on one line, and
+  // the room it takes when a chip turns on is after the user's own input, which isn't
+  // counted as a layout shift (§4 CLS).
+  inRow?: boolean;
 }) {
+  const on = isHighlightOn(highlight);
+  if (inRow) {
+    if (!on) return null;
+    return (
+      <Text c="dimmed" size="xs" style={TABULAR}>
+        {getMatchText(matching, total)}
+      </Text>
+    );
+  }
+  const text = on ? getMatchText(matching, total) : null;
   return (
     <div
       className={classes.status}
       style={{ minWidth: `${getMatchText(total, total).length}ch` }}
     >
-      <StatusLine size="xs">
-        {isHighlightOn(highlight) ? getMatchText(matching, total) : null}
-      </StatusLine>
+      <StatusLine size="xs">{text}</StatusLine>
     </div>
   );
 }
@@ -141,7 +195,8 @@ export default function GraphFilters({
   available,
   highlight,
   onChange,
-}: GraphFiltersProps) {
+  size = "compact",
+}: GraphFiltersProps & { size?: ChipSize }) {
   function toggleKind(kind: StepKind) {
     onChange({ ...highlight, kinds: toggle(highlight.kinds, kind) });
   }
@@ -149,11 +204,14 @@ export default function GraphFilters({
     onChange({ ...highlight, results: toggle(highlight.results, result) });
   }
 
+  // Both groups share the labels' width on the touch panel, so their chips start on one line.
+  const labelWidth = size === "touch" ? GRAPH.chipLabelWidth : undefined;
+
   // No box of its own: the groups flow into the row they're put in, the graph page's
   // toolbar, which also holds the legend and the match count.
   return (
     <div className={classes.filters}>
-      <ChipGroup label="Kind">
+      <ChipGroup label="Kind" labelWidth={labelWidth}>
         {KIND_CHIPS.map((kind) => (
           <HighlightChip
             key={kind}
@@ -163,11 +221,12 @@ export default function GraphFilters({
             count={counts.kinds[kind]}
             available={available.kinds[kind]}
             pressed={highlight.kinds.includes(kind)}
+            size={size}
             onToggle={() => toggleKind(kind)}
           />
         ))}
       </ChipGroup>
-      <ChipGroup label="Result">
+      <ChipGroup label="Result" labelWidth={labelWidth}>
         {RESULTS.map((result) => (
           <HighlightChip
             key={result}
@@ -179,10 +238,111 @@ export default function GraphFilters({
             count={counts.results[result]}
             available={available.results[result]}
             pressed={highlight.results.includes(result)}
+            size={size}
             onToggle={() => toggleResult(result)}
           />
         ))}
       </ChipGroup>
     </div>
+  );
+}
+
+interface FilterMenuProps extends GraphFiltersProps {
+  matching: number; // the steps that stay bright
+  total: number; // the run's steps, without the task
+  legend?: ReactNode; // the graph's legend, in the panel (#47)
+}
+
+// On the compact graph page (#47) the chips move behind one Filter button that says how many
+// are on, and opens them in a panel from the bottom. The match count stays in the row beside
+// the button, and the panel holds the same chips, the legend, the count again and Clear, so
+// the page's toolbar keeps to one control on a phone.
+export function FilterMenu({
+  counts,
+  available,
+  highlight,
+  onChange,
+  matching,
+  total,
+  legend,
+}: FilterMenuProps) {
+  const [opened, setOpened] = useState(false);
+  const popup = usePopupSettings();
+  const chipsOn = highlight.kinds.length + highlight.results.length;
+
+  return (
+    <>
+      <Button
+        {...SECONDARY_BUTTON}
+        {...TOUCH_BUTTON}
+        leftSection={<IconFilter {...MUTED_ICON} aria-hidden />}
+        aria-haspopup="dialog"
+        aria-expanded={opened}
+        onClick={() => setOpened(true)}
+      >
+        {chipsOn > 0 ? `Filter · ${chipsOn}` : "Filter"}
+      </Button>
+      {/* Not live, and no room while nothing is on: the panel's count is the live one (see
+          MatchCount). */}
+      <MatchCount
+        highlight={highlight}
+        matching={matching}
+        total={total}
+        inRow
+      />
+      <Drawer
+        opened={opened}
+        onClose={() => setOpened(false)}
+        position="bottom"
+        size="auto"
+        title="Highlight steps"
+        transitionProps={popup.motion}
+        // The drawer only exists on the compact page, so its close button is always a
+        // finger's target. usePopupSettings' close button is smaller than that on a phone
+        // held sideways, which is wider than sm, so the size is set here (§1 targets).
+        closeButtonProps={{
+          size: TOUCH_TARGET_SIZE,
+          "aria-label": "Close highlight steps",
+        }}
+      >
+        <Stack gap="md">
+          <Group gap="md" wrap="wrap">
+            <GraphFilters
+              counts={counts}
+              available={available}
+              highlight={highlight}
+              onChange={onChange}
+              size="touch"
+            />
+          </Group>
+          {legend && (
+            // The compact page has no room for the legend in its row, so it sits in the panel
+            // (#47).
+            <Stack gap="xxs">
+              <Text size="xs" c="dimmed">
+                Lines
+              </Text>
+              {legend}
+            </Stack>
+          )}
+          <Group justify="space-between" align="center" gap="md" wrap="wrap">
+            <MatchCount
+              highlight={highlight}
+              matching={matching}
+              total={total}
+            />
+            <Button
+              variant="default"
+              {...TOUCH_BUTTON}
+              className={navClasses.navButton}
+              disabled={!isHighlightOn(highlight)}
+              onClick={() => onChange(NO_HIGHLIGHT)}
+            >
+              Clear
+            </Button>
+          </Group>
+        </Stack>
+      </Drawer>
+    </>
   );
 }

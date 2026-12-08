@@ -1,9 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { DEFAULT_THEME, MantineProvider } from "@mantine/core";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
-import { STEP_WRITE_DELAY, useStepParam } from "../src/hooks";
+import {
+  phoneQuery,
+  STEP_WRITE_DELAY,
+  useCompactGraph,
+  useStepParam,
+} from "../src/hooks";
+import { resolver, theme, TOUCH_QUERIES } from "../src/theme";
+import { stubMatchMedia } from "./matchMedia";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -12,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 // The hook, with the address and a way to follow a link, on a run of 5 AENs.
@@ -76,5 +85,56 @@ describe("useStepParam", () => {
       void result.current.navigate("/runs/1?step=3");
     });
     expect(result.current.step[0]).toBe(3);
+  });
+});
+
+// Stubs matchMedia so that only the queries in `matching` match.
+function setMedia(matching: string[]) {
+  stubMatchMedia((query) => matching.includes(query));
+}
+
+// The breakpoint the app's theme leaves at Mantine's default (createTheme doesn't set it).
+const NARROW = phoneQuery(DEFAULT_THEME);
+
+function renderCompactGraph() {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <MantineProvider theme={theme} cssVariablesResolver={resolver}>
+      {children}
+    </MantineProvider>
+  );
+  return renderHook(() => useCompactGraph(), { wrapper }).result;
+}
+
+describe("useCompactGraph", () => {
+  it("is not compact on a wide window with a mouse", () => {
+    setMedia([]);
+    expect(renderCompactGraph().current).toEqual({
+      compact: false,
+      upright: false,
+    });
+  });
+
+  it("is compact, not upright, on a narrow window with a mouse", () => {
+    setMedia([NARROW]);
+    expect(renderCompactGraph().current).toEqual({
+      compact: true,
+      upright: false,
+    });
+  });
+
+  it("is compact, not upright, on a phone held sideways", () => {
+    setMedia([TOUCH_QUERIES.sideways]);
+    expect(renderCompactGraph().current).toEqual({
+      compact: true,
+      upright: false,
+    });
+  });
+
+  it("is compact and upright on a phone held upright", () => {
+    setMedia([NARROW, TOUCH_QUERIES.portrait]);
+    expect(renderCompactGraph().current).toEqual({
+      compact: true,
+      upright: true,
+    });
   });
 });

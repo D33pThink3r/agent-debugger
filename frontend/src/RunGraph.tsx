@@ -24,6 +24,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useReactFlowStoreApi,
   useViewportStore,
   type Edge,
   type EdgeProps,
@@ -32,7 +33,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { getAenTitle, type Aen } from "./aens";
-import GraphFilters, { MatchCount } from "./GraphFilters";
+import GraphFilters, { FilterMenu, MatchCount } from "./GraphFilters";
 import { LaneBand, LaneLabels } from "./GraphLanes";
 import GraphMinimap from "./GraphMinimap";
 import {
@@ -52,7 +53,9 @@ import {
   getNodeY,
   getRunWidth,
   getViewCentre,
+  getViewExtent,
   toScreen,
+  type ViewBounds,
 } from "./graphShapes";
 import { useMotion } from "./hooks";
 import type { HoverStore } from "./hoverStore";
@@ -67,6 +70,8 @@ import {
   GRAPH,
   HAIRLINE_INK,
   MUTED_COLOR,
+  NAV_ICON,
+  TOUCH_TARGET_SIZE,
   WEIGHT,
 } from "./theme";
 import classes from "./RunGraph.module.css";
@@ -81,8 +86,11 @@ interface RunGraphProps {
   // return the focus to it (decision 8).
   centreNodeRef: RefObject<HTMLButtonElement | null>;
   minHeight: number; // the graph's least height, in px
-  aside: ReactNode; // the centre AEN's card, beside the graph
-  asideToggle: ReactNode; // shows and hides the card, at the right end of the legend
+  aside?: ReactNode; // the centre AEN's card, beside the graph (none on the compact page)
+  asideToggle?: ReactNode; // shows and hides the card, at the right end of the legend
+  // The compact page (#47), or null on the desktop page. Its row holds the start button and
+  // the Filter button, and the notice sits under the row when the phone is held upright.
+  compact: { start: ReactNode; notice: ReactNode } | null;
 }
 
 interface AenNodeData extends Record<string, unknown> {
@@ -497,9 +505,13 @@ function getEdges(
   return edges;
 }
 
-type GraphCanvasProps = Omit<RunGraphProps, "aside" | "asideToggle"> & {
+type GraphCanvasProps = Omit<
+  RunGraphProps,
+  "aside" | "asideToggle" | "compact"
+> & {
   provenance: Provenance;
   chipDimmed: boolean[]; // the AENs the chips leave out, without a lane's highlight
+  compact: boolean; // the compact page (#47): one Fit button, and a zoom readout
 };
 
 // The graph itself: React Flow in its frame, with the lane names, the zoom buttons and the
@@ -514,6 +526,7 @@ function GraphCanvas({
   minHeight,
   provenance,
   chipDimmed,
+  compact,
 }: GraphCanvasProps) {
   const { ref, width, height } = useElementSize<HTMLDivElement>();
   const { wide, narrow, narrowBelow } = GRAPH.laneLabelWidth;
@@ -523,6 +536,8 @@ function GraphCanvas({
   const [ready, setReady] = useState(false);
   // Whether the first view has been set; after it, the zoom is the user's.
   const viewSet = useRef(false);
+  // Set with the first view, so the compact page's zoom readout can start from it.
+  const [viewShown, setViewShown] = useState(false);
   const focusNext = useRef(false);
   // The lane whose name is under the pointer or focused (#51); the pointer wins.
   const [hoveredLane, setHoveredLane] = useState<number | null>(null);
@@ -578,17 +593,25 @@ function GraphCanvas({
     () => getEdges(provenance, centre, chipDimmed),
     [provenance, centre, chipDimmed],
   );
+  // The frame and the run's size, which the view's centre (getViewCentre), the fit and the
+  // drag limit (getViewExtent) all work from.
+  const bounds = useMemo<ViewBounds>(
+    () => ({
+      frame: { width, height },
+      gutter,
+      pad: GRAPH.columnGap,
+      runWidth: getRunWidth(aens.length),
+      runHeight: getLanesBottom(provenance),
+    }),
+    [width, height, gutter, aens.length, provenance],
+  );
 
   // Puts the centre AEN in the middle of the view at the given zoom (getViewCentre).
   const showCentre = useCallback(
     (zoom: number, duration: number) => {
       const { x, y } = getViewCentre({
+        ...bounds,
         zoom,
-        frame: { width, height },
-        gutter,
-        pad: GRAPH.columnGap,
-        runWidth: getRunWidth(aens.length),
-        runHeight: getLanesBottom(provenance),
         node: {
           left: getNodeX(centre),
           top: getAenY(provenance, centre),
@@ -598,7 +621,7 @@ function GraphCanvas({
       });
       void setCenter(x, y, { zoom, duration });
     },
-    [aens.length, centre, gutter, width, height, provenance, setCenter],
+    [bounds, centre, provenance, setCenter],
   );
 
   // The first view and the fit button: the whole run if it fits at GRAPH.minFitZoom, else the
@@ -607,14 +630,17 @@ function GraphCanvas({
     (duration: number) => {
       const zoom = getFitZoom(
         {
-          width: getRunWidth(aens.length) + 2 * GRAPH.columnGap,
-          height: getLanesBottom(provenance),
+          width: bounds.runWidth + 2 * bounds.pad,
+          height: bounds.runHeight,
         },
-        { width: width - gutter, height },
+        {
+          width: bounds.frame.width - bounds.gutter,
+          height: bounds.frame.height,
+        },
       );
       showCentre(zoom, duration);
     },
-    [aens.length, provenance, width, gutter, height, showCentre],
+    [bounds, showCentre],
   );
 
   // Pans to the centre AEN only when it is out of view or near a side, at the zoom the
@@ -659,6 +685,7 @@ function GraphCanvas({
     }
     viewSet.current = true;
     showFit(0);
+    setViewShown(true);
   }, [ready, width, height, revealCentre, showFit]);
 
   const [spotlight] = useState(() =>
@@ -699,6 +726,17 @@ function GraphCanvas({
     [spotlight, aens.length, centreNodeRef, hover],
   );
 
+  // The Fit button, in both zoom boxes: the compact page's box has no other button.
+  const fitButton = (
+    <ControlButton
+      onClick={() => showFit(motion.duration)}
+      aria-label="fit view"
+      title="fit view"
+    >
+      <FitIcon />
+    </ControlButton>
+  );
+
   return (
     <GraphContext value={state}>
       <Box
@@ -710,6 +748,9 @@ function GraphCanvas({
           "--graph-min-height": `${minHeight}px`,
           "--graph-centre-ring": `${GRAPH.centreRing}px`,
           "--graph-control-size": `${GRAPH.controlSize}px`,
+          // The Fit button on the compact page (#47): a finger's target (§1 targets).
+          "--graph-touch-control-size": `${TOUCH_TARGET_SIZE}px`,
+          "--graph-touch-icon-size": `${NAV_ICON.size}px`,
           "--graph-dimmed-opacity": GRAPH.dimmedOpacity,
           "--graph-layer-band": GRAPH.layers.band,
           "--graph-layer-lane-names": GRAPH.layers.laneNames,
@@ -766,27 +807,28 @@ function GraphCanvas({
             // change, so a run of hundreds of steps stays light (§4).
           >
             {highlightedLane !== null && <LaneBand lane={highlightedLane} />}
+            <ViewExtent bounds={bounds} />
           </ReactFlow>
         </div>
         {/* React Flow's fit button runs its own fit, down to GRAPH.minZoom, before calling
-            onFitView, so it is replaced with one that only runs ours. */}
+            onFitView, so it is replaced with one that only runs ours. The compact page's one
+            control (#47) is a Fit button the size of a finger, with the zoom readout beside
+            it; the desktop page has the zoom level under its buttons instead. */}
         <Controls
           position="bottom-left"
           orientation="horizontal"
           showInteractive={false}
           showFitView={false}
+          showZoom={!compact}
+          className={compact ? classes.touchControls : undefined}
         >
-          <ControlButton
-            onClick={() => showFit(motion.duration)}
-            aria-label="fit view"
-            title="fit view"
-          >
-            <FitIcon />
-          </ControlButton>
-          <ZoomLevel />
+          {fitButton}
+          {!compact && <ZoomLevel />}
         </Controls>
-        {/* The map (#51). To remove it, see GraphMinimap.tsx. */}
-        {width >= GRAPH.minimapFrom && (
+        {compact && <ZoomReadout armed={viewShown} />}
+        {/* The map (#51). To remove it, see GraphMinimap.tsx. The compact page has no room
+            for it (#47). */}
+        {!compact && width >= GRAPH.minimapFrom && (
           <GraphMinimap
             aens={aens}
             laneOf={provenance.laneOf}
@@ -809,14 +851,74 @@ function FitIcon() {
   );
 }
 
+// Dragging stops at the run's edges, the same edges getViewCentre keeps to, so the view
+// never shows empty room (decision 9). The limit depends on the zoom, since the lane names
+// cover a fixed width on screen, so it is set here, where only this reads the zoom: the
+// canvas doesn't re-render on every step of a pinch (§4).
+function ViewExtent({ bounds }: { bounds: ViewBounds }) {
+  const store = useReactFlowStoreApi<AenNode, ProvenanceEdge>();
+  const zoom = useViewportStore((state) => state.transform[2]);
+  useEffect(() => {
+    if (bounds.frame.width === 0 || bounds.frame.height === 0) return;
+    store.optionsStore
+      .getState()
+      .setTranslateExtent(getViewExtent({ ...bounds, zoom }));
+  }, [store, zoom, bounds]);
+  return null;
+}
+
+// The zoom in percent, read by the zoom readouts. It reads only the zoom, so panning doesn't
+// re-render its reader.
+function useZoomPercent(): number {
+  return useViewportStore((state) => Math.round(state.transform[2] * 100));
+}
+
 // The zoom as a percentage beside the buttons, so + − and a pinch show how far they went.
-// It reads only the zoom, so panning doesn't re-render it. Not a live region: a pinch
-// would announce every step.
+// Not a live region: a pinch would announce every step.
 function ZoomLevel() {
-  const percent = useViewportStore((state) =>
-    Math.round(state.transform[2] * 100),
-  );
+  const percent = useZoomPercent();
   return <span className={classes.zoomLevel}>{percent} %</span>;
+}
+
+// On the compact page, which has no + and − buttons, the zoom shows while it changes and fades
+// out after GRAPH.zoomReadoutHide. Not on load, and aria-hidden, since a pinch would announce
+// every step (decision 9, #47).
+function ZoomReadout({ armed }: { armed: boolean }) {
+  const percent = useZoomPercent();
+  const motion = useMotion();
+  const [shown, setShown] = useState(false);
+  // The percentage last seen, so the first one after the first view isn't a change.
+  const last = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!armed) {
+      last.current = null;
+      return;
+    }
+    if (last.current === null) {
+      last.current = percent;
+      return;
+    }
+    if (percent === last.current) return;
+    last.current = percent;
+    setShown(true);
+    const timer = window.setTimeout(
+      () => setShown(false),
+      GRAPH.zoomReadoutHide,
+    );
+    return () => window.clearTimeout(timer);
+  }, [percent, armed]);
+
+  return (
+    <span
+      className={classes.zoomReadout}
+      data-shown={shown || undefined}
+      aria-hidden
+      style={{ transitionDuration: `${motion.duration}ms` }}
+    >
+      {percent} %
+    </span>
+  );
 }
 
 // One sample of each line, so the legend reads like the graph (§2: label every mark).
@@ -853,10 +955,13 @@ function LegendLine({ variant }: { variant: EdgeVariant }) {
 // can be followed back to the change it builds on. Selecting a node makes it the centre
 // AEN, so the card beside the graph (aside) and the timeline follow. The legend spans the
 // graph and the card, so their tops line up, and the card's toggle at its right end stays
-// in one place whether the card is open or not.
+// in one place whether the card is open or not. On the compact page (#47) there is no card:
+// the row holds the page's start button and the Filter button, and the legend sits in the
+// Filter panel.
 export default function RunGraph({
   aside,
   asideToggle,
+  compact,
   ...props
 }: RunGraphProps) {
   const { aens } = props;
@@ -881,34 +986,53 @@ export default function RunGraph({
       className={classes.layout}
       style={{ "--graph-edge-width": `${GRAPH.edgeWidth}px` }}
     >
-      {/* The chips, then the legend, which wraps under them where the row is too narrow,
-          so the graph keeps its height; the card's toggle stays at the right end. */}
-      <Group gap="md" mb="xs" wrap="nowrap" align="flex-start">
-        <Group gap="md" wrap="wrap" className={classes.toolbar}>
-          <GraphFilters
-            counts={stats}
-            available={available}
-            highlight={highlight}
-            onChange={setHighlight}
-          />
-          <Legend provenance={provenance} />
-          <MatchCount
-            highlight={highlight}
-            matching={matching}
-            total={stats.steps}
-          />
+      {compact ? (
+        <>
+          <Group gap="sm" mb="xs" wrap="wrap" align="center">
+            {compact.start}
+            <FilterMenu
+              counts={stats}
+              available={available}
+              highlight={highlight}
+              onChange={setHighlight}
+              matching={matching}
+              total={stats.steps}
+              legend={<Legend provenance={provenance} />}
+            />
+          </Group>
+          {compact.notice}
+        </>
+      ) : (
+        /* The chips, then the legend, which wraps under them where the row is too narrow,
+           so the graph keeps its height; the card's toggle stays at the right end. */
+        <Group gap="md" mb="xs" wrap="nowrap" align="flex-start">
+          <Group gap="md" wrap="wrap" className={classes.toolbar}>
+            <GraphFilters
+              counts={stats}
+              available={available}
+              highlight={highlight}
+              onChange={setHighlight}
+            />
+            <Legend provenance={provenance} />
+            <MatchCount
+              highlight={highlight}
+              matching={matching}
+              total={stats.steps}
+            />
+          </Group>
+          <Box ml="auto">{asideToggle}</Box>
         </Group>
-        <Box ml="auto">{asideToggle}</Box>
-      </Group>
+      )}
       <Box className={classes.body}>
         <ReactFlowProvider>
           <GraphCanvas
             {...props}
+            compact={compact !== null}
             provenance={provenance}
             chipDimmed={chipDimmed}
           />
         </ReactFlowProvider>
-        {aside}
+        {!compact && aside}
       </Box>
     </Box>
   );

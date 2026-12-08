@@ -71,6 +71,17 @@
   }
 }
 
+/* The compact graph page (#47): its row and the graph fill the screen under the navbar
+   exactly, so a phone held sideways shows nothing but the graph. svh, so the browser's bars
+   showing or hiding don't resize it. */
+.compactScreen {
+  height: calc(
+    100svh - var(--app-shell-header-offset, 0rem) - 2 *
+      var(--app-shell-padding, 0rem)
+  );
+  min-height: 0;
+}
+
 /* An empty status line is out of the row, so it leaves no gap after Next flag. It stays on
    the page, so the words that fill it are announced (§1 live updates). */
 .flagNavigation [role="status"]:empty {

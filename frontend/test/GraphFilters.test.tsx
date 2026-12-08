@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
 
 import { MantineProvider } from "@mantine/core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it } from "vitest";
 import type { Aen } from "../src/aens";
 import type { Step, StepKind, StepResult } from "../src/api";
-import GraphFilters, { MatchCount } from "../src/GraphFilters";
+import GraphFilters, { FilterMenu, MatchCount } from "../src/GraphFilters";
 import {
   getAvailableChips,
   getDimmed,
@@ -15,14 +22,11 @@ import {
 } from "../src/graphHighlight";
 import { getRunStats } from "../src/runStats";
 import { resolver, theme } from "../src/theme";
+import { stubMatchMedia } from "./matchMedia";
 
 beforeAll(() => {
   // jsdom has no matchMedia, and MantineProvider reads the colour scheme with it.
-  window.matchMedia = vi.fn().mockReturnValue({
-    matches: false,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  });
+  stubMatchMedia(() => false);
 });
 
 afterEach(cleanup);
@@ -138,4 +142,92 @@ it("puts the chips in a Kind and a Result group", () => {
   render(<Page />);
   expect(screen.getByRole("group", { name: "Kind" })).toBeTruthy();
   expect(screen.getByRole("group", { name: "Result" })).toBeTruthy();
+});
+
+// The phone's version: the chips sit in a panel behind one Filter button. env="test" turns
+// the panel's transition off, so its chips are in the DOM as soon as it opens.
+function FilterMenuPage() {
+  const [highlight, setHighlight] = useState<Highlight>(NO_HIGHLIGHT);
+  const dimmed = getDimmed(
+    RUN,
+    RUN.map(() => 0),
+    highlight,
+    null,
+  );
+  return (
+    <MantineProvider theme={theme} cssVariablesResolver={resolver} env="test">
+      <FilterMenu
+        counts={STATS}
+        available={getAvailableChips(RUN, highlight)}
+        highlight={highlight}
+        onChange={setHighlight}
+        matching={dimmed.filter((isDimmed) => !isDimmed).length}
+        total={STATS.steps}
+      />
+    </MantineProvider>
+  );
+}
+
+it("reads Filter while no chip is on", () => {
+  render(<FilterMenuPage />);
+  const button = screen.getByRole("button", { name: "Filter" });
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("counts the chips that are on in the Filter button and the panel", () => {
+  render(<FilterMenuPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+  fireEvent.click(chip("Error 1"));
+
+  expect(screen.getByRole("button", { name: "Filter · 1" })).toBeTruthy();
+  expect(
+    within(screen.getByRole("dialog")).getByText("1 of 6 steps match"),
+  ).toBeTruthy();
+});
+
+it("announces the match count once: in the row while closed, in the panel while open", () => {
+  render(<FilterMenuPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+  fireEvent.click(chip("Error 1"));
+
+  // The panel is open, so its count is the live one, and the row's copy is not.
+  const announced = screen
+    .getAllByRole("status")
+    .map((status) => status.textContent)
+    .filter((text) => text !== "");
+  expect(announced).toEqual(["1 of 6 steps match"]);
+});
+
+it("shows the match count in the row, outside any live region, once the panel is closed", async () => {
+  render(<FilterMenuPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+  fireEvent.click(chip("Error 1"));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Close highlight steps" }),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  const row = screen.getByText("1 of 6 steps match");
+  expect(row.closest('[role="status"]')).toBeNull();
+});
+
+it("shows no match text in the row while nothing is on", () => {
+  render(<FilterMenuPage />);
+  expect(screen.queryByText(/steps match/)).toBeNull();
+});
+
+it("clears every chip with Clear, which is off while nothing is on", () => {
+  render(<FilterMenuPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+  const clear = screen.getByRole("button", { name: "Clear" });
+  expect(clear.hasAttribute("disabled")).toBe(true);
+
+  fireEvent.click(chip("Error 1"));
+  expect(
+    screen.getByRole("button", { name: "Clear" }).hasAttribute("disabled"),
+  ).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+
+  expect(chip("Error 1").getAttribute("aria-pressed")).toBe("false");
+  expect(screen.getByRole("button", { name: "Filter" })).toBeTruthy();
 });

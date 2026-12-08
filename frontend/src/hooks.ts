@@ -1,6 +1,10 @@
 // Hooks that more than one component shares.
 import { useCallback, useEffect, useState, type DependencyList } from "react";
-import { useMantineTheme } from "@mantine/core";
+import {
+  useMantineTheme,
+  type MantineBreakpoint,
+  type MantineTheme,
+} from "@mantine/core";
 import {
   useLocalStorage,
   useMediaQuery,
@@ -8,6 +12,7 @@ import {
 } from "@mantine/hooks";
 import { useLocation, useNavigationType, useSearchParams } from "react-router";
 import { readStep, STEP_PARAM, writeStep } from "./routes";
+import { TOUCH_QUERIES } from "./theme";
 
 // How long the centre AEN rests before the address follows it, in ms. Browsers ignore
 // history updates past about 200 in 10 s, which a drag along a long timeline or a held
@@ -104,19 +109,52 @@ export function useMotion() {
   };
 }
 
+// The query for a screen below a breakpoint, sm by default. Exported so the tests stub the
+// same string that usePhone asks for.
+export function phoneQuery(
+  theme: MantineTheme,
+  breakpoint: MantineBreakpoint = "sm",
+): string {
+  return `(max-width: ${theme.breakpoints[breakpoint]})`;
+}
+
+// Whether the screen is below a breakpoint, sm by default: a phone. Read on the first render,
+// so a phone doesn't mount the wide layout and then drop it (§4 CLS).
+export function usePhone(breakpoint: MantineBreakpoint = "sm"): boolean {
+  const theme = useMantineTheme();
+  return useMediaQuery(phoneQuery(theme, breakpoint), undefined, {
+    getInitialValueInEffect: false,
+  });
+}
+
 // What every popup (the import popup and the full content) gives its Modal:
 // - isPhone: below Mantine's sm breakpoint, where the popup fills the screen.
 // - closeButtonSize: 44 px on a phone, where the close button is the only way out of the
 //   full-screen popup (§1 targets).
 // - motion: its transition (useMotion).
 export function usePopupSettings() {
-  const theme = useMantineTheme();
-  const isPhone = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
+  const isPhone = usePhone();
   return {
     isPhone,
     closeButtonSize: isPhone ? "xl" : "md",
     motion: useMotion(),
   } as const;
+}
+
+// The compact graph page of #47, read on the first render so a phone doesn't mount the
+// wide layout and then drop it (§4 CLS).
+// - compact: a narrow window, or a phone held sideways, whose short side is under
+//   COMPACT_SHORT_SIDE px (theme.ts). A tablet, with a touch screen but a wider short side,
+//   keeps the desktop layout.
+// - upright: a touch screen held upright, where the graph is too short to read and the page
+//   asks the user to turn it.
+export function useCompactGraph() {
+  const options = { getInitialValueInEffect: false };
+  const narrow = usePhone();
+  const sideways = useMediaQuery(TOUCH_QUERIES.sideways, undefined, options);
+  const portrait = useMediaQuery(TOUCH_QUERIES.portrait, undefined, options);
+  const compact = narrow || sideways;
+  return { compact, upright: compact && portrait } as const;
 }
 
 // The newest request's status, and the data of the last request that worked. The data stays

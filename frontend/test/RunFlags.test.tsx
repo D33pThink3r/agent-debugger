@@ -16,6 +16,7 @@ import { createRef, useState, type Ref } from "react";
 import { flagEntryId, useRunFlags } from "../src/flags";
 import { RunFlags, type FlagPanelHandle } from "../src/RunFlags";
 import { resolver, theme } from "../src/theme";
+import { stubMatchMedia } from "./matchMedia";
 
 vi.mock("../src/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/api")>()),
@@ -25,11 +26,7 @@ vi.mock("../src/api", async (importOriginal) => ({
 vi.mock("../src/loginStore", () => ({ useLoginState: () => "logged-in" }));
 
 beforeAll(() => {
-  window.matchMedia = vi.fn().mockReturnValue({
-    matches: false,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  });
+  stubMatchMedia(() => false);
 });
 
 afterEach(cleanup);

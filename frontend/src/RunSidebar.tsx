@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Anchor, Text, useMantineTheme } from "@mantine/core";
-import { useMediaQuery } from "@mantine/hooks";
+import { Anchor, Text } from "@mantine/core";
 import { Link, useLocation } from "react-router";
 import type { RunSummary } from "./api";
 import {
@@ -12,7 +11,7 @@ import {
   type RunSide,
 } from "./comparison";
 import { ErrorMessage } from "./ErrorMessage";
-import { useRememberedOpen } from "./hooks";
+import { usePhone, useRememberedOpen } from "./hooks";
 import { PANEL_ICONS, PanelToggle } from "./PanelToggle";
 import { hasMissingRun, useRunList } from "./runList";
 import {
@@ -33,13 +32,8 @@ import classes from "./RunSidebar.module.css";
 // the open sidebar covers the page, so it starts closed and closes again on every new page,
 // such as a run chosen in it.
 export function useRunSidebar() {
-  const theme = useMantineTheme();
   const location = useLocation();
-  const isPhone = useMediaQuery(
-    `(max-width: ${theme.breakpoints[SIDEBAR.breakpoint]})`,
-    undefined,
-    { getInitialValueInEffect: false },
-  );
+  const isPhone = usePhone(SIDEBAR.breakpoint);
   const desktop = useRememberedOpen("runSidebar");
   const [mobileOpen, setMobileOpen] = useState(false);
   const runList = useRunList();
