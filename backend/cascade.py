@@ -15,8 +15,9 @@ Two key error lines match when they have the same error type, the same identity,
 similarity of at least CASCADE_SIMILARITY. The identity is compared exactly, because many
 errors are one fixed sentence around a name: "No module named 'numpy'" and "'pandas'", or
 "403 Forbidden" and "404 Not Found" on one URL, are similar text but different problems.
-Similarity only covers the wording around the identity, and an error with no identity
-matches nothing. A failure joins the chain whose first
+Similarity only covers the wording around the identity. An error with no identity matches
+nothing, and one named only by the frame that raised it matches only the same line word for
+word. A failure joins the chain whose first
 failure it matches best, or starts a new chain; comparing with the first failure, never the
 latest, keeps a chain from drifting. When unsure, the detector abstains: a wrong flag costs
 more trust than a missed one.
@@ -40,6 +41,9 @@ CASCADE_MIN = 3
 CASCADE_SIMILARITY = 0.6
 # The longest key error line a summary quotes, and the most repeats it lists by number.
 QUOTE_MAX = 100
+# Each output line is cut to this many characters before it is read: no error line is longer,
+# and it bounds the work any pattern below can do on one line.
+LINE_MAX = 1000
 LIST_MAX = 5
 
 # Terminal colours, which hide a line's start from the patterns below.
@@ -48,7 +52,8 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # Error, Exception, Exit or Interrupt ("Error" alone, or "onExit", is no type).
 EXCEPTION_TYPE = r"(?:\w+\.)*[A-Z]\w*(?:Error|Exception|Exit|Interrupt)"
 # The patterns end in a greedy .*: a lazy one before $ backtracks once for every space of a
-# long line. The lines are stripped afterwards.
+# long line. The lines are stripped afterwards. Every pattern below starts a match only at the
+# start of a line or a token, never inside a long token, so reading an output takes linear time.
 #
 # "requests.exceptions.HTTPError: 403 Client Error" at the start of a line, or after pytest's
 # "E   " in a failed test's report.
@@ -57,7 +62,7 @@ EXCEPTION_LINE = re.compile(rf"^(?:E[ \t]+)?({EXCEPTION_TYPE})(?::.*)?$", re.MUL
 # or "ERROR tests/test_a.py - ImportError: ..." for a test file that can't be collected. It
 # must name a test, or a test file: unittest's "FAILED (errors=1)" says nothing.
 TEST_FAILED_LINE = re.compile(
-    rf"^(?:FAILED \S+::\S+|ERROR \S*test\S*\.py\S*)(?: - (?:({EXCEPTION_TYPE})\b)?.*)?$",
+    rf"^(?:FAILED (?=\S*::)|ERROR (?=\S*test)(?=\S*\.py))\S+(?: - (?:({EXCEPTION_TYPE})\b)?.*)?$",
     re.MULTILINE,
 )
 TEST_FAILED = "TestFailure"
@@ -78,13 +83,16 @@ VOLATILE = [
 QUOTED = re.compile(r"""(?<![\w'"])(['"])([^'"\n]{0,200})\1(?!\w)""")
 URL = re.compile(r"https?://[^\s?#'\"]+")  # without its query, which can vary per call
 HTTP_STATUS = re.compile(r"\b([1-5]\d\d) (?=[A-Z])")  # "403 Client Error", "404 Not Found"
-TEST_ID = re.compile(r"\S+::\S+")
-PATH = re.compile(r"(?<![\w/.-])(?:[\w.-]+/)+[\w.-]+|\b[\w-]+\.(?:py|json|toml|cfg|ya?ml|txt)\b")
+TEST_ID = re.compile(r"(?<!\S)(?=\S*::)\S+")
+PATH = re.compile(
+    r"(?<![\w/.-])(?:[\w.-]+/)+[\w.-]+|(?<![\w-])[\w-]+\.(?:py|json|toml|cfg|ya?ml|txt)\b"
+)
 # What a "not found" line says is missing, where it isn't quoted or a path.
-MISSING = re.compile(r"(?:Directory|File|file) (\S+) not found|(\S+): command not found")
+MISSING = re.compile(r"(?:Directory|File|file) (\S+) not found|(?<!\S)([^\s:]+): command not found")
 # The innermost frame of a traceback: the file and the function that raised the error. The
-# line number is left out, so an edit above it doesn't make a new error.
-FRAME = re.compile(r'^\s*File "([^"]+)", line \d+, in (\S+)', re.MULTILINE)
+# line number is left out, so an edit above it doesn't make a new error. [ \t]*, not \s*, which
+# would cross blank lines and try each of them again.
+FRAME = re.compile(r'^[ \t]*File "([^"]+)", line \d+, in (\S+)', re.MULTILINE)
 
 
 class ExtractedError(NamedTuple):
@@ -97,6 +105,7 @@ class ExtractedError(NamedTuple):
 
 
 def normalize(text: str) -> str:
+    text = "\n".join(line[:LINE_MAX] for line in text.split("\n"))
     for pattern, placeholder in VOLATILE:
         text = pattern.sub(placeholder, text)
     return text
@@ -160,12 +169,23 @@ def describe_list(numbers: list[int]) -> str:
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 
+def named(identity: frozenset[str]) -> bool:
+    """Whether the key error line itself names what failed: the frame that raised it doesn't
+    count, since one test function or one parser raises many different errors."""
+    return any(not field.startswith("raised:") for field in identity)
+
+
 def same_error(first: ExtractedError, later: ExtractedError, similarity: float) -> bool:
-    """An error with no identity matches nothing: similar wording alone (two bare
-    "AssertionError: assert 3 == 4" lines) is no evidence of the same problem."""
+    """Same type, same identity and similar text. An error whose line names nothing needs
+    more: with no identity it matches nothing, since similar wording alone (two bare
+    "AssertionError: assert 3 == 4" lines) is no evidence of the same problem; with only the
+    frame that raised it, the lines must be identical and say more than the error's type."""
+    if not first.identity:
+        return False
+    if not named(first.identity) and (first.line != later.line or ":" not in first.line):
+        return False
     return (
-        bool(first.identity)
-        and first.error_type == later.error_type
+        first.error_type == later.error_type
         and first.identity == later.identity
         and similarity >= CASCADE_SIMILARITY
     )
