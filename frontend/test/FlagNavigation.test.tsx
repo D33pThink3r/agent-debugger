@@ -151,6 +151,54 @@ function currentAddress() {
   return screen.getByLabelText("Address").textContent;
 }
 
+const loadedOutcome = {
+  run_id: 7,
+  source: "nebius",
+  exit_status: "submitted (exit_context)",
+  judgement: { solved: false, basis: "hidden_tests", score: null },
+  artifacts: {
+    eval_log: { status: "present", chars: 150 },
+    final_patch: { status: "missing", chars: null },
+  },
+  evaluation: {
+    parsed: true,
+    complete: true,
+    counts_from_summary: true,
+    counts: { failed: 1, passed: 7, errors: 0, skipped: 0 },
+    tests: [],
+  },
+  patch: null,
+  summary: { start_step: 12, start_reason: "Inspect the recorded edit" },
+};
+
+it("shares the run outcome between Evaluation and Start here", async () => {
+  fetchOutcome.mockResolvedValueOnce(Response.json(loadedOutcome));
+  openRun();
+  await screen.findByRole(
+    "button",
+    { name: "Start here: Step 13" },
+    { timeout: 4000 },
+  );
+  expect(await screen.findByText("1 failed, 7 passed")).toBeTruthy();
+  expect(fetchOutcome).toHaveBeenCalledTimes(1);
+});
+
+// The Evaluation section sits above the AENs and leaves the run screen's timeline in place
+// on a phone (!38).
+it("keeps the timeline under the Evaluation section on a phone", async () => {
+  responsiveViewport(true);
+  fetchOutcome.mockResolvedValueOnce(Response.json(loadedOutcome));
+  openRun();
+  await screen.findByText("1 failed, 7 passed");
+  const evaluation = screen.getByRole("region", { name: "Evaluation" });
+  const timeline = await screen.findByRole("slider", { name: "Timeline" });
+  expect(evaluation.contains(timeline)).toBe(false);
+  expect(
+    evaluation.compareDocumentPosition(timeline) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
 function flagButton(direction: "Previous" | "Next") {
   return screen.getByRole<HTMLButtonElement>("button", {
     name: `${direction} flag`,

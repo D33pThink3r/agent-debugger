@@ -83,15 +83,19 @@ const REMEMBERED_PANELS = {
   graphCard: "mosaic-graph-card-open", // the card beside the graph
   graphMap: "mosaic-graph-map-open", // the graph's map (#51)
   flags: "mosaic-flags-open", // the run's flags (#51)
+  evaluation: "mosaic-evaluation-open", // the run's evaluation details (#55)
 } as const;
 
 // A panel's open or closed state, kept between visits. Read before the first paint, so a
 // closed panel doesn't flash open. The toggle stays the same function, so what it is passed
-// to doesn't re-render for it.
-export function useRememberedOpen(panel: keyof typeof REMEMBERED_PANELS) {
+// to doesn't re-render for it. defaultOpen is the state before the first choice.
+export function useRememberedOpen(
+  panel: keyof typeof REMEMBERED_PANELS,
+  defaultOpen = true,
+) {
   const [open, setOpen] = useLocalStorage({
     key: REMEMBERED_PANELS[panel],
-    defaultValue: true,
+    defaultValue: defaultOpen,
     getInitialValueInEffect: false,
   });
   const toggle = useCallback(() => setOpen((current) => !current), [setOpen]);

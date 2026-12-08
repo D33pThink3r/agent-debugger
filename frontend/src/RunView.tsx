@@ -50,6 +50,7 @@ import { PANEL_ICONS, PanelToggle } from "./PanelToggle";
 import { runRoutePath, withStep, type RunRoute } from "./routes";
 import { RunFlags, type FlagPanelHandle } from "./RunFlags";
 import { RunOverview } from "./RunOverview";
+import { RunEvaluation } from "./RunEvaluation";
 import { StatusLine } from "./StatusLine";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
 import { Timeline } from "./Timeline";
@@ -151,7 +152,10 @@ export function RunView({ run, route }: RunViewProps) {
         .sort(compareFlagStarts),
     [runFlags.flags],
   );
-  const { state: outcome } = useLoad(() => getRunOutcome(run.id), [run.id]);
+  const { state: outcome, reload: reloadOutcome } = useLoad(
+    () => getRunOutcome(run.id),
+    [run.id],
+  );
   const flagPanel = useRef<FlagPanelHandle>(null);
   const [selectedFlagId, setSelectedFlagId] = useState<number | null>(null);
   const navigableFlags = useMemo(
@@ -351,6 +355,7 @@ export function RunView({ run, route }: RunViewProps) {
 
         {route === "run" && (
           <>
+            <RunEvaluation state={outcome} reload={reloadOutcome} />
             {/* Cards and arrows sit in a band whose height depends only on the screen, so the
               arrows stay put while stepping through (§2 Nielsen: consistency with
               standards; controls don't move). The band fills the room the screen has, and
