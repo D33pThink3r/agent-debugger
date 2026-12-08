@@ -225,9 +225,69 @@ export function getRun(id: number): Promise<Run> {
 export interface OutcomeSummary {
   start_step?: number | null; // zero-based position of the recommended step
   start_reason?: string | null;
+  // The rule that matched (backend/summary.py), or null when none is certain.
+  category?: SummaryCategory | null;
+  headline?: string | null;
+  evidence?: EvidenceLine[];
+}
+
+export type SummaryCategory =
+  | "solved"
+  | "no_code_change"
+  | "other_files"
+  | "other_region"
+  | "kept_test_broke"
+  | "target_test_failing";
+
+// One line of the outcome summary's evidence: what it cites, each part optional.
+export interface EvidenceLine {
+  text: string;
+  steps: number[]; // positions, from 0
+  hunk: { path: string; index: number } | null; // a hunk of the final patch
+  test: string | null; // a hidden test's id
+}
+
+// An applied edit whose new lines match a hunk (backend/matching.py), latest first in each
+// group: exact, then partial, then other_applied.
+export interface MatchingEdit {
+  position: number;
+  match: "exact" | "partial" | "other_applied";
+  reason: string;
+}
+
+// An edit on a hunk's file not known to be applied, in step order.
+export interface RejectedAttempt {
+  position: number;
+  result: "rejected" | "outcome_unknown";
+}
+
+// The task's reference fix (backend/reference.py describe_reference). files is null, with
+// unparsed true, when it can't be read as a diff.
+export interface ReferenceFix {
+  found: boolean;
+  files: (PatchFile & { ignored: boolean })[] | null;
+  unparsed?: boolean;
+  target_tests: string[];
+  kept_tests_count: number | null; // null: the kept tests are unknown
+  target_results: Record<"passed" | "failed" | "not_reported", string[]>;
+  kept_failed: string[];
+}
+
+// Where each non-scratch file is against the reference fix (matching.compare_with_reference).
+export interface ReferenceComparison {
+  files: {
+    path: string;
+    in_final_patch: boolean;
+    in_reference: boolean;
+    overlaps: boolean;
+    distance_lines: number | null;
+  }[];
 }
 
 export type ArtifactName = "eval_log" | "final_patch";
+// What GET /api/runs/{id}/artifacts/{name} reads: a run's artifacts, and its task's
+// reference fix.
+export type ReadableArtifact = ArtifactName | "reference_patch";
 export interface ArtifactInfo {
   status: "present" | "truncated" | "empty" | "missing" | "not_fetched";
   chars: number | null;
@@ -253,6 +313,9 @@ export interface PatchFile {
     old_start: number;
     new_start: number;
     text: string;
+    // On a non-scratch file's hunks; null on a scratch file's.
+    matching_edits?: MatchingEdit[] | null;
+    rejected_attempts?: RejectedAttempt[] | null;
   }[];
 }
 
@@ -269,6 +332,9 @@ export interface RunOutcome {
   evaluation: Evaluation | null;
   patch: { files: PatchFile[] | null; unparsed?: boolean } | null;
   summary?: OutcomeSummary | null;
+  // null for SWE-chat runs, and while Hugging Face can't be reached.
+  reference?: ReferenceFix | null;
+  reference_comparison?: ReferenceComparison | null;
 }
 
 export function getRunOutcome(id: number): Promise<RunOutcome> {
@@ -280,7 +346,7 @@ export function refreshRunOutcome(id: number): Promise<RunOutcome> {
 }
 
 interface ArtifactPage {
-  name: ArtifactName;
+  name: ReadableArtifact;
   total_chars: number;
   offset: number;
   text: string;
@@ -290,7 +356,7 @@ interface ArtifactPage {
 
 export function getArtifact(
   id: number,
-  name: ArtifactName,
+  name: ReadableArtifact,
   offset: number,
   limit: number,
   signal: AbortSignal,

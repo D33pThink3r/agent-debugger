@@ -196,7 +196,7 @@ A hidden test that must keep passing with the fix: one of the task's `PASS_TO_PA
 _Avoid_: Regression test, P2P (in the UI)
 
 **Matching edit**:
-An applied edit whose new lines match a hunk of the final patch: `exact` when all the hunk's added lines (leaving out blank lines and lines of only brackets or punctuation) appear in it, in order, and `partial` when at least half do. Edits to the hunk's file not known to be applied, because the editor rejected them or no output was recorded, are its rejected attempts. Found by matching text, so it is a lead to the step that wrote the change, not proof.
+An applied edit whose new lines match a hunk of the final patch: `exact` when all the hunk's added lines (leaving out blank lines and lines of only brackets or punctuation) appear in it, in order, and `partial` when at least half do. Edits to the hunk's file not known to be applied are listed apart: the ones the editor refused are its rejected attempts, and the ones with no output recorded are its edits with no recorded output. Found by matching text, so it is a lead to the step that wrote the change, not proof.
 _Avoid_: The step that caused the failure, culprit step, root cause
 
 **Outcome**:
@@ -206,6 +206,22 @@ _Avoid_: Result (that is one step's), status (alone)
 **Outcome summary**:
 The outcome's one-line category and headline, given only when a rule is certain: `solved`, `no_code_change`, `other_files` (the final patch and the reference fix change different files), `other_region` (the same file, a region away), `kept_test_broke` or `target_test_failing`, checked in this order. With it, the step to start at ("Start here"): the latest exact matching edit of the hunk the rule names, a lead, not proof. Without a certain rule there is no category, only the evidence: the failed target tests, the hunks with their matching edits, what the run did with the reference files it didn't change, the failure flags not rejected, a cut-off run and the scratch files. Computed on every request, never stored.
 _Avoid_: Diagnosis, verdict (that is a person's), root cause
+
+**Evidence line**:
+One line of the outcome summary's evidence: a recorded fact in words, with what it cites (its steps, a hunk of the final patch, or a hidden test), each of which the run page can open. A line reports what was recorded; it never says why the run failed.
+_Avoid_: Reason (that is a step's), cause, explanation
+
+**Rejected attempt**:
+An edit to a hunk's file that the editor refused (a rejected edit). Listed per hunk of the final patch, as ranges of steps ("Rejected attempts: Steps 16–35").
+_Avoid_: Failed edit, retry, an edit with no output (that is an edit with no recorded output)
+
+**Edit with no recorded output**:
+An edit to a hunk's file whose step has no output in the log, so whether it was applied is unknown. It isn't a rejected attempt. Listed per hunk of the final patch in its own row, as ranges of steps ("No output recorded: Step 36"). The backend sends both kinds in a hunk's `rejected_attempts`, told apart by their result (`rejected` or `outcome_unknown`).
+_Avoid_: Rejected attempt, failed edit
+
+**Placement**:
+Where a file of the final patch is against the reference fix, in words: "Same region" when their hunks' old lines overlap, "About N lines apart" otherwise, or "Only in the final patch" or "Only in the reference fix". Ignored reference files aren't placed.
+_Avoid_: Correct location, right place, score
 
 **Judgement**:
 The source's decision that a run is solved or failed: by its hidden tests for a dataset run or a run file, by its AI score for a SWE-chat session. Not a verdict, which is a person's.
