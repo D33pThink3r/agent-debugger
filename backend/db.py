@@ -212,7 +212,7 @@ def get_artifact_columns(run_id: int) -> dict | None:
             """
             SELECT id, nebius_row, swe_chat_session, instance_id, model_name, solved, score,
                    exit_status, generated_patch, eval_logs, generated_patch_truncated,
-                   eval_logs_truncated, outcome_fetched_at
+                   eval_logs_truncated, outcome_fetched_at, task
             FROM runs
             WHERE id = %s
             """,

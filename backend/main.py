@@ -744,17 +744,17 @@ def get_run_outcome(run_id: RunIdPath):
         steps = db.get_steps(run_id)
     add_results(steps)
     return outcome.describe_outcome(
-        run, source, reference_task, steps, outcome_flags(run_id, steps)
+        run, source, reference_task, steps, outcome_flags(run_id, steps, run.get("task") or "")
     )
 
 
-def outcome_flags(run_id: int, steps: list[dict]) -> list[dict] | None:
+def outcome_flags(run_id: int, steps: list[dict], task: str) -> list[dict] | None:
     """The run's current failure flags for its outcome summary (current_flags). A database
     that is down still answers 503, as elsewhere; any other error, such as a failing
     detector, is logged and gives None, so the outcome is still shown and its summary says
     the flags couldn't be read."""
     try:
-        return current_flags(run_id, steps)
+        return current_flags(run_id, steps, task)
     except HTTPException:
         raise
     except Exception:
@@ -885,15 +885,15 @@ def list_run_flags(run_id: RunIdPath):
     """
     run = find_run(run_id)
     add_results(run["steps"])
-    return current_flags(run_id, run["steps"])
+    return current_flags(run_id, run["steps"], run.get("task") or "")
 
 
-def current_flags(run_id: int, steps: list[dict]) -> list[dict]:
+def current_flags(run_id: int, steps: list[dict], task: str) -> list[dict]:
     """A stored run's current failure flags, as GET /api/runs/{id}/flags lists them: the
     detectors run on its steps (with their results, add_results), new findings are saved,
     and the stored flags they still find are returned with their verdicts. Answers 503 if
     the database is down."""
-    findings = flags.find_flags(steps)
+    findings = flags.find_flags(steps, task)
     with database_errors():
         db.save_flags(run_id, findings)
         stored = db.list_flags(run_id)

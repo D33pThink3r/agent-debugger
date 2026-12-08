@@ -638,7 +638,7 @@ def test_a_rejected_flag_is_left_out_of_the_evidence(database):
 
 
 def test_a_failing_detector_leaves_the_outcome_shown_and_says_so(database, monkeypatch):
-    def broken_detectors(steps: list[dict]) -> list:
+    def broken_detectors(steps: list[dict], task: str = "") -> list:
         raise ValueError("a detector failed")
 
     monkeypatch.setattr(flags, "find_flags", broken_detectors)
