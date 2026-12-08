@@ -52,6 +52,30 @@ _Avoid_: Event, action, turn
 A short name for what a step did, made from its command: the command word and its first argument, without options, line numbers or quotes (`open src/widget.py 120` becomes `open src/widget.py`, `edit 1:4` becomes `edit`). A step without a command is labelled `message`. When the steps of two runs are aligned, steps with the same step label count as having done the same thing.
 _Avoid_: Step name, signature, key
 
+**Phase**:
+A stretch of consecutive steps in a run that together do one kind of work, such as finding the code to change or checking a change. A run's phases follow each other without gaps or overlaps and cover every step. Each has one kind: explore, reproduce, change, verify, wrap up, other, or unclear when the kind of work can't be told. Proposed by an AI model, so it is a reading of the run, not a fact.
+_Avoid_: Cluster (that is a phase with its returns), segment, stage, group
+
+**Cluster**:
+A phase together with all its returns, shown as one region with its steps inside, and a one-sentence summary of what happened there. Its steps need not be consecutive: when the agent comes back to the same work, the run re-enters the cluster. A cluster with a concern is marked as needing checking.
+_Avoid_: Bubble, group, phase (that is one consecutive stretch)
+
+**Concern**:
+The AI model's one-sentence reason why a phase needs checking. A phase has at most one. It says the phase may be where the run went wrong, not that it is. Each concern is also shown as a failure flag marked as the AI's.
+_Avoid_: Possible failure, warning
+
+**Analysis**:
+The AI model's reading of why a run ended as it did, made on request for a run with a reference fix: where the run went off track, naming a phase, and a few claims that each cite steps, checked against the run's outcome. A reading, not a verdict (that is a person's).
+_Avoid_: Diagnosis, root cause, explanation
+
+**Return**:
+A later phase that works on the same thing as an earlier phase of the run, such as running the same test again after a change. Most returns are normal iteration.
+_Avoid_: Repeat, revisit, cycle
+
+**Loop**:
+A return where nothing useful changed since the earlier phase: the agent is going in circles. Every loop is a return, but most returns are not loops. Proposed by an AI model, like the phases.
+_Avoid_: Cycle, retry, error cascade (that is a failure flag about repeated errors)
+
 **First divergence**:
 The first place where two aligned runs of the same task stop doing the same thing: the first pair of steps whose step labels differ, or a step only one of the runs has.
 _Avoid_: Fork point, split, first difference
@@ -203,7 +227,7 @@ A detector's finding that a step or a group of steps looks like a failure, with 
 _Avoid_: Alert, error, warning
 
 **Detector**:
-A rule that reads a run's steps and returns the failure flags it finds, each with its evidence steps, such as the error streak detector (3 or more errors in a row).
+A rule that reads a run's steps and returns the failure flags it finds, each with its evidence steps, such as the error streak detector (3 or more errors in a row). The AI model's phases count as one more detector: each concern becomes a failure flag marked as the AI's, so it is never mistaken for a rule's.
 _Avoid_: Checker, analyzer, linter
 
 **Error cascade**:
