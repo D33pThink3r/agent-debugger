@@ -7,11 +7,12 @@ without a database and run again on any stored run.
 """
 
 import re
+import shlex
 from collections.abc import Callable
 from typing import Literal, NamedTuple
 
 import cascade
-from files import FILE_HEADER
+from files import CREATE, FILE_HEADER, QUOTES
 from result import SYNTAX_ERROR
 
 # A user's verdict on a flag, as the flags table's CHECK allows it.
@@ -139,16 +140,331 @@ def detect_error_cascades(steps: list[dict]) -> list[Finding]:
     ]
 
 
+PATH_NOT_FOUND = "path_not_found"
+# The most missing paths a run gets findings of their own for. Past it, one finding stands
+# for all of them: a run that tries dozens of folders (nebius row 21555 tried 137) is one
+# problem, and a flag per folder would bury the run's other flags.
+PATH_NOT_FOUND_MAX = 3
+
+# The lines in which a tool reports that a path doesn't exist, each naming the path (the
+# group "path"). Collected from nebius runs; a search's "No matches found" is no such line.
+# Each starts at the line's start (the Speed rule of the error cascade decisions).
+MISSING_PATH_ERRORS = [
+    # SWE-agent's open, find_file, search_dir and search_file: "File src/a.py not found",
+    # "Directory src not found".
+    re.compile(r"(?:File|Directory) (?P<path>.+) not found"),
+    # open prints this first: "awk: cannot open src/a.py (No such file or directory)".
+    re.compile(r"awk: cannot open (?P<path>.+) \(No such file or directory\)"),
+    # Python asked to run a missing script, with the path it resolved:
+    # "python: can't open file '/repo/a.py': [Errno 2] No such file or directory".
+    re.compile(r"\S+: can't open file '(?P<path>.+)': \[Errno 2\] No such file or directory"),
+]
+# Shell tools end the line with it, after the path and a colon: "cat: a/b.txt: No such file
+# or directory", "bash: line 1: cd: /repo/x: No such file or directory", "ls: cannot access
+# 'x': No such file or directory". The path is what follows the last ": " before it, without
+# the tool's verb ("head: cannot open 'x' for reading", "mkdir: cannot create directory 'x'").
+NO_SUCH_FILE = ": No such file or directory"
+SHELL_TOOL_VERB = re.compile(
+    r"(?:cannot (?:access|stat|open|touch|remove|create directory)|can't read) "
+)
+FOR_READING = " for reading"
+# shlex's tokens that join commands (&&, ;, |, a line break) or redirect a stream (>, 2>&1's
+# >&). A line break outside quotes ends a command, as in the shell.
+SHELL_PUNCTUATION = "();<>|&\n"
+SHELL_OPERATOR = re.compile(r"[();|&\n]+")
+REDIRECT = re.compile(r"[<>&]+")
+# The redirect that starts a here-document: its next word is the line that ends it.
+HEREDOC = re.compile(r"<<-?")
+# Without shlex (an unclosed quote): the same operators, then words with their quotes.
+FALLBACK_TOKENS = re.compile(r"&&|\|\||\n|[;|&]|[^\s;|&]+")
+# Shell commands whose every path argument counts as made: touch's and mkdir's paths, and
+# both of cp's and mv's (the copy, and the source too unless the step reported it missing).
+MAKING_COMMANDS = {"touch", "mkdir", "cp", "mv"}
+# Steps that list a folder's files: the folder is their path argument.
+LISTING_COMMANDS = {"ls", "find", "tree", "find_file"}
+
+
+def command_tokens(command: str) -> list[list[str]]:
+    """A command's words, without quotes, in segments split at &&, ;, |, line breaks and the
+    like, leaving out here-document bodies (the lines after `<< EOF` up to the line EOF):
+    they are a file's text, not commands. Falls back to splitting at whitespace when shlex
+    can't read the command."""
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=SHELL_PUNCTUATION)
+        lexer.whitespace = " \t\r"
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        tokens = [QUOTES.sub("", t) for t in FALLBACK_TOKENS.findall(command)]
+    segments: list[list[str]] = [[]]
+    heredoc_end = None  # the line that ends a here-document still to come
+    in_heredoc = None  # the line that ends the here-document being skipped
+    body_line: list[str] = []
+    for i, token in enumerate(tokens):
+        line_break = SHELL_OPERATOR.fullmatch(token) is not None and "\n" in token
+        if in_heredoc is not None:
+            if line_break:
+                if body_line == [in_heredoc]:
+                    in_heredoc = None
+                body_line = []
+            else:
+                body_line.append(token)
+            continue
+        if SHELL_OPERATOR.fullmatch(token):
+            segments.append([])
+            if line_break and heredoc_end is not None:
+                in_heredoc, heredoc_end = heredoc_end, None
+            continue
+        if i > 0 and HEREDOC.fullmatch(tokens[i - 1]):
+            heredoc_end = token.lstrip("-")
+        segments[-1].append(token)
+    return [segment for segment in segments if segment]
+
+
+def clean_path(token: str) -> str:
+    return token.removeprefix("./").rstrip("/") or token
+
+
+class Segment(NamedTuple):
+    """One command of a step's command line, between &&, ;, | and the like."""
+
+    word: str  # the command word: cat, cd, open
+    arguments: list[str]  # the paths it names (path_arguments)
+    written: list[str]  # the files its > or >> redirects write
+
+
+def command_segments(step: dict) -> list[Segment]:
+    """The commands of a step's command line. A path argument is every word that isn't the
+    command word (unless it holds a "/"), an option, a number or a file being written by >.
+    For a function call, only its first line (a SWE-chat call's arguments follow as JSON).
+    An edit has none: it works on the open file."""
+    command = step.get("command") or ""
+    if step.get("kind") == "function_call":
+        command = command.split("\n")[0]
+    elif step.get("kind") != "command":
+        return []
+    segments = []
+    for tokens in command_tokens(command):
+        arguments: list[str] = []
+        written: list[str] = []
+        redirect = ""
+        for i, token in enumerate(tokens):
+            if REDIRECT.fullmatch(token):
+                redirect = token
+                continue
+            writes, heredoc_end = ">" in redirect, HEREDOC.fullmatch(redirect) is not None
+            redirect = ""
+            if heredoc_end or not token or token.startswith("-") or token.isdigit():
+                continue
+            if writes:
+                written.append(clean_path(token))
+            elif i > 0 or "/" in token:
+                arguments.append(clean_path(token))
+        segments.append(Segment(tokens[0], arguments, written))
+    return segments
+
+
+def path_arguments(step: dict) -> list[str]:
+    """The paths a step's command names explicitly, in order (command_segments)."""
+    return [path for segment in command_segments(step) for path in segment.arguments]
+
+
+def made_paths(step: dict, segments: list[Segment]) -> list[str]:
+    """The paths a step makes: a create's file, the files its > redirects write, and the
+    paths touch, mkdir, cp and mv name."""
+    if step.get("kind") == "function_call":
+        return segments[0].arguments if CREATE.match(step.get("command") or "") else []
+    return [
+        path
+        for segment in segments
+        for path in segment.written
+        + (segment.arguments if segment.word in MAKING_COMMANDS else [])
+    ]
+
+
+def same_path(a: str, b: str) -> bool:
+    """Whether two paths name the same file: they are equal, or one is absolute and ends
+    with the other (/repo/a.py and a.py). A name in another folder (pkg/a.py) is another."""
+    return (
+        a == b
+        or (a.startswith("/") and a.endswith("/" + b))
+        or (b.startswith("/") and b.endswith("/" + a))
+    )
+
+
+def missing_path(line: str) -> str | None:
+    """The path a tool reports missing in this output line, or None. A line longer than
+    cascade.LINE_MAX is no tool's error line, and isn't read."""
+    line = line.strip()
+    if len(line) > cascade.LINE_MAX:
+        return None
+    for pattern in MISSING_PATH_ERRORS:
+        match = pattern.fullmatch(line)
+        if match:
+            return clean_path(match["path"])
+    if line.endswith(NO_SUCH_FILE):
+        named = line.removesuffix(NO_SUCH_FILE).rpartition(": ")[2].removesuffix(FOR_READING)
+        named = QUOTES.sub("", SHELL_TOOL_VERB.sub("", named, count=1))
+        return clean_path(named) if named else None
+    return None
+
+
+def missing_path_lines(output: str) -> list[tuple[str, str]]:
+    """Each line of an output in which a tool reports a missing path, with that path."""
+    return [
+        (line.strip(), path)
+        for line in output.split("\n")
+        if (path := missing_path(line)) is not None
+    ]
+
+
+def without_missing_path_lines(output: str) -> str:
+    """The output without its missing-path error lines: a path a tool reported missing
+    wasn't shown to exist."""
+    return "\n".join(line for line in output.split("\n") if missing_path(line) is None)
+
+
+def mentioned(path: str, texts: list[str]) -> bool:
+    """Whether a text names the path, or a longer path ending with it (/repo/src/a.py names
+    src/a.py), or a folder in it (src/a.py names src): the path stands on its own, not
+    inside a longer name (mysrc, src.py, a.pyc)."""
+    pattern = re.compile(r"(?<![\w.-])" + re.escape(path) + r"(?![\w-]|\.\w)")
+    return any(pattern.search(text) for text in texts)
+
+
+def listed(path: str, listings: list[tuple[list[str], str]]) -> bool:
+    """Whether an earlier listing step (ls, find, tree, find_file) whose path argument is the
+    path's folder printed the path's name as a whole word: `ls src` printing widget.py
+    shows src/widget.py. Nothing broader: a listing of another folder, or of none, doesn't."""
+    folder, _, name = path.rpartition("/")
+    if not folder:
+        return False
+    return any(
+        any(same_path(folder, argument) for argument in arguments) and mentioned(name, [output])
+        for arguments, output in listings
+    )
+
+
+def describe_flag_steps(positions: list[int]) -> str:
+    """The steps as the timeline names a flag's evidence (describeFlagSteps in
+    frontend/src/flags.ts): "Steps 15 to 19" for three or more consecutive steps, else each
+    step, past five "and N more" ("Steps 15, 16, 17, 18, 19 and 132 more"). Never a range
+    for steps with gaps: it would claim the steps between belong to the finding."""
+    numbers = [p + 1 for p in positions]
+    if len(numbers) > 2 and numbers[-1] - numbers[0] == len(numbers) - 1:
+        return describe_steps(positions)
+    return ("Step " if len(numbers) == 1 else "Steps ") + cascade.describe_list(numbers)
+
+
+def describe_paths(paths: list[str]) -> str:
+    """'`a.txt`', '`a.txt` and `b.txt`' or '`a`, `b` and `c`'."""
+    named = [f"`{path}`" for path in paths]
+    return named[0] if len(named) == 1 else ", ".join(named[:-1]) + " and " + named[-1]
+
+
+def detect_paths_not_found(steps: list[dict], task: str = "") -> list[Finding]:
+    """Flag each path a step's command named, that the tool reported doesn't exist, and that
+    the run had no sign of before: neither an earlier output (missing-path error lines
+    aside) nor the task names it, no listing of its folder showed it (listed), and no
+    earlier step made it (made_paths). One finding per path (same_path), with every step
+    that tried it while that held, quoting the first step's last error line naming it
+    (open's "File … not found", after its awk line). Paths tried in exactly the same steps
+    share one finding, since a flag is one detector on one set of steps. Past
+    PATH_NOT_FOUND_MAX paths, one finding for all of them, with every step that tried one."""
+    path_tries: dict[str, list[tuple[int, str]]] = {}
+    seen_text = [task]
+    made: list[str] = []
+    listings: list[tuple[list[str], str]] = []
+    for step in steps:
+        output = step.get("output") or ""
+        errors = missing_path_lines(output)
+        segments = command_segments(step)
+        for path in dict.fromkeys(path_arguments(step)):
+            line = next(
+                (line for line, missing in reversed(errors) if same_path(path, missing)),
+                None,
+            )
+            if line is None:
+                continue
+            if (
+                any(same_path(path, m) for m in made)
+                or mentioned(path, seen_text)
+                or listed(path, listings)
+            ):
+                continue
+            key = next((k for k in path_tries if same_path(k, path)), path)
+            tries = path_tries.setdefault(key, [])
+            if not tries or tries[-1][0] != step["position"]:
+                tries.append((step["position"], line))
+        # A path this step reported missing wasn't made by it (cp's missing source).
+        made.extend(
+            path
+            for path in made_paths(step, segments)
+            if not any(same_path(path, missing) for _, missing in errors)
+        )
+        shown = without_missing_path_lines(output)
+        seen_text.append(shown)
+        listings.extend(
+            (segment.arguments, shown)
+            for segment in segments
+            if segment.word in LISTING_COMMANDS
+        )
+
+    if len(path_tries) > PATH_NOT_FOUND_MAX:
+        positions = sorted({p for tries in path_tries.values() for p, _ in tries})
+        first = ", ".join(f"`{path}`" for path in list(path_tries)[:PATH_NOT_FOUND_MAX])
+        return [
+            Finding(
+                PATH_NOT_FOUND,
+                positions,
+                f"{describe_flag_steps(positions)} used {len(path_tries)} paths that no earlier "
+                f"output showed, and the tool reported each missing (first: {first})",
+            )
+        ]
+    # Paths tried in the same steps, in the order they were first tried.
+    by_steps: dict[tuple[int, ...], list[str]] = {}
+    for path, tries in path_tries.items():
+        by_steps.setdefault(tuple(position for position, _ in tries), []).append(path)
+    findings = []
+    for positions, paths in by_steps.items():
+        error = cascade.quote(path_tries[paths[0]][0][1])
+        named = (
+            f"the path {describe_paths(paths)}, which no earlier output showed, and the tool "
+            "reported it doesn't exist"
+            if len(paths) == 1
+            else f"the paths {describe_paths(paths)}, which no earlier output showed, and the "
+            "tool reported they don't exist"
+        )
+        findings.append(
+            Finding(
+                PATH_NOT_FOUND,
+                list(positions),
+                f"{describe_flag_steps(list(positions))} used {named}: {error}",
+            )
+        )
+    return findings
+
+
 DETECTORS: list[Detector] = [
     detect_error_streaks,
     detect_rejected_edits,
     detect_error_cascades,
+    detect_paths_not_found,
 ]
 
 
-def find_flags(steps: list[dict]) -> list[Finding]:
-    """Every detector's findings on these steps."""
-    return [finding for detector in DETECTORS for finding in detector(steps)]
+def find_flags(steps: list[dict], task: str = "") -> list[Finding]:
+    """Every detector's findings on these steps. The run's task goes only to the path not
+    found detector, which mustn't flag a path the task names."""
+    return [
+        finding
+        for detector in DETECTORS
+        for finding in (
+            detect_paths_not_found(steps, task)
+            if detector is detect_paths_not_found
+            else detector(steps)
+        )
+    ]
 
 
 def keep_current(stored: list[dict], findings: list[Finding]) -> list[dict]:

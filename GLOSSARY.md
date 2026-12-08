@@ -254,6 +254,10 @@ _Avoid_: Checker, analyzer, linter
 A failure flag for one failed step and at least two later failed steps that repeat its error, matched by their key error lines (same error type, same identity, similar text). Successes may come between them.
 _Avoid_: Error chain (for the flag), repeated error
 
+**Path not found**:
+A failure flag for a path a step's command named (a file it opened or ran, a folder it changed to or searched) that the tool then reported doesn't exist, when the run had no sign of it before: no earlier output or the task named it, no listing of its folder printed its name, and no earlier step made it (create, a `>` redirect, touch, mkdir, cp or mv). One flag per path, with every step that tried it, quoting the tool's error line; paths tried in exactly the same steps share a flag, and a run with more than three such paths gets one flag for all of them. It reports what was recorded: the run had no sign of the path, and the tool couldn't find it.
+_Avoid_: Made up, hallucinated, invented, guessed (they claim to know why the agent wrote the path)
+
 **Key error line**:
 The line of a failed step's output that names its error: pytest's last FAILED or ERROR line, a traceback's last exception line (also after pytest's E), or a "not found" line. Its identity is what it says failed: quoted names, HTTP status, URL, path, test, and the function that raised it. The error cascade detector compares these.
 _Avoid_: Error message (the whole output)

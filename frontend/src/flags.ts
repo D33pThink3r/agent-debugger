@@ -7,6 +7,7 @@ const DETECTOR_LABELS: Record<string, string> = {
   error_streak: "Error streak",
   rejected_edits: "Rejected edits",
   error_cascade: "Error cascade",
+  path_not_found: "Path not found",
 };
 
 export function flagLabel(flag: Flag) {
