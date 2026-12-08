@@ -23,7 +23,7 @@ import {
 } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { IconHierarchy2, IconColumns3 } from "@tabler/icons-react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { getAens, getAenTitle, isTask, type Aen } from "./aens";
 import { getRunOutcome, type Flag, type Run } from "./api";
 import { getEditDiff } from "./editDiff";
@@ -58,6 +58,8 @@ import classes from "./RunView.module.css";
 // React Flow loads only on the graph page, so the run screen doesn't wait for it (§4 code
 // splitting).
 const RunGraph = lazy(() => import("./RunGraph"));
+// PROTOTYPE (spike, never merge): ?variant=A|B|C on the graph page shows cluster layouts.
+const ClusterGraphPrototype = lazy(() => import("./ClusterGraphPrototype"));
 
 // The button by the heading leads to the other page, in the same spot on both.
 const OTHER_PAGE = {
@@ -121,6 +123,8 @@ export function RunView({ run, route }: RunViewProps) {
   // Memoised, so the graph's provenance, which parses every step's output, is worked out
   // once per run and not on every move of the centre (§4 INP).
   const aens = useMemo(() => getAens(run), [run]);
+  const [searchParams] = useSearchParams(); // PROTOTYPE
+  const prototypeVariant = searchParams.get("variant"); // PROTOTYPE
   const [centre, setCentre, jumpToStep] = useStepParam(aens.length);
   const runFlags = useRunFlags(run.id);
   const orderedFlags = useMemo(
@@ -399,6 +403,13 @@ export function RunView({ run, route }: RunViewProps) {
                   </>
                 }
               >
+                {prototypeVariant ? (
+                  <ClusterGraphPrototype
+                    aens={aens}
+                    centre={centre}
+                    onSelect={selectStep}
+                  />
+                ) : (
                 <RunGraph
                   aens={aens}
                   centre={centre}
@@ -419,6 +430,7 @@ export function RunView({ run, route }: RunViewProps) {
                     />
                   }
                 />
+                )}
               </Suspense>
             </GraphErrorBoundary>
           </Box>
