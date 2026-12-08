@@ -159,6 +159,9 @@ export const theme = createTheme({
     // comparison's sticky column headers over its rows (#20). In CSS as --mosaic-z-raised.
     raisedLayer: 1,
     headerHeight: 64,
+    // The navbar on the compact graph page (#56), with 14 px links: it scrolls away there,
+    // so the graph gets the screen.
+    compactHeaderHeight: 48,
     // The import popup's list of dataset runs scrolls inside a box this tall, so the popup
     // keeps one size while more runs load (§4 CLS): about seven runs, but never more than
     // the popup has room for on a short screen. In CSS as --mosaic-dataset-list-height. On a
@@ -365,6 +368,11 @@ export const TOUCH_TARGET_SIZE = 44;
 // A button a finger presses, at least TOUCH_TARGET_SIZE tall (§1 targets). Declared here, after
 // TOUCH_TARGET_SIZE, because it reads that value.
 export const TOUCH_BUTTON = { size: "md", mih: TOUCH_TARGET_SIZE } as const;
+// Steps and Filter in the compact graph page's row (#56): 36 px tall with 14 px text, above
+// the 24 px least target (§1 targets), so the row leaves the graph more of the screen. Fit
+// and the Filter panel's controls, which a finger uses over or in the graph, stay at
+// TOUCH_BUTTON.
+export const ROW_BUTTON = { size: "sm" } as const;
 // The room Mantine's focus ring takes outside a focused element, as CSS: its outline is 2 px
 // wide and drawn 0.125rem (2 px) out (@mantine/core styles/global.css, .mantine-focus-auto;
 // the .region ring in DatasetRuns.module.css matches it). Whatever may cover an element's
@@ -460,8 +468,9 @@ export const GRAPH = {
   // zoom (§1 resize text) (#47).
   chipLabelWidth: "6ch",
   // The least height of the graph on the compact page, in px: the graph otherwise fills the
-  // screen under its row, and a short screen still leaves it room to read.
-  compactMinHeight: 200,
+  // screen under its row (#56), and a short screen or a phone held upright still leaves it
+  // about two lanes with their names.
+  compactMinHeight: 280,
   // How long the zoom readout stays after the last zoom change on the compact page, in ms
   // (#47). Under reduced motion it still waits this long, but drops out without a fade.
   zoomReadoutHide: 1500,
@@ -514,11 +523,13 @@ export const GRAPH = {
 } as const;
 // The run sidebar (#14): its width in px, wide enough for most run names in monospace, and
 // its toggle in the navbar, far over TARGET_SIZE. Below the breakpoint (a phone) the open
-// sidebar covers the page instead.
+// sidebar covers the page instead. On the compact graph page (#56) it covers the page at any
+// width, so its breakpoint there is wider than any screen, in px.
 export const SIDEBAR = {
   width: 280,
   toggle: 40,
   breakpoint: "sm",
+  overlayBreakpoint: 99999,
 } as const;
 // A phone's short side is under this many px, so a phone held sideways gets the compact graph
 // page (#47) and a tablet keeps the desktop page.

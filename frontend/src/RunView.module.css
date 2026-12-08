@@ -71,15 +71,26 @@
   }
 }
 
-/* The compact graph page (#47): its row and the graph fill the screen under the navbar
-   exactly, so a phone held sideways shows nothing but the graph. svh, so the browser's bars
-   showing or hiding don't resize it. */
+/* The compact graph page (#47, #56) scrolls: the navbar, then its row and the graph, then
+   the Flags panel. The row and the graph are as tall as the screen with the browser's bars
+   hidden (lvh), so a swipe up that hides Safari's bars and the navbar leaves the row and
+   the graph filling the screen. The graph keeps at least GRAPH.compactMinHeight, so the
+   page grows past the screen rather than squeeze it. */
 .compactScreen {
-  height: calc(
-    100svh - var(--app-shell-header-offset, 0rem) - 2 *
-      var(--app-shell-padding, 0rem)
-  );
-  min-height: 0;
+  min-height: 100lvh;
+  scroll-snap-align: start;
+}
+
+/* The page snaps to the top of the screen above, to its own top (the navbar, App.tsx) and
+   to the bottom of the Flags panel, so a swipe stops at one of them instead of cutting the
+   row off. Proximity: a swipe that ends far from all three, in a long Flags panel, stays
+   where it ends. */
+:global(html):has(.compactScreen) {
+  scroll-snap-type: y proximity;
+}
+
+.compactFlags {
+  scroll-snap-align: end;
 }
 
 /* An empty status line is out of the row, so it leaves no gap after Next flag. It stays on

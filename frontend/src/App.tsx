@@ -5,7 +5,7 @@ import ComparePage from "./ComparePage";
 import Home from "./Home";
 import { LoginControl } from "./LoginControl";
 import { LoginPage } from "./LoginPage";
-import { useMotion } from "./hooks";
+import { useCompactGraphPage, useMotion } from "./hooks";
 import { NAV_LINK_PROPS } from "./navLink";
 import { NotFound } from "./NotFound";
 import RunLibrary from "./RunLibrary";
@@ -21,14 +21,24 @@ export default function App() {
   const motion = useMotion();
   const sidebar = useRunSidebar();
   const sidebarId = useId();
+  // On the compact graph page the navbar is smaller and scrolls away (#56).
+  const compactGraphPage = useCompactGraphPage();
   return (
     <AppShell
-      header={{ height: theme.other.headerHeight }}
+      header={{
+        height: compactGraphPage
+          ? theme.other.compactHeaderHeight
+          : theme.other.headerHeight,
+      }}
       navbar={
         sidebar.shown
           ? {
               width: SIDEBAR.width,
-              breakpoint: SIDEBAR.breakpoint,
+              // On the compact graph page the sidebar covers the page, as on a phone,
+              // also on a phone held sideways (#56).
+              breakpoint: compactGraphPage
+                ? SIDEBAR.overlayBreakpoint
+                : SIDEBAR.breakpoint,
               collapsed: {
                 mobile: !sidebar.mobileOpen,
                 desktop: !sidebar.desktopOpen,
@@ -40,13 +50,23 @@ export default function App() {
       transitionTimingFunction={motion.timingFunction}
       padding={{ base: "md", sm: "lg" }}
     >
-      <AppShell.Header px={{ base: "md", sm: "lg" }}>
+      <AppShell.Header
+        px={{ base: "md", sm: "lg" }}
+        className={compactGraphPage ? classes.compactHeader : undefined}
+      >
         <Group h="100%" gap="md" wrap="nowrap">
           {sidebar.shown && (
             <RunSidebarToggle sidebar={sidebar} controls={sidebarId} />
           )}
           {/* `end`, so a run page (/runs/<id>) doesn't mark the run library's link. */}
-          <Group component="nav" aria-label="Main" gap="lg" wrap="nowrap">
+          {/* The compact graph page's navbar scrolls with the page, so it must fit a 320 px
+              screen with the sidebar's toggle (§1 reflow): its links sit closer (#56). */}
+          <Group
+            component="nav"
+            aria-label="Main"
+            gap={compactGraphPage ? "md" : "lg"}
+            wrap="nowrap"
+          >
             <Anchor
               component={NavLink}
               to={ROUTES.home}
@@ -85,6 +105,7 @@ export default function App() {
           px="sm"
           py="xs"
           inert={!sidebar.open}
+          className={compactGraphPage ? classes.compactSidebar : undefined}
         >
           <RunSidebar />
         </AppShell.Navbar>

@@ -57,8 +57,8 @@ import {
   BAND_HEIGHT,
   GRAPH,
   MUTED_ICON,
+  ROW_BUTTON,
   SECONDARY_BUTTON,
-  TOUCH_BUTTON,
   WRAP,
 } from "./theme";
 import classes from "./RunView.module.css";
@@ -292,14 +292,14 @@ export function RunView({ run, route }: RunViewProps) {
   const otherPage = OTHER_PAGE[route];
   const OtherPageIcon = otherPage.icon;
   // The link to the other page sits at the right end on both pages, so it stays in one place,
-  // and carries the centre AEN. On the compact graph page it is the row's first control, a
-  // finger's target (§1 targets).
+  // and carries the centre AEN. On the compact graph page it is the row's first control, at
+  // the row's 36 px (ROW_BUTTON, #56).
   const otherPageButton = (
     <Button
       component={Link}
       to={withStep(runRoutePath(otherPage.route, run.id), centre)}
       {...SECONDARY_BUTTON}
-      {...(compactGraph ? TOUCH_BUTTON : {})}
+      {...(compactGraph ? ROW_BUTTON : {})}
       leftSection={<OtherPageIcon {...MUTED_ICON} aria-hidden />}
       style={{ flexShrink: 0 }}
     >
@@ -311,8 +311,8 @@ export function RunView({ run, route }: RunViewProps) {
     <Stack gap="sm" w="100%" flex={1}>
       {/* The run's screen: its title down to the timeline. On the graph page it is at least
           as tall as the screen from sm, so the graph gets all the room the screen has and
-          the flags sit below it, a scroll away. The compact graph page fills the screen
-          exactly, with only the graph and its row (#47). */}
+          the flags sit below it, a scroll away. On the compact graph page only the row and
+          the graph, as tall as the screen, with the flags a scroll away too (#47, #56). */}
       <Stack
         gap="sm"
         flex={1}
@@ -492,18 +492,18 @@ export function RunView({ run, route }: RunViewProps) {
           <RunOverview aens={aens} />
         </Box>
       )}
-      {!compactGraph && (
-        <Box mt="sm">
-          <RunFlags
-            ref={flagPanel}
-            {...runFlags}
-            centre={centre}
-            onSelectStep={selectStep}
-            open={flagsPanel.open}
-            onToggle={flagsPanel.toggle}
-          />
-        </Box>
-      )}
+      {/* On the compact graph page too, a scroll under the graph (#56). The page snaps to
+          its bottom there, so a short panel can be reached (RunView.module.css). */}
+      <Box mt="sm" className={compactGraph ? classes.compactFlags : undefined}>
+        <RunFlags
+          ref={flagPanel}
+          {...runFlags}
+          centre={centre}
+          onSelectStep={selectStep}
+          open={flagsPanel.open}
+          onToggle={flagsPanel.toggle}
+        />
+      </Box>
 
       {run.steps.length === 0 && <Text>This run has no steps</Text>}
 

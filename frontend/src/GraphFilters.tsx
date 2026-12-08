@@ -23,6 +23,7 @@ import {
   ICON,
   MUTED_COLOR,
   MUTED_ICON,
+  ROW_BUTTON,
   SECONDARY_BUTTON,
   TABULAR,
   TOUCH_BUTTON,
@@ -274,7 +275,7 @@ export function FilterMenu({
     <>
       <Button
         {...SECONDARY_BUTTON}
-        {...TOUCH_BUTTON}
+        {...ROW_BUTTON}
         leftSection={<IconFilter {...MUTED_ICON} aria-hidden />}
         aria-haspopup="dialog"
         aria-expanded={opened}

@@ -5,6 +5,22 @@
   flex-direction: column;
 }
 
+/* The navbar on the compact graph page (#56): at the top of the page instead of fixed to
+   the screen, so it scrolls away with the page and the graph gets the screen. The page
+   snaps back to it (RunView.module.css). Its links are 14 px: Mantine's Anchor reads
+   --text-fz while it has no size of its own. */
+.compactHeader {
+  position: absolute;
+  scroll-snap-align: start;
+  --text-fz: var(--mantine-font-size-sm);
+}
+
+/* The run sidebar on the compact graph page, which covers the page there (#56): it scrolls
+   with the navbar it hangs from, so the two stay joined and its toggle stays above it. */
+.compactSidebar {
+  position: absolute;
+}
+
 /* Both navbar links. The same offset for the hover underline and the current-page
    underline, so the line doesn't move between the two. */
 .navLink {
