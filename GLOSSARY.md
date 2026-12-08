@@ -56,6 +56,10 @@ _Avoid_: Step name, signature, key
 A stretch of consecutive steps in a run that together do one kind of work, such as finding the code to change or checking a change. A run's phases follow each other without gaps or overlaps and cover every step. Each has one kind: explore, reproduce, change, verify, wrap up, other, or unclear when the kind of work can't be told. Proposed by an AI model, so it is a reading of the run, not a fact.
 _Avoid_: Cluster (that is a phase with its returns), segment, stage, group
 
+**Phase search**:
+One request to the AI model to find a run's phases, started by a person and kept running when they leave. It is reading (the model reads the run and has written nothing yet), writing (its answer has reached step N), done, or failed with a reason. A run has at most one at a time; a new one replaces the run's phases only when it succeeds.
+_Avoid_: Phases call, phase job, stage (that word is avoided for phases)
+
 **Cluster**:
 A phase together with all its returns, shown as one region with its steps inside, and a one-sentence summary of what happened there. Its steps need not be consecutive: when the agent comes back to the same work, the run re-enters the cluster. A cluster with a concern is marked as needing checking.
 _Avoid_: Bubble, group, phase (that is one consecutive stretch)

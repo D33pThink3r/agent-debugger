@@ -1,7 +1,7 @@
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 import psycopg
 from psycopg.rows import dict_row
@@ -32,6 +32,18 @@ def strip_nul(value: str | None) -> str | None:
     if value is None:
         return None
     return value.replace("\x00", "")
+
+
+def strip_nul_json(value):
+    """A copy of JSON-like data (dicts, lists, strings) with NUL characters removed from every
+    string, keys included, so a jsonb column accepts it. Other values are kept as they are."""
+    if isinstance(value, str):
+        return strip_nul(value)
+    if isinstance(value, dict):
+        return {strip_nul(key): strip_nul_json(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [strip_nul_json(item) for item in value]
+    return value
 
 
 def find_nebius_runs(nebius_rows: list[int]) -> dict[int, int]:
@@ -373,4 +385,107 @@ def set_flag_verdict(flag_id: int, verdict: "flags.Verdict | None") -> dict | No
             RETURNING {FLAG_COLUMNS}
             """,
             (verdict, flag_id),
+        ).fetchone()
+
+
+class PhaseSearch(TypedDict):
+    """A run's row in the phases table, as get_phases returns it. status is running, done or
+    failed. answer_state is reading or writing while running, else None, and progress is the
+    highest first_step the answer has reached. phases are the last ones found (None before
+    the first search finishes), error and error_status are set when failed, and stale is true
+    when the row says running but the search started long ago, so it was cut off."""
+
+    status: str
+    answer_state: str | None
+    progress: int
+    phases: list[dict] | None
+    model: str
+    error: str | None
+    error_status: int | None
+    started_at: datetime
+    finished_at: datetime | None
+    stale: bool
+
+
+def start_phases(run_id: int, model: str, stale_after: timedelta) -> datetime | None:
+    """Start a phase search for a run, with this model, in the reading state at 0. Returns
+    the new search's started_at, or None if a phase search is already running for the run.
+    One statement, so two requests at the same time start one search. A running row older
+    than stale_after counts as stopped (the backend restarted in the middle of the search),
+    so it is started again. The phases found before stay until the new search finishes."""
+    with connect() as conn:
+        row = conn.execute(
+            """
+            INSERT INTO phases (run_id, status, answer_state, model)
+            VALUES (%s, 'running', 'reading', %s)
+            ON CONFLICT (run_id) DO UPDATE
+            SET status = 'running', answer_state = 'reading', progress = 0,
+                model = EXCLUDED.model,
+                error = NULL, error_status = NULL, started_at = now(), finished_at = NULL
+            WHERE phases.status <> 'running' OR phases.started_at < now() - %s
+            RETURNING started_at
+            """,
+            (run_id, model, stale_after),
+        ).fetchone()
+    return row["started_at"] if row is not None else None
+
+
+def set_phases_progress(
+    run_id: int, started_at: datetime, answer_state: str, progress: int
+) -> None:
+    """Record the answer state of a run's phase search (reading or writing) and how far its
+    answer has reached: the highest first_step so far. Both are set exactly, so a retry can
+    start again from 0. Does nothing once the search is done or failed, or if a newer search
+    has started since (started_at is the search's own)."""
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE phases SET answer_state = %s, progress = %s
+            WHERE run_id = %s AND status = 'running' AND started_at = %s
+            """,
+            (answer_state, progress, run_id, started_at),
+        )
+
+
+def finish_phases(run_id: int, started_at: datetime, phases: list[dict]) -> None:
+    """Store a run's checked phases (phases.find_phases) and mark them done, in place of the
+    phases found before. Does nothing if the phase search is no longer running (it failed,
+    or a newer search started since)."""
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE phases SET status = 'done', phases = %s, finished_at = now()
+            WHERE run_id = %s AND status = 'running' AND started_at = %s
+            """,
+            (Jsonb(strip_nul_json(phases)), run_id, started_at),
+        )
+
+
+def fail_phases(run_id: int, started_at: datetime, error: str, error_status: int) -> None:
+    """Mark a run's phase search as failed, with the plain-language reason and the HTTP status
+    for it. The phases found before are kept. Does nothing if the search is no longer running
+    or a newer search started since."""
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE phases SET status = 'failed', error = %s, error_status = %s, finished_at = now()
+            WHERE run_id = %s AND status = 'running' AND started_at = %s
+            """,
+            (strip_nul(error), error_status, run_id, started_at),
+        )
+
+
+def get_phases(run_id: int, stale_after: timedelta) -> PhaseSearch | None:
+    """Return a run's row in the phases table, or None if no phase search was ever started for
+    it. The columns are those of the table, without run_id, and stale: true when the row says
+    running but it started more than stale_after ago, so the search was cut off."""
+    with connect() as conn:
+        return conn.execute(
+            """
+            SELECT status, answer_state, progress, phases, model, error, error_status, started_at,
+                   finished_at, status = 'running' AND started_at < now() - %s AS stale
+            FROM phases
+            WHERE run_id = %s
+            """,
+            (stale_after, run_id),
         ).fetchone()
