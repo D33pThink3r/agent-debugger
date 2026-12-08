@@ -135,6 +135,20 @@ def shorten(text: str | None, limit: int) -> str:
     return text[:limit] + CUT_MARK
 
 
+def format_step(step: dict) -> str:
+    """One step as the prompt shows it, numbered from 1 (position + 1), with its text cut to
+    the limits. Its command and output lines are there only when the step has them."""
+    lines = [
+        f"Step {step['position'] + 1} [kind: {step['kind']}]",
+        f"Reason: {shorten(step['text'], MAX_OUTPUT_CHARS)}",
+    ]
+    if step["command"] is not None:
+        lines.append(f"Command: {shorten(step['command'], MAX_COMMAND_CHARS)}")
+    if step["output"] is not None:
+        lines.append(f"Output: {shorten(step['output'], MAX_OUTPUT_CHARS)}")
+    return "\n".join(lines)
+
+
 def build_messages(task: str, steps: list[dict]) -> list[dict]:
     """The conversation for the model: the instructions, then the run. Each step is a block
     with its number (from 1), its kind and its reason, and its command and output when the
@@ -142,15 +156,7 @@ def build_messages(task: str, steps: list[dict]) -> list[dict]:
     thing the model reads. Steps are dicts as db.get_steps returns them."""
     content = f"Task:\n{shorten(task, MAX_TASK_CHARS)}\n\nSteps ({len(steps)}):\n"
     for step in steps:
-        lines = [
-            f"Step {step['position'] + 1} [kind: {step['kind']}]",
-            f"Reason: {shorten(step['text'], MAX_OUTPUT_CHARS)}",
-        ]
-        if step["command"] is not None:
-            lines.append(f"Command: {shorten(step['command'], MAX_COMMAND_CHARS)}")
-        if step["output"] is not None:
-            lines.append(f"Output: {shorten(step['output'], MAX_OUTPUT_CHARS)}")
-        content += "\n".join(lines) + "\n\n"
+        content += format_step(step) + "\n\n"
     content += f"Use at most {max_phases(len(steps))} phases for these {len(steps)} steps."
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -158,13 +164,13 @@ def build_messages(task: str, steps: list[dict]) -> list[dict]:
     ]
 
 
-def extract_json(answer: str) -> object:
+def extract_json(answer: str, key: str = "phases") -> object:
     """The JSON in the model's answer, which may have text or a fenced code block around
     it. Tries the whole answer, then the fenced block, then decodes from each { or [ in
     order, so reasoning text with braces before the JSON is skipped. Returns the first object
-    that has a "phases" key, else the first list, else the first object. Raises BadAnswerError
-    "The answer has no JSON" if there is no brace at all, else "The answer's JSON can't be
-    read"."""
+    that has the key `key` (default "phases"), else the first list, else the first object.
+    Raises BadAnswerError "The answer has no JSON" if there is no brace at all, else "The
+    answer's JSON can't be read"."""
     text = answer.strip()
     fenced = FENCE.search(text)
     for candidate in (text, fenced[1] if fenced else ""):
@@ -183,8 +189,8 @@ def extract_json(answer: str) -> object:
             value, _ = decoder.raw_decode(text, start)
         except ValueError:
             continue
-        # The object with the phases wins, even after small braces in the analysis text.
-        if isinstance(value, dict) and "phases" in value:
+        # The object with the key wins, even after small braces in the analysis text.
+        if isinstance(value, dict) and key in value:
             return value
         if isinstance(value, list) and first_list is None:
             first_list = value
@@ -362,10 +368,12 @@ def stream_answer(
     on_progress: Callable[[str, int], None],
     chat_stream: Callable[..., Iterator[str]],
     clock: Callable[[], float] = time.monotonic,
+    measure: Callable[[str], int] = highest_first_step,
 ) -> str:
     """The whole answer, streamed. It must end within MAX_ANSWER_SECONDS on clock, checked
     after every piece, else AnswerTooSlowError. on_progress gets ("writing", progress) when
-    the first piece arrives and each time the progress goes up. The model reasons before it
+    the first piece arrives and each time the progress goes up, where progress is measure of
+    the text so far. measure defaults to highest_first_step. The model reasons before it
     writes, so nothing comes until then, and the caller reports "reading" before this call."""
     text = ""
     # -1, so the first piece is reported even when its progress is 0.
@@ -375,7 +383,7 @@ def stream_answer(
         text += piece
         if clock() > deadline:
             raise AnswerTooSlowError(TOO_SLOW_MESSAGE)
-        value = highest_first_step(text)
+        value = measure(text)
         if value > best:
             best = value
             on_progress("writing", value)
