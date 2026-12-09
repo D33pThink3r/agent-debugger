@@ -1,7 +1,7 @@
 // What the comparison's lists, of steps (#20) and of phases (#63), and its full content popup
 // share.
 import type { ReactNode } from "react";
-import { Group, Text, VisuallyHidden } from "@mantine/core";
+import { Group, Stack, Text, VisuallyHidden } from "@mantine/core";
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -10,7 +10,8 @@ import {
   IconEqualNot,
   type TablerIcon,
 } from "@tabler/icons-react";
-import type { PairMatch } from "./api";
+import { getTaskSummary } from "./aens";
+import type { PairMatch, Run } from "./api";
 import {
   describeMissing,
   describeOnlyIn,
@@ -18,7 +19,7 @@ import {
   type RunSide,
 } from "./comparison";
 import { DIVERGE_HERE } from "./text";
-import { DIVERGENCE_INK, ICON, NAV_ICON, WEIGHT } from "./theme";
+import { DIVERGENCE_INK, ICON, NAV_ICON, WEIGHT, WRAP } from "./theme";
 import classes from "./ComparisonView.module.css";
 
 // The words that mark where the runs diverge, in the coral accent with their icon: the
@@ -124,5 +125,20 @@ export function Columns({
       {mark ?? <span />}
       {b}
     </div>
+  );
+}
+
+// Both runs are of one task: its name and title once, over both columns, under the page's
+// title and dropdowns (ComparePage), on both of the comparison's views.
+export function TaskHeading({ run }: { run: Run }) {
+  return (
+    <Stack gap="xxs">
+      <Text ff="monospace" style={WRAP}>
+        {run.instance_id}
+      </Text>
+      <Text size="sm" c="dimmed">
+        {getTaskSummary(run.task)}
+      </Text>
+    </Stack>
   );
 }

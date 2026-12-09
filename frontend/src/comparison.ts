@@ -10,7 +10,8 @@ export const COMPARED_COUNT = 2;
 // A compared run: its place in the address, A (0) or B (1).
 export type RunSide = 0 | 1;
 export const RUN_SIDES: RunSide[] = [0, 1];
-const RUN_LETTERS: Record<RunSide, string> = { 0: "A", 1: "B" };
+// Each side's letter: in its name ("Run A") and in a comparison's address (?run=A).
+export const RUN_LETTERS: Record<RunSide, string> = { 0: "A", 1: "B" };
 
 // "Run A", "Run B": the compared runs' names in the comparison and the run sidebar.
 export function getRunName(side: RunSide): string {
@@ -88,6 +89,12 @@ export function describePhaseSteps(phase: Phase): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// "Run B has no step 999": a step a phase or an address asks for that the run doesn't have
+// (#63), in words on both of the comparison's views.
+export function describeMissingStep(side: RunSide, step: number): string {
+  return `${getRunName(side)} has no step ${step}`;
+}
+
 // The index of the step row that holds a run's step (its position), so choosing a phase can
 // move to its first step (#63); -1 if no row holds it.
 export function findStepRow(
@@ -101,6 +108,11 @@ export function findStepRow(
 // "Only in Run B": a step only that run has.
 export function describeOnlyIn(side: RunSide): string {
   return `Only in ${getRunName(side)}`;
+}
+
+// Whether a comparison's address holds both runs, Run A and Run B.
+export function isRunPair(ids: number[]): ids is [number, number] {
+  return ids.length === COMPARED_COUNT;
 }
 
 // Whether two runs are of one task: the backend compares only those (#19).

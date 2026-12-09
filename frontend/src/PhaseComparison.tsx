@@ -14,6 +14,7 @@ import { AnalysisSummary } from "./AnalysisSummary";
 import {
   comparePhases,
   errorDetail,
+  type Comparison,
   type Phase,
   type PhaseComparison,
   type PhasePair,
@@ -21,8 +22,10 @@ import {
 } from "./api";
 import { PHASE_KIND_LABELS } from "./clusters";
 import {
+  describeMissingStep,
   describePair,
   describePhaseSteps,
+  findStepRow,
   getPairPosition,
   getPhaseTitle,
   getRunName,
@@ -37,8 +40,8 @@ import {
   EmptySlot,
   Mark,
   MissingItem,
+  TaskHeading,
 } from "./ComparisonParts";
-import { TaskHeading } from "./ComparisonView";
 import { ErrorMessage } from "./ErrorMessage";
 import { useReturnState } from "./loginReturn";
 import { PHASE_ICONS } from "./phaseKinds";
@@ -143,8 +146,9 @@ function PhaseCell({
 // with a button that asks first, as every phase search does since #64 (cluster graph decision
 // 6), or a login link when logged out; else the state of its search (PhasesPanel: a wait with
 // Cancel, a failure with Try again). The comparison never starts a search by itself. The
-// question's safe choice is "Show steps", as on the graph page: closing it any way opens the
-// steps view, which works without the AI.
+// question's safe choice is "Show steps", as on the graph page, which opens the steps view;
+// they work without the AI. Esc, the × or a click outside only close it: the visitor opened it
+// here with a button, so closing it leaves them where they were.
 function MissingPhases({
   side,
   state,
@@ -170,7 +174,8 @@ function MissingPhases({
             <ConfirmPopup
               {...FIND_PHASES_QUESTION}
               opened={asking}
-              onClose={onShowSteps}
+              onClose={() => setAsking(false)}
+              onCancel={onShowSteps}
               onConfirm={() => {
                 setAsking(false);
                 state.start();
@@ -261,7 +266,7 @@ export function PhaseComparisonSection({
   const [missed, setMissed] = useState<string | null>(null);
   const choose: ChooseStep = (side, step) => {
     const found = onChoose(side, step);
-    setMissed(found ? null : `${getRunName(side)} has no step ${step}`);
+    setMissed(found ? null : describeMissingStep(side, step));
     return found;
   };
 
@@ -429,11 +434,19 @@ function PhaseRows({
 // The comparison's phases view (/compare/A/B/phases): the task, then the two runs lined up by
 // their phases. Choosing a phase, or an analysis's off-track link, opens the steps view at that
 // run's step (?run=B&step=12), with the focus on its row, as the graph page opens the run
-// screen at its step. A step the run doesn't have stays here and says so.
-export function PhasesView({ runs }: { runs: Run[] }) {
+// screen at its step. A step without a row in the steps view stays here and says so.
+export function PhasesView({
+  runs,
+  comparison,
+}: {
+  runs: Run[];
+  comparison: Comparison; // the steps view's rows, to check a step has one before opening it
+}) {
   const navigate = useNavigate();
+  // The steps view's own check (findStepRow), so a step this view opens is always one that
+  // view finds.
   const choose: ChooseStep = (side, step) => {
-    const hasStep = runs[side].steps.some((s) => s.position === step - 1);
+    const hasStep = findStepRow(comparison.pairs, side, step - 1) !== -1;
     if (hasStep) {
       void navigate(compareStepPath(runs[0].id, runs[1].id, side, step));
     }

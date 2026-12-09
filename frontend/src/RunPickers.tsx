@@ -1,5 +1,5 @@
 import { Select, SimpleGrid } from "@mantine/core";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import type { RunSummary } from "./api";
 import {
   arrangeForPicking,
@@ -9,7 +9,7 @@ import {
   type RunSide,
 } from "./comparison";
 import { useMotion } from "./hooks";
-import { compareViewPath, type CompareView } from "./routes";
+import { compareViewPath, matchCompareView } from "./routes";
 import { describeRun, RunLines } from "./RunTableParts";
 import { CHOOSE, NO_OTHER_RUN } from "./text";
 import { SIDE_BY_SIDE } from "./theme";
@@ -66,13 +66,13 @@ function RunSelect({
 export function RunPickers({
   runs,
   chosen,
-  view,
 }: {
   runs: RunSummary[];
   chosen: number[];
-  view: CompareView; // the view shown: a new pair of runs opens in it too
 }) {
   const navigate = useNavigate();
+  // The view shown, read from the address as the run sidebar does: a new pair opens in it too.
+  const view = matchCompareView(useLocation().pathname);
   const [runA, runB] = chosen;
   const findRun = (id: number | undefined) => runs.find((run) => run.id === id);
   // The dropdown's runs, with the run the address holds for it first if it isn't one.

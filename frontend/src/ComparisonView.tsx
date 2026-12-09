@@ -23,19 +23,20 @@ import {
   useWindowVirtualizer,
 } from "@tanstack/react-virtual";
 import { AenCard } from "./AenCard";
-import { getTaskSummary } from "./aens";
 import type { Comparison, Run, Step, StepPair } from "./api";
 import { useLocation, useSearchParams } from "react-router";
 import { ComparedFullContent } from "./ComparedFullContent";
 import {
   Columns,
   DivergeHere,
+  TaskHeading,
   DivergenceLabel,
   EmptySlot,
   Mark,
   MissingItem,
 } from "./ComparisonParts";
 import {
+  describeMissingStep,
   describePair,
   findStepRow,
   getPairPosition,
@@ -57,7 +58,6 @@ import {
   SIDE_BY_SIDE,
   TABULAR,
   WEIGHT,
-  WRAP,
 } from "./theme";
 import classes from "./ComparisonView.module.css";
 
@@ -138,21 +138,6 @@ export function EmptyComparison() {
           minHeight={COMPARISON.rowEstimate}
         />
       ))}
-    </Stack>
-  );
-}
-
-// Both runs are of one task: its name and title once, over both columns, under the page's
-// title and dropdowns (ComparePage), on both of the comparison's views.
-export function TaskHeading({ run }: { run: Run }) {
-  return (
-    <Stack gap="xxs">
-      <Text ff="monospace" style={WRAP}>
-        {run.instance_id}
-      </Text>
-      <Text size="sm" c="dimmed">
-        {getTaskSummary(run.task)}
-      </Text>
     </Stack>
   );
 }
@@ -270,19 +255,24 @@ export function ComparisonView({
   }
 
   // The phases view opens this view at a run's step (?run=B&step=12, #63): its row, with the
-  // focus on it, on every such address, also after a reload. Steps count from 1, positions
-  // from 0; a step the run doesn't have opens the view at its top.
+  // focus on it, once for each address, also after a reload. Only a new address jumps, so
+  // nothing else can take the focus away or turn "Differences only" off. Steps count from 1,
+  // positions from 0. A step the run doesn't have (an address typed or kept from older phases)
+  // leaves the view at its top and says so (§2 visibility of system status).
   const [searchParams] = useSearchParams();
-  const askedStep = readCompareStep(searchParams);
-  const askedSide = askedStep?.side;
-  const askedNumber = askedStep?.step;
+  const asked = readCompareStep(searchParams);
+  const askedRow =
+    asked === null ? -1 : findStepRow(pairs, asked.side, asked.step - 1);
+  const missingStep =
+    asked !== null && askedRow === -1
+      ? describeMissingStep(asked.side, asked.step)
+      : null;
+  const jumpedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (askedSide === undefined || askedNumber === undefined) return;
-    const index = findStepRow(pairs, askedSide, askedNumber - 1);
-    if (index !== -1) jumpTo(pairs[index]);
-    // jumpTo only sets state; a new address is what asks for a new jump.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locationKey, askedSide, askedNumber, pairs]);
+    if (jumpedFor.current === locationKey) return;
+    jumpedFor.current = locationKey;
+    if (askedRow !== -1) jumpTo(pairs[askedRow]);
+  });
 
   function getStep(pair: StepPair, side: RunSide): Step | null {
     const position = getPairPosition(pair, side);
@@ -356,6 +346,9 @@ export function ComparisonView({
           {/* How many rows are listed; "Rows that differ" above already counts them against
               the whole. */}
           <StatusLine>{plural(shown.length, "row")}</StatusLine>
+          {/* Always in the page, so its words are announced when they come (§1 live
+              updates). */}
+          <StatusLine size="sm">{missingStep ?? ""}</StatusLine>
         </Stack>
       </Stack>
 

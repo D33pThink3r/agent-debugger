@@ -92,7 +92,8 @@ interface ConfirmPopupProps {
 // The × is named for what it closes, not a second "Cancel". Controlled: the page opens it from
 // its own state (the graph page's "Find phases?", #64). Closing it any way but the action's
 // button (the safe choice, Esc, the ×, a click outside) calls onClose; the action's button calls
-// only onConfirm, and the page closes it.
+// only onConfirm, and the page closes it. With onCancel, the safe choice calls it instead, when
+// it leads somewhere ("Show steps") but closing the question shouldn't.
 export function ConfirmPopup({
   opened,
   onClose,
@@ -100,8 +101,13 @@ export function ConfirmPopup({
   title,
   confirmLabel,
   cancelLabel = "Cancel",
+  onCancel,
   children,
-}: ConfirmPopupProps & { opened: boolean; onClose: () => void }) {
+}: ConfirmPopupProps & {
+  opened: boolean;
+  onClose: () => void;
+  onCancel?: () => void;
+}) {
   return (
     <Popup
       opened={opened}
@@ -114,7 +120,11 @@ export function ConfirmPopup({
         align="start"
         actions={
           <>
-            <Button variant="default" onClick={onClose} data-autofocus>
+            <Button
+              variant="default"
+              onClick={onCancel ?? onClose}
+              data-autofocus
+            >
               {cancelLabel}
             </Button>
             <Button onClick={onConfirm}>{confirmLabel}</Button>

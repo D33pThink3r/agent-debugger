@@ -1,4 +1,5 @@
 import { generatePath, matchPath } from "react-router";
+import { RUN_LETTERS, RUN_SIDES, type RunSide } from "./comparison";
 
 export const ROUTES = {
   home: "/",
@@ -94,16 +95,15 @@ export function compareViewPath(
 // side as its letter and the step's number from 1, as the phase cards show it, so a reload or
 // a shared link lands on the same row, as ?step= does on a run's page.
 export const COMPARE_RUN_PARAM = "run";
-const COMPARE_SIDES = ["A", "B"] as const;
 
 export function compareStepPath(
   runA: number,
   runB: number,
-  side: 0 | 1,
+  side: RunSide,
   step: number,
 ): string {
   const params = new URLSearchParams({
-    [COMPARE_RUN_PARAM]: COMPARE_SIDES[side],
+    [COMPARE_RUN_PARAM]: RUN_LETTERS[side],
     [STEP_PARAM]: String(step),
   });
   return `${comparePath(runA, runB)}?${params}`;
@@ -113,13 +113,12 @@ export function compareStepPath(
 // letter and a step number from 1.
 export function readCompareStep(
   params: URLSearchParams,
-): { side: 0 | 1; step: number } | null {
-  const side = COMPARE_SIDES.indexOf(
-    params.get(COMPARE_RUN_PARAM) as (typeof COMPARE_SIDES)[number],
-  );
+): { side: RunSide; step: number } | null {
+  const letter = params.get(COMPARE_RUN_PARAM);
+  const side = RUN_SIDES.find((s) => RUN_LETTERS[s] === letter);
   const step = params.get(STEP_PARAM);
-  if (side === -1 || step === null || !RUN_ID.test(step)) return null;
-  return { side: side as 0 | 1, step: Number(step) };
+  if (side === undefined || step === null || !RUN_ID.test(step)) return null;
+  return { side, step: Number(step) };
 }
 
 // Which comparison view this address shows, with its route's params, or null if it isn't a
