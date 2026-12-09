@@ -103,7 +103,9 @@ export default function Home() {
             drawing={<FailingStepDrawing />}
           >
             An error has an icon and the word Error, and the line in its output
-            that says why is marked.
+            that says why is marked. Flags point out patterns across steps, such
+            as errors in a row or a later edit that puts back the lines an
+            earlier one replaced.
           </Feature>
         </section>
       </Stack>

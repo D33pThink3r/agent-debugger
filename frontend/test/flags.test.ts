@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Flag } from "../src/api";
-import { compareFlagStarts, describeFlagSteps } from "../src/flags";
+import { compareFlagStarts, describeFlagSteps, flagLabel } from "../src/flags";
 
 function flag(step_positions: number[]): Flag {
   return {
@@ -37,4 +37,10 @@ it("puts a streak's parent before the streak at the same start", () => {
     cascade,
     streak,
   ]);
+});
+
+it("names the reverted edit flag in words (#25)", () => {
+  expect(flagLabel({ ...flag([1, 2]), detector: "reverted_edit" })).toBe(
+    "Reverted edit",
+  );
 });

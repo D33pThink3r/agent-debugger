@@ -217,6 +217,10 @@ describe("getFilesAt: shell commands", () => {
     "sudo -u bob rm app.py",
     "env FOO=1 rm app.py",
     "time rm app.py",
+    "black app.py",
+    "ruff check --fix app.py",
+    "python -m isort app.py",
+    "dos2unix app.py",
   ])("marks the named file unknown after `%s`", (command) => {
     expect(originsAfter(command)).toEqual({ [PATH]: "unknown" });
   });
@@ -249,6 +253,8 @@ describe("getFilesAt: shell commands", () => {
     "sed -i 's/a/b/' *.py",
     "find . -name '*.py' | xargs sed -i 's/a/b/'",
     "find . -name '*.py' | xargs -n 1 sed -i 's/a/b/'",
+    "black .",
+    "python3 -m black src",
   ])("marks every file unknown after `%s`", (command) => {
     const paths = [PATH, "/repo/b.py"];
     expect(originsAfter(command, paths)).toEqual({
