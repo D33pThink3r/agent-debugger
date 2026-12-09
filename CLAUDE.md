@@ -121,12 +121,18 @@ The implementation tickets are the open GitLab issues labelled `needs-a-human` (
 **Developing:** one ticket per session, with `/clear` between tickets. The team is learning, so guided development is the default.
 - **Guided (default):** step 2 of "Starting an issue". You can't start this skill yourself, so give the person that line. They write the code, and you teach and review.
 - **Agent-written (only when the person asks):** they type `/mattpocock-skills:implement <number>`. Don't combine it with guided development.
+- **Homepage:** if the ticket adds, removes, renames or moves a feature users can see, check the homepage and update it on the same branch, before the commit, the design audit and the review, so they cover it too. Update its words, its feature drawings or the sample run. A ticket that changes nothing users see skips this. The homepage lives mainly in four files, plus their `.module.css` files and the labels it takes from `frontend/src/text.ts`:
+  - `frontend/src/Home.tsx`: the words and the order of the features
+  - `frontend/src/HomeDrawings.tsx`: the feature drawings
+  - `frontend/src/HeroWave.tsx`: the hero's timeline picture and its callouts
+  - `frontend/src/homeSample.ts`: the one sample run every drawing uses
 - **Design audit:** when a ticket changes `frontend/`, remind the person to run unslop after committing and before the review. The prompt is in step 4 of "Working on a ticket" in `docs/TEAM-SETUP.md`. It audits only, the person applies the fixes, and `docs/design-principles.md` wins where the two conflict.
 - **Review:** commit first, because the review only sees committed changes. Then use `/mattpocock-skills:code-review main`. Plain `/code-review` is a different built-in skill.
 - **Finish:** push the branch and open the merge request on the GitLab website with `Closes #<number>` in the description.
 - **Teach the workflow:** teammates may be new to it. If someone doesn't know the next step, explain what it does and why, and point them to "Working on a ticket" in `docs/TEAM-SETUP.md`.
 
 **After implementing a ticket:**
+- The homepage check belongs before the merge request, not after it: see **Homepage** under "Developing" above.
 - When the ticket is merged and closed, find every open ticket whose **Blocked by** section lists it (`glab issue list` and check each body).
 - In each of those tickets, remove the closed blocker from the **Blocked by** list. If the list is now empty, write `None (can start immediately)`.
 - Don't change the closed ticket's own body, and don't close or edit any other ticket except to update its blocker list.
