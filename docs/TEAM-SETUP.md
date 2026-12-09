@@ -187,7 +187,16 @@ If you want Claude to write the whole ticket, use this in place of the guide. It
 
 ### 4. Commit, then review
 
-Try the app and go through the acceptance criteria in the issue. Then save your work:
+Try the app and go through the acceptance criteria in the issue.
+
+If the ticket adds, removes, renames or moves a feature users can see, check the homepage too, and update it on this branch: its words, its feature drawings or the sample run. Otherwise the homepage advertises a feature that has changed. The homepage lives in four files:
+
+- `frontend/src/Home.tsx`: the words and the order of the features
+- `frontend/src/HomeDrawings.tsx`: the feature drawings
+- `frontend/src/HeroWave.tsx`: the hero's timeline picture and its callouts
+- `frontend/src/homeSample.ts`: the one sample run every drawing uses
+
+Then save your work:
 
 ```bash
 git status

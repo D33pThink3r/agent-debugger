@@ -127,6 +127,11 @@ The implementation tickets are the open GitLab issues labelled `needs-a-human` (
 - **Teach the workflow:** teammates may be new to it. If someone doesn't know the next step, explain what it does and why, and point them to "Working on a ticket" in `docs/TEAM-SETUP.md`.
 
 **After implementing a ticket:**
+- Before opening the merge request, keep the homepage in step. If the ticket adds, removes, renames or moves a user-facing feature, check the homepage and update it on the same branch: its words, its feature drawings or the sample run. A ticket that changes nothing users see skips this. The homepage lives in four files:
+  - `frontend/src/Home.tsx`: the words and the order of the features
+  - `frontend/src/HomeDrawings.tsx`: the feature drawings
+  - `frontend/src/HeroWave.tsx`: the hero's timeline picture and its callouts
+  - `frontend/src/homeSample.ts`: the one sample run every drawing uses
 - When the ticket is merged and closed, find every open ticket whose **Blocked by** section lists it (`glab issue list` and check each body).
 - In each of those tickets, remove the closed blocker from the **Blocked by** list. If the list is now empty, write `None (can start immediately)`.
 - Don't change the closed ticket's own body, and don't close or edit any other ticket except to update its blocker list.

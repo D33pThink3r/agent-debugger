@@ -16,6 +16,10 @@ import classes from "./Home.module.css";
 
 // The homepage (#44): what the tool is for. It lists no runs and has no import; one button
 // leads to the run library, and a second to the login page while logged out (#36).
+// Keep it in step with the app (#49): a ticket that adds, removes, renames or moves a
+// user-facing feature updates this page on its own branch. The rule and the four homepage
+// files are under "After implementing a ticket" in CLAUDE.md and in step 4 of "Working on
+// a ticket" in docs/TEAM-SETUP.md.
 export default function Home() {
   const featuresTitleId = useId();
   const loginState = useLoginState();
