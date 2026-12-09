@@ -25,8 +25,8 @@
 }
 
 /* The features: one region on the raised surface in a hairline frame (§2 Gestalt:
-   enclosed), split by hairlines. One column on a phone; from md, two, with the first
-   feature across both. */
+   enclosed), split by hairlines. One column on a phone; from md, two, with the first and
+   the last feature across both. */
 .features {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -69,7 +69,7 @@
     grid-column: 1 / -1;
   }
 
-  /* The wide feature: its words beside its drawing. */
+  /* A wide feature: its words beside its drawing. */
   .feature[data-wide] {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -80,7 +80,7 @@
     margin-block: 0;
   }
 
-  /* The two features below the wide one share a row: a hairline between them instead
+  /* The two features between the wide ones share a row: a hairline between them instead
      of above the second. */
   .feature:not([data-wide]) + .feature:not([data-wide]) {
     border-inline-start: var(--mosaic-border-width) solid

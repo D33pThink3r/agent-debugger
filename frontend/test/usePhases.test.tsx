@@ -118,6 +118,24 @@ it("starts a search once when logged in, polls while it runs and stops when done
   expect(startRunPhases).toHaveBeenCalledTimes(1);
 });
 
+it("with autoStart false, starts a search only when asked (the comparison, #63)", async () => {
+  vi.mocked(getRunPhases).mockResolvedValue(answer());
+  vi.mocked(startRunPhases).mockResolvedValue(running);
+
+  const { result } = renderHook(() => usePhases(1, { autoStart: false }));
+  await advance(0);
+  await advance(4000);
+
+  expect(startRunPhases).not.toHaveBeenCalled();
+  expect(result.current.answer?.status).toBeNull();
+
+  act(() => result.current.findAgain());
+  await advance(0);
+
+  expect(startRunPhases).toHaveBeenCalledTimes(1);
+  expect(result.current.view.kind).toBe("waiting");
+});
+
 it("stops polling on cancel and waits again with a POST on showProgress", async () => {
   vi.mocked(getRunPhases).mockResolvedValue(running);
   vi.mocked(startRunPhases).mockResolvedValue(running);

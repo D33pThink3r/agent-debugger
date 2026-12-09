@@ -149,3 +149,77 @@
 .arrowHead[data-style="loop"] {
   fill: var(--mantine-color-text);
 }
+
+/* The comparison drawing (#63): Run A's phases, the marks, Run B's phases, one row per pair, as
+   on the comparison page. */
+.comparison {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+}
+
+.compareRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--mantine-spacing-xs);
+}
+
+.runName {
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-dimmed);
+}
+
+/* The first divergence: the coral ring and wash of the comparison page. */
+.compareRowFrame[data-divergence] {
+  padding: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mosaic-divergence-wash);
+  outline: var(--mosaic-underline-thickness) solid var(--mosaic-divergence-ink);
+  outline-offset: calc(-1 * var(--mosaic-underline-thickness));
+}
+
+/* "The runs diverge here", in the divergence's ink with its icon, so it doesn't rely on the
+   ring's colour (§1). */
+.divergeHere {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xxs);
+  margin-bottom: var(--mantine-spacing-xs);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  color: var(--mosaic-divergence-ink);
+}
+
+.phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+  min-width: 0;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mosaic-color-surface);
+}
+
+.phaseSteps {
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+}
+
+/* A pair's mark: an icon and a word. The same rows in the muted ink, so the difference stands
+   out (§2 visual hierarchy). */
+.compareMark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mantine-spacing-xxs);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+  text-align: center;
+}
+
+.compareMark[data-same] {
+  color: var(--mantine-color-dimmed);
+}

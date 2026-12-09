@@ -1,5 +1,6 @@
 import re
 import shlex
+from collections.abc import Callable
 from difflib import SequenceMatcher
 from itertools import zip_longest
 from typing import NamedTuple
@@ -95,6 +96,75 @@ def compare_steps(steps_a: list[dict], steps_b: list[dict]) -> dict:
             else:
                 match = "only_a" if step_a else "only_b"
             pairs.append(make_pair(step_a, step_b, match))
+
+    first_divergence = next(
+        (i for i, p in enumerate(pairs) if p["match"] != "same"), None
+    )
+    return {"pairs": pairs, "first_divergence": first_divergence}
+
+
+def phases_match(a: dict, b: dict) -> bool:
+    """Whether two phases (phases.check_phases) do the same work, so that they pair up in the
+    phase comparison (#63): the same kind, and at least one file both work on. When either
+    phase names no files, its kind alone decides."""
+    if a["kind"] != b["kind"]:
+        return False
+    if not a["files"] or not b["files"]:
+        return True
+    return not set(a["files"]).isdisjoint(b["files"])
+
+
+def longest_matching(
+    a: list[dict], b: list[dict], matches: Callable[[dict, dict], bool]
+) -> list[tuple[int, int]]:
+    """The index pairs (i, j) of the most items of a and b that match, in order in both lists
+    (a longest common subsequence). Where several choices give as many, the earliest items
+    pair up. difflib's SequenceMatcher can't do this: it pairs only equal items, and matches
+    isn't an equality (phase x can match y, and y match z, while x doesn't match z)."""
+    # most[i][j]: the most pairs that a[i:] and b[j:] can make.
+    most = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in reversed(range(len(a))):
+        for j in reversed(range(len(b))):
+            if matches(a[i], b[j]):
+                most[i][j] = most[i + 1][j + 1] + 1
+            else:
+                most[i][j] = max(most[i + 1][j], most[i][j + 1])
+    pairs = []
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if matches(a[i], b[j]) and most[i][j] == most[i + 1][j + 1] + 1:
+            pairs.append((i, j))
+            i, j = i + 1, j + 1
+        elif most[i + 1][j] >= most[i][j + 1]:
+            i += 1
+        else:
+            j += 1
+    return pairs
+
+
+def compare_phases(phases_a: list[dict], phases_b: list[dict]) -> dict:
+    """Align the phases of two runs (see GET /api/runs/compare/phases), as compare_steps does
+    their steps: phases that match (phases_match) pair up as "same". Between two such pairs,
+    the phases left over pair up as "different" while both runs have one, and the rest of the
+    longer side is "only_a" or "only_b".
+
+    Returns the pairs in order, each with "a" and "b", the phase's index in its run's phases
+    (from 0) or None, and "match"; and the first divergence: the index of the first pair whose
+    match isn't "same", or None if every phase pairs up."""
+    matched = longest_matching(phases_a, phases_b, phases_match)
+    pairs = []
+    i = j = 0
+    # A last (len, len) pair flushes the phases after the final match.
+    for next_i, next_j in [*matched, (len(phases_a), len(phases_b))]:
+        for a, b in zip_longest(range(i, next_i), range(j, next_j)):
+            if a is not None and b is not None:
+                match = "different"
+            else:
+                match = "only_a" if a is not None else "only_b"
+            pairs.append({"a": a, "b": b, "match": match})
+        if next_i < len(phases_a):
+            pairs.append({"a": next_i, "b": next_j, "match": "same"})
+        i, j = next_i + 1, next_j + 1
 
     first_divergence = next(
         (i for i, p in enumerate(pairs) if p["match"] != "same"), None

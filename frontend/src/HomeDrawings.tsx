@@ -1,19 +1,32 @@
 import type { CSSProperties } from "react";
 import { Code } from "@mantine/core";
-import { IconArrowLeft, IconArrowRight } from "@tabler/icons-react";
+import {
+  IconArrowLeft,
+  IconArrowRight,
+  IconArrowsSplit2,
+  IconEqual,
+  IconEqualNot,
+  type TablerIcon,
+} from "@tabler/icons-react";
 import { getKeyLines } from "./aenDetails";
-import type { StepResult } from "./api";
+import type { PairMatch, StepResult } from "./api";
+import { PHASE_KIND_LABELS } from "./clusters";
+import { getRunName } from "./comparison";
 import { CODE_PROPS, OutputLine } from "./CodeLines";
 import { getArrowhead } from "./graphShapes";
 import {
+  COMPARED_PHASE_ROWS,
   FAILING_OUTPUT,
   FAILING_STEP,
   getSampleStep,
   SAMPLE_RESULTS,
+  type SamplePhase,
   type SampleStep,
 } from "./homeSample";
+import { PHASE_ICONS } from "./phaseKinds";
 import { ResultLabel } from "./ResultLabel";
 import { KINDS } from "./stepKinds";
+import { DIVERGE_HERE } from "./text";
 import { getResultInk, RESULT_STYLES } from "./stepResults";
 import { CARD_BORDER, GRAPH, ICON, NAV_ICON, TIMELINE, WEIGHT } from "./theme";
 import { GRIP_RADIUS, Playhead, ResultStrip } from "./WaveMarks";
@@ -263,6 +276,76 @@ export function FailingStepDrawing() {
           />
         ))}
       </Code>
+    </div>
+  );
+}
+
+// A phase card in the comparison drawing: its kind (icon and word), its steps and its file, as
+// the comparison's phase cards show them.
+function MiniPhase({ phase }: { phase: SamplePhase }) {
+  const Kind = PHASE_ICONS[phase.kind];
+  return (
+    <div className={classes.phase}>
+      <span className={classes.kind} style={{ fontWeight: WEIGHT.strong }}>
+        <Kind {...ICON} />
+        {PHASE_KIND_LABELS[phase.kind]}
+      </span>
+      <span className={classes.phaseSteps}>
+        Steps {phase.first}–{phase.last}
+      </span>
+      <code className={classes.cardLine}>{phase.file}</code>
+    </div>
+  );
+}
+
+// The middle column's mark, as in the comparison: an icon and a word, never colour alone.
+const MINI_MARKS: Record<PairMatch, { icon: TablerIcon; word: string }> = {
+  same: { icon: IconEqual, word: "Same" },
+  different: { icon: IconEqualNot, word: "Differs" },
+  only_a: { icon: IconArrowLeft, word: `Only in ${getRunName(0)}` },
+  only_b: { icon: IconArrowRight, word: `Only in ${getRunName(1)}` },
+};
+
+// A picture of the comparison (#63): the sample run as Run A beside a failed run of its task
+// as Run B, a row per pair of phases, and the first divergence in the coral ring and wash with
+// its words, as on the comparison page.
+export function ComparisonDrawing() {
+  return (
+    <div className={classes.comparison}>
+      <div className={classes.compareRow}>
+        <span className={classes.runName}>{getRunName(0)} · Solved</span>
+        <span />
+        <span className={classes.runName}>{getRunName(1)} · Failed</span>
+      </div>
+      {COMPARED_PHASE_ROWS.map((row, i) => {
+        const { icon: Mark, word } = MINI_MARKS[row.match];
+        const diverges = row.match !== "same";
+        return (
+          <div
+            key={i}
+            className={classes.compareRowFrame}
+            data-divergence={diverges || undefined}
+          >
+            {diverges && (
+              <span className={classes.divergeHere}>
+                <IconArrowsSplit2 {...ICON} />
+                {DIVERGE_HERE}
+              </span>
+            )}
+            <div className={classes.compareRow}>
+              <MiniPhase phase={row.a} />
+              <span
+                className={classes.compareMark}
+                data-same={!diverges || undefined}
+              >
+                <Mark {...NAV_ICON} />
+                {word}
+              </span>
+              <MiniPhase phase={row.b} />
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

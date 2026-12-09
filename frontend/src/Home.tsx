@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { HeroWave } from "./HeroWave";
 import {
   CardBandDrawing,
+  ComparisonDrawing,
   FailingStepDrawing,
   GraphDrawing,
 } from "./HomeDrawings";
@@ -72,8 +73,9 @@ export default function Home() {
           <HeroWave />
         </div>
 
-        {/* The three features in one hairline frame, so they read as one group (§2
-            Gestalt: enclosed). The first is wide, the other two share the row below. */}
+        {/* The four features in one hairline frame, so they read as one group (§2
+            Gestalt: enclosed). The first and the last are wide, the other two share the row
+            between them. */}
         <section aria-labelledby={featuresTitleId} className={classes.features}>
           <Stack gap="xxs" className={classes.featuresTitle}>
             <Title order={2} id={featuresTitleId}>
@@ -109,6 +111,17 @@ export default function Home() {
             look wrong. For a run with a reference fix, an AI analysis names the
             phase where the run went off track. Findings about the same steps
             are one flag, marked by how many sources found it.
+          </Feature>
+          <Feature
+            title="Compare a solved and a failed run"
+            drawing={<ComparisonDrawing />}
+            wide
+          >
+            Put two runs of one task side by side. Their phases line up by kind
+            and by the files they work on, and the first row where the runs part
+            is marked, with each run's AI analysis above its phases. Choose a
+            phase to bring that run's steps to it: the steps line up below, step
+            by step.
           </Feature>
         </section>
       </Stack>

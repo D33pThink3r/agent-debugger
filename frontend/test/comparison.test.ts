@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { PairMatch, StepPair } from "../src/api";
+import type { PairMatch, Phase, StepPair } from "../src/api";
 import {
   arrangeForPicking,
+  describeMissingStep,
   describePair,
+  describePhaseSteps,
   describeSelection,
+  findStepRow,
+  getPhaseTitle,
   getPickable,
   sameTask,
 } from "../src/comparison";
@@ -23,6 +27,43 @@ describe("describePair", () => {
   it("says which run has a step the other doesn't", () => {
     expect(describePair(pair(null, 2, "only_b"))).toBe("Step 3, only in Run B");
     expect(describePair(pair(0, null, "only_a"))).toBe("Step 1, only in Run A");
+  });
+});
+
+describe("phase rows (#63)", () => {
+  it("names a phase pair with phase numbers", () => {
+    expect(describePair(pair(1, 1, "different"), getPhaseTitle)).toBe(
+      "Phase 2 in both runs",
+    );
+    expect(describePair(pair(1, 2, "different"), getPhaseTitle)).toBe(
+      "Phase 2 in Run A, phase 3 in Run B",
+    );
+    expect(describePair(pair(null, 0, "only_b"), getPhaseTitle)).toBe(
+      "Phase 1, only in Run B",
+    );
+  });
+
+  it("says no phase matches across from a phase only one run has", () => {
+    expect(describeMissingStep(0, "phase")).toBe("No matching phase in Run A");
+    expect(describeMissingStep(1)).toBe("No matching step in Run B");
+  });
+
+  it("names the steps a phase covers", () => {
+    const phase = (first_step: number, last_step: number) =>
+      ({ first_step, last_step }) as Phase;
+    expect(describePhaseSteps(phase(5, 9))).toBe("Steps 5–9");
+    expect(describePhaseSteps(phase(4, 4))).toBe("Step 4");
+  });
+
+  it("finds the step row that holds a run's step", () => {
+    const pairs = [
+      pair(0, 0, "same"),
+      pair(1, null, "only_a"),
+      pair(2, 1, "different"),
+    ];
+    expect(findStepRow(pairs, 0, 2)).toBe(2);
+    expect(findStepRow(pairs, 1, 1)).toBe(2);
+    expect(findStepRow(pairs, 1, 5)).toBe(-1);
   });
 });
 

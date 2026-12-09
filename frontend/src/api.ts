@@ -369,6 +369,30 @@ export function compareRuns(a: number, b: number): Promise<Comparison> {
   return request<Comparison>(`/api/runs/compare?${query}`);
 }
 
+// One row of the phase comparison (#63): a phase of run A and one of run B (their indexes in
+// phases_a and phases_b, from 0), or only one.
+export interface PhasePair {
+  a: number | null;
+  b: number | null;
+  match: PairMatch;
+}
+
+// Runs a and b aligned by their phases (GET /api/runs/compare/phases, #63). The phases come
+// with the pairs, so the pairs always point into the phases they were made from.
+export interface PhaseComparison {
+  phases_a: Phase[] | null; // null when run a's phases were never found
+  phases_b: Phase[] | null;
+  pairs: PhasePair[] | null; // null when either run has no phases
+  first_divergence: number | null; // the index in pairs of the first that isn't "same"
+}
+
+// Runs a and b aligned by their phases (#63). Both must be runs of one task. No AI model is
+// asked: the phases already found are compared.
+export function comparePhases(a: number, b: number): Promise<PhaseComparison> {
+  const query = new URLSearchParams({ a: String(a), b: String(b) });
+  return request<PhaseComparison>(`/api/runs/compare/phases?${query}`);
+}
+
 export async function importSweChatSession(row: number): Promise<number> {
   const result = await request<{ id: number }>(
     `/api/runs/import/swe-chat/${row}`,

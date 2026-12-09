@@ -33,7 +33,7 @@ import login_sessions
 import outcome
 import phases
 import reference
-from align import compare_steps
+from align import compare_phases, compare_steps
 import swe_chat
 import swiss_ai
 from hugging_face import FileTooLargeError, HuggingFaceAccessError, UnexpectedAnswerError
@@ -675,11 +675,50 @@ def compare_runs(a: RunIdQuery, b: RunIdQuery):
     404 if either run doesn't exist, 422 if they are runs of different tasks (instance_id).
     Any two runs of one task can be compared, solved or failed, even a run with itself.
     """
+    run_a, run_b = find_runs_of_one_task(a, b)
+    # Step labels aren't stored, so their rule can change without importing runs again.
+    return compare_steps(run_a["steps"], run_b["steps"])
+
+
+def find_runs_of_one_task(a: int, b: int) -> tuple[dict, dict]:
+    """Runs a and b (find_run), or 422 if they are runs of different tasks (instance_id): only
+    runs of one task are compared."""
     run_a, run_b = find_run(a), find_run(b)
     if run_a["instance_id"] != run_b["instance_id"]:
         raise HTTPException(status_code=422, detail=DIFFERENT_TASKS_MESSAGE)
-    # Step labels aren't stored, so their rule can change without importing runs again.
-    return compare_steps(run_a["steps"], run_b["steps"])
+    return run_a, run_b
+
+
+# Declared before GET /api/runs/{run_id}/phases, which would otherwise take "compare" as a run id.
+@app.get("/api/runs/compare/phases")
+def compare_run_phases(a: RunIdQuery, b: RunIdQuery):
+    """Align the phases (#58) of runs a and b, two runs of the same task (#63), as
+    compare_phases in align.py does: phases of the same kind that share a file, or of the same
+    kind when either names no files, pair up. No AI model is asked.
+
+    Answers {"phases_a", "phases_b", "pairs", "first_divergence"}:
+
+    - "phases_a", "phases_b": each run's last phases found, as GET /api/runs/{id}/phases
+      answers them, or null for a run whose phases were never found. They come with the pairs,
+      so the pairs always point into the phases they were made from.
+    - "pairs": one row per pair, in order, and every phase of both runs is in exactly one:
+      "a" and "b" are the phase's index in phases_a and phases_b (from 0) or null, and "match"
+      is "same", "different", "only_a" or "only_b", as in GET /api/runs/compare. null when
+      either run has no phases.
+    - "first_divergence": the index in "pairs" of the first pair that isn't "same", or null
+      if every phase pairs up or there are no pairs.
+
+    404 if either run doesn't exist, 422 if they are runs of different tasks.
+    """
+    find_runs_of_one_task(a, b)
+    with database_errors():
+        found = [db.get_phases(run_id, PHASES_STALE_AFTER) for run_id in (a, b)]
+    phases_a, phases_b = (None if stored is None else stored["phases"] for stored in found)
+    if phases_a is None or phases_b is None:
+        compared = {"pairs": None, "first_divergence": None}
+    else:
+        compared = compare_phases(phases_a, phases_b)
+    return {"phases_a": phases_a, "phases_b": phases_b, **compared}
 
 
 def add_results(steps: list[dict]) -> None:

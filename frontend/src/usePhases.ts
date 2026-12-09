@@ -28,7 +28,7 @@ export interface PhasesState {
   cancel: () => void; // stop waiting (the search keeps running on the server; see issue #59's note)
   showProgress: () => void; // after cancel: wait again (POST, which answers the running search)
   retry: () => void; // after a failure: POST again
-  findAgain: () => void; // logged in, phases shown: start a new search (POST)
+  findAgain: () => void; // logged in: start a new search (POST), or the first one without autoStart
 }
 
 // What the hook holds for one run. It is replaced when the run changes, so a run's phases never
@@ -45,8 +45,13 @@ function freshSnapshot(runId: number): Snapshot {
 }
 
 // The phases of a run: the GET on mount, the search started once when logged in, and polling
-// while a search runs.
-export function usePhases(runId: number): PhasesState {
+// while a search runs. With autoStart false, a search starts only when the person asks
+// (findAgain): the comparison (#63) has a button for it, so opening two runs doesn't use up the
+// AI's rate limit.
+export function usePhases(
+  runId: number,
+  { autoStart = true }: { autoStart?: boolean } = {},
+): PhasesState {
   const login = useLoginState();
   const [saved, setSaved] = useState(() => freshSnapshot(runId));
   // Until the new run's first answer, the state of the previous run is not shown.
@@ -105,6 +110,7 @@ export function usePhases(runId: number): PhasesState {
   // Start the search once, when logged in and no search has run for this run.
   useEffect(() => {
     if (
+      !autoStart ||
       !shouldStartSearch(
         { answer, requestError, login, stopped },
         started.current,
@@ -114,7 +120,7 @@ export function usePhases(runId: number): PhasesState {
     }
     started.current = true;
     send(true);
-  }, [answer, requestError, login, stopped, send]);
+  }, [autoStart, answer, requestError, login, stopped, send]);
 
   // Poll with a timeout after each answer, while the search runs and the person waits.
   useEffect(() => {

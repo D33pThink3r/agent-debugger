@@ -1,7 +1,8 @@
 // The comparison of two runs (#20): the backend aligns their steps (GET /api/runs/compare,
 // #19); these are the words the comparison and the run library show for it.
 import { getStepTitle } from "./aens";
-import type { StepPair } from "./api";
+import type { Phase, StepPair } from "./api";
+import { describeSteps } from "./clusters";
 import { CHOOSE, lowerFirst, NO_OTHER_RUN, plural } from "./text";
 
 // A comparison is of exactly two runs, A and B, in the address's order.
@@ -16,34 +17,78 @@ export function getRunName(side: RunSide): string {
   return `Run ${RUN_LETTERS[side]}`;
 }
 
-// A pair's step on one side, as its position in that run, or null where that run has none.
-export function getPairPosition(pair: StepPair, side: RunSide): number | null {
+// A row of a comparison, of steps (StepPair) or of phases (PhasePair, #63): what each run has
+// in it, as its index in that run (a step's position, a phase's index), or null.
+interface Pair {
+  a: number | null;
+  b: number | null;
+  match: StepPair["match"];
+}
+
+// A pair's step or phase on one side, as its index in that run, or null where that run has
+// none.
+export function getPairPosition(pair: Pair, side: RunSide): number | null {
   return side === 0 ? pair.a : pair.b;
 }
 
-// Whether a pair is one of the differences: anything but the same step label in both runs.
-export function isDifference(pair: StepPair): boolean {
+// Whether a pair is one of the differences: anything but the same step label, or matching
+// phases, in both runs.
+export function isDifference(pair: Pair): boolean {
   return pair.match !== "same";
 }
 
+// "Phase 2": a phase's title, from its index (from 0).
+export function getPhaseTitle(index: number): string {
+  return `Phase ${index + 1}`;
+}
+
 // A pair in words: "Step 7 in both runs", "Step 7 in Run A, step 9 in Run B" or "Step 3,
-// only in Run B". Each run numbers its own steps, so the numbers can differ.
-export function describePair(pair: StepPair): string {
+// only in Run B". Each run numbers its own steps, so the numbers can differ. getTitle names a
+// row's item from its index: getStepTitle by default, getPhaseTitle for phases ("Phase 2 in
+// both runs").
+export function describePair(
+  pair: Pair,
+  getTitle: (index: number) => string = getStepTitle,
+): string {
   const [a, b] = RUN_SIDES.map((side) => getPairPosition(pair, side));
   if (a !== null && b !== null) {
     return a === b
-      ? `${getStepTitle(a)} in both runs`
-      : `${getStepTitle(a)} in ${getRunName(0)}, ${lowerFirst(getStepTitle(b))} in ${getRunName(1)}`;
+      ? `${getTitle(a)} in both runs`
+      : `${getTitle(a)} in ${getRunName(0)}, ${lowerFirst(getTitle(b))} in ${getRunName(1)}`;
   }
   const side: RunSide = a === null ? 1 : 0;
   const only = getPairPosition(pair, side);
   if (only === null) throw new Error("A pair has at least one step.");
-  return `${getStepTitle(only)}, ${lowerFirst(describeOnlyIn(side))}`;
+  return `${getTitle(only)}, ${lowerFirst(describeOnlyIn(side))}`;
 }
 
-// "No matching step in Run A": across from a step only the other run has.
-export function describeMissingStep(side: RunSide): string {
-  return `No matching step in ${getRunName(side)}`;
+// "No matching step in Run A": across from a step only the other run has. "No matching phase
+// in Run A" with item "phase".
+export function describeMissingStep(
+  side: RunSide,
+  item: "step" | "phase" = "step",
+): string {
+  return `No matching ${item} in ${getRunName(side)}`;
+}
+
+// "Steps 5–9" or "Step 5": the steps a phase covers.
+export function describePhaseSteps(phase: Phase): string {
+  const steps = [];
+  for (let step = phase.first_step; step <= phase.last_step; step++) {
+    steps.push(step);
+  }
+  const text = describeSteps(steps);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// The index of the step row that holds a run's step (its position), so choosing a phase can
+// move to its first step (#63); -1 if no row holds it.
+export function findStepRow(
+  pairs: StepPair[],
+  side: RunSide,
+  position: number,
+): number {
+  return pairs.findIndex((pair) => getPairPosition(pair, side) === position);
 }
 
 // "Only in Run B": a step only that run has.
