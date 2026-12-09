@@ -6,7 +6,9 @@ import {
   describePair,
   describePhaseSteps,
   describeSelection,
+  describeMissingStep,
   findStepRow,
+  isRunPair,
   getPhaseTitle,
   getPickable,
   sameTask,
@@ -64,6 +66,18 @@ describe("phase rows (#63)", () => {
     expect(findStepRow(pairs, 0, 2)).toBe(2);
     expect(findStepRow(pairs, 1, 1)).toBe(2);
     expect(findStepRow(pairs, 1, 5)).toBe(-1);
+  });
+});
+
+describe("comparison views (two views)", () => {
+  it("names a step a run doesn't have", () => {
+    expect(describeMissingStep(1, 999)).toBe("Run B has no step 999");
+  });
+
+  it("knows when the address holds both runs", () => {
+    expect(isRunPair([3, 17])).toBe(true);
+    expect(isRunPair([3])).toBe(false);
+    expect(isRunPair([])).toBe(false);
   });
 });
 

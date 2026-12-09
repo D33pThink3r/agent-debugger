@@ -23,31 +23,31 @@ import {
   useWindowVirtualizer,
 } from "@tanstack/react-virtual";
 import { AenCard } from "./AenCard";
-import { getTaskSummary } from "./aens";
 import type { Comparison, Run, Step, StepPair } from "./api";
-import { useLocation } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { ComparedFullContent } from "./ComparedFullContent";
 import {
   Columns,
   DivergeHere,
+  TaskHeading,
   DivergenceLabel,
   EmptySlot,
   Mark,
   MissingItem,
 } from "./ComparisonParts";
 import {
+  describeMissingStep,
   describePair,
   findStepRow,
   getPairPosition,
   getRunName,
   isDifference,
   RUN_SIDES,
-  type ChooseStep,
   type RunSide,
 } from "./comparison";
 import { useMotion } from "./hooks";
+import { readCompareStep } from "./routes";
 import { Panel } from "./RunOverview";
-import { PhaseComparisonSection } from "./PhaseComparison";
 import { OpenRunLink, RunMark, RunResultLine } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
 import { plural } from "./text";
@@ -58,7 +58,6 @@ import {
   SIDE_BY_SIDE,
   TABULAR,
   WEIGHT,
-  WRAP,
 } from "./theme";
 import classes from "./ComparisonView.module.css";
 
@@ -255,14 +254,25 @@ export function ComparisonView({
     if (divergence !== null) jumpTo(divergence);
   }
 
-  // Choosing a phase, or an analysis's off-track link: the row with that run's step. Phases
-  // count steps from 1, positions from 0.
-  const jumpToStep: ChooseStep = (side, step) => {
-    const index = findStepRow(pairs, side, step - 1);
-    if (index === -1) return false;
-    jumpTo(pairs[index]);
-    return true;
-  };
+  // The phases view opens this view at a run's step (?run=B&step=12, #63): its row, with the
+  // focus on it, once for each address, also after a reload. Only a new address jumps, so
+  // nothing else can take the focus away or turn "Differences only" off. Steps count from 1,
+  // positions from 0. A step the run doesn't have (an address typed or kept from older phases)
+  // leaves the view at its top and says so (§2 visibility of system status).
+  const [searchParams] = useSearchParams();
+  const asked = readCompareStep(searchParams);
+  const askedRow =
+    asked === null ? -1 : findStepRow(pairs, asked.side, asked.step - 1);
+  const missingStep =
+    asked !== null && askedRow === -1
+      ? describeMissingStep(asked.side, asked.step)
+      : null;
+  const jumpedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (jumpedFor.current === locationKey) return;
+    jumpedFor.current = locationKey;
+    if (askedRow !== -1) jumpTo(pairs[askedRow]);
+  });
 
   function getStep(pair: StepPair, side: RunSide): Step | null {
     const position = getPairPosition(pair, side);
@@ -288,16 +298,7 @@ export function ComparisonView({
   return (
     <Stack gap="sm">
       <Stack ref={overview.ref} gap="lg">
-        {/* Both runs are of one task: its name and title once, over both columns, under
-            the page's title and dropdowns (ComparePage). */}
-        <Stack gap="xxs">
-          <Text ff="monospace" style={WRAP}>
-            {runs[0].instance_id}
-          </Text>
-          <Text size="sm" c="dimmed">
-            {getTaskSummary(runs[0].task)}
-          </Text>
-        </Stack>
+        <TaskHeading run={runs[0]} />
 
         <SimpleGrid {...SIDE_BY_SIDE}>
           <Panel title="First divergence">
@@ -327,8 +328,8 @@ export function ComparisonView({
           </Panel>
         </SimpleGrid>
 
-        <PhaseComparisonSection runs={runs} onChoose={jumpToStep} />
-
+        {/* Named as the phases view is, so the view shown is said, not only the other one on
+            the button (§2 visibility of system status). */}
         <Stack gap="sm">
           <Title order={2} fz="h3">
             Steps
@@ -345,6 +346,9 @@ export function ComparisonView({
           {/* How many rows are listed; "Rows that differ" above already counts them against
               the whole. */}
           <StatusLine>{plural(shown.length, "row")}</StatusLine>
+          {/* Always in the page, so its words are announced when they come (§1 live
+              updates). */}
+          <StatusLine size="sm">{missingStep ?? ""}</StatusLine>
         </Stack>
       </Stack>
 

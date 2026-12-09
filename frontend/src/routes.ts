@@ -1,4 +1,5 @@
 import { generatePath, matchPath } from "react-router";
+import { RUN_LETTERS, RUN_SIDES, type RunSide } from "./comparison";
 
 export const ROUTES = {
   home: "/",
@@ -8,6 +9,9 @@ export const ROUTES = {
   // Two runs side by side (#20), A then B, so the address can be reloaded and shared. While
   // they are being chosen, it holds the runs chosen so far: none, or only Run A.
   compare: "/compare/:runA?/:runB?",
+  // The same two runs lined up by their phases: the comparison's second view, as the graph is
+  // the run's second page. Only with both runs, since phases are compared in pairs.
+  comparePhases: "/compare/:runA/:runB/phases",
   // The poster's QR code opens it as /login#key=<the demo login key>.
   login: "/login",
 } as const;
@@ -70,6 +74,70 @@ export function comparePath(...runs: [] | [number] | [number, number]): string {
   return generatePath(ROUTES.compare, { runA, runB });
 }
 
+// A comparison's two views: its steps side by side (the default, /compare/A/B) and its phases
+// (/compare/A/B/phases), like a run's run screen and graph page.
+export type CompareView = "steps" | "phases";
+
+// The comparison of these runs in this view. The phases view needs both runs, so with fewer
+// it is the comparison still being chosen, as comparePath gives it.
+export function compareViewPath(
+  view: CompareView,
+  ...runs: [] | [number] | [number, number]
+): string {
+  if (view === "phases" && runs.length === 2) {
+    const [runA, runB] = runs.map(String);
+    return generatePath(ROUTES.comparePhases, { runA, runB });
+  }
+  return comparePath(...runs);
+}
+
+// The comparison's steps view at one run's step, as choosing a phase opens it (#63): the run's
+// side as its letter and the step's number from 1, as the phase cards show it, so a reload or
+// a shared link lands on the same row, as ?step= does on a run's page.
+export const COMPARE_RUN_PARAM = "run";
+
+export function compareStepPath(
+  runA: number,
+  runB: number,
+  side: RunSide,
+  step: number,
+): string {
+  const params = new URLSearchParams({
+    [COMPARE_RUN_PARAM]: RUN_LETTERS[side],
+    [STEP_PARAM]: String(step),
+  });
+  return `${comparePath(runA, runB)}?${params}`;
+}
+
+// The run and step a steps view's address asks for, or null without a valid pair: a side's
+// letter and a step number from 1.
+export function readCompareStep(
+  params: URLSearchParams,
+): { side: RunSide; step: number } | null {
+  const letter = params.get(COMPARE_RUN_PARAM);
+  const side = RUN_SIDES.find((s) => RUN_LETTERS[s] === letter);
+  const step = params.get(STEP_PARAM);
+  if (side === undefined || step === null || !RUN_ID.test(step)) return null;
+  return { side, step: Number(step) };
+}
+
+// Which comparison view this address shows, with its route's params, or null if it isn't a
+// comparison. The phases route is tried first: the steps route's ids are optional, but it
+// never takes a third part, so the two can't both match.
+function matchComparison(
+  pathname: string,
+): { view: CompareView; params: { runA?: string; runB?: string } } | null {
+  const phases = matchPath(ROUTES.comparePhases, pathname);
+  if (phases) return { view: "phases", params: phases.params };
+  const steps = matchPath(ROUTES.compare, pathname);
+  return steps ? { view: "steps", params: steps.params } : null;
+}
+
+// The comparison view this address shows: "steps" for any other page too.
+export function matchCompareView(pathname: string): CompareView {
+  return matchComparison(pathname)?.view ?? "steps";
+}
+
 // A run id as people write it: digits without a leading zero. Number() alone would also
 // read "0x10" or "1e1" as a run.
 const RUN_ID = /^[1-9]\d*$/;
@@ -102,7 +170,7 @@ export function getPageRuns(
 ): { runs: number[]; comparison: boolean } | null {
   const runPage = matchRunPage(pathname);
   if (runPage !== null) return { runs: [runPage.id], comparison: false };
-  const compare = matchPath(ROUTES.compare, pathname);
+  const compare = matchComparison(pathname);
   const runs = compare && getChosenRuns(compare.params);
   return runs ? { runs, comparison: true } : null;
 }

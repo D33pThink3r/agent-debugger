@@ -15,8 +15,9 @@ import { useCompactGraphPage, usePhone, useRememberedOpen } from "./hooks";
 import { PANEL_ICONS, PanelToggle } from "./PanelToggle";
 import { hasMissingRun, useRunList } from "./runList";
 import {
-  comparePath,
+  compareViewPath,
   getPageRuns,
+  matchCompareView,
   matchRunRoute,
   ROUTES,
   runRoutePath,
@@ -131,6 +132,8 @@ export function RunSidebar() {
   // On the graph page a run's link opens its graph, so choosing a run there stays on the
   // graph (#46).
   const route = matchRunRoute(location.pathname) ?? "run";
+  // On a comparison's phases view a pick opens the new pair's phases, so it stays there too.
+  const compareView = matchCompareView(location.pathname);
   // The runs the page shows: one on a run page; on a comparison, the runs chosen so far,
   // A and B.
   const page = getPageRuns(location.pathname);
@@ -182,7 +185,9 @@ export function RunSidebar() {
   function getLink(item: PickableRun<RunSummary>): string {
     const { id } = item.run;
     if (!canPick(item)) return runRoutePath(route, id);
-    return runA === undefined ? comparePath(id) : comparePath(runA, id);
+    return runA === undefined
+      ? compareViewPath(compareView, id)
+      : compareViewPath(compareView, runA, id);
   }
 
   return (

@@ -8,12 +8,13 @@ import {
   UnstyledButton,
   VisuallyHidden,
 } from "@mantine/core";
-import { IconArrowDown } from "@tabler/icons-react";
-import { Link } from "react-router";
+import { IconColumns3 } from "@tabler/icons-react";
+import { Link, useNavigate } from "react-router";
 import { AnalysisSummary } from "./AnalysisSummary";
 import {
   comparePhases,
   errorDetail,
+  type Comparison,
   type Phase,
   type PhaseComparison,
   type PhasePair,
@@ -21,8 +22,10 @@ import {
 } from "./api";
 import { PHASE_KIND_LABELS } from "./clusters";
 import {
+  describeMissingStep,
   describePair,
   describePhaseSteps,
+  findStepRow,
   getPairPosition,
   getPhaseTitle,
   getRunName,
@@ -37,13 +40,14 @@ import {
   EmptySlot,
   Mark,
   MissingItem,
+  TaskHeading,
 } from "./ComparisonParts";
 import { ErrorMessage } from "./ErrorMessage";
 import { useReturnState } from "./loginReturn";
 import { PHASE_ICONS } from "./phaseKinds";
 import PhasesPanel from "./PhasesPanel";
-import { ConfirmFirst } from "./Popup";
-import { ROUTES } from "./routes";
+import { ConfirmPopup } from "./Popup";
+import { compareStepPath, compareViewPath, ROUTES } from "./routes";
 import { StatusLine } from "./StatusLine";
 import { FIND_PHASES_COST, FIND_PHASES_QUESTION } from "./text";
 import { useAnalysis, type AnalysisState } from "./useAnalysis";
@@ -124,10 +128,11 @@ function PhaseCell({
         <Text component="span" size="sm" display="block" style={WRAP}>
           {phase.summary}
         </Text>
-        {/* What the button does, in words, so the card says it can be chosen (§2 icons). In
-            the muted ink, so the coral stays the divergence's (comparison decision 7). */}
+        {/* What the button does, in words, so the card says it can be chosen (§2 icons), with
+            the Steps button's icon, since it opens that view (§2 consistency). In the muted
+            ink, so the coral stays the divergence's (comparison decision 7). */}
         <span className={`${classes.phaseTitle} ${classes.go}`}>
-          <IconArrowDown {...ICON} aria-hidden />
+          <IconColumns3 {...ICON} aria-hidden />
           <Text component="span" size="sm" fw={WEIGHT.medium}>
             Go to step {phase.first_step}
           </Text>
@@ -140,9 +145,21 @@ function PhaseCell({
 // A run whose phases aren't there yet, over its own column: "Find phases for Run A first",
 // with a button that asks first, as every phase search does since #64 (cluster graph decision
 // 6), or a login link when logged out; else the state of its search (PhasesPanel: a wait with
-// Cancel, a failure with Try again). The comparison never starts a search by itself.
-function MissingPhases({ side, state }: { side: RunSide; state: PhasesState }) {
+// Cancel, a failure with Try again). The comparison never starts a search by itself. The
+// question's safe choice is "Show steps", as on the graph page, which opens the steps view;
+// they work without the AI. Esc, the × or a click outside only close it: the visitor opened it
+// here with a button, so closing it leaves them where they were.
+function MissingPhases({
+  side,
+  state,
+  onShowSteps,
+}: {
+  side: RunSide;
+  state: PhasesState;
+  onShowSteps: () => void;
+}) {
   const returnState = useReturnState();
+  const [asking, setAsking] = useState(false);
   const { view } = state;
   const name = getRunName(side);
   if (view.kind === "unstarted" || view.kind === "logged-out") {
@@ -150,18 +167,23 @@ function MissingPhases({ side, state }: { side: RunSide; state: PhasesState }) {
       <Stack gap="xs" align="flex-start" className={classes.missing}>
         <Text>Find phases for {name} first</Text>
         {view.kind === "unstarted" ? (
-          <ConfirmFirst
-            {...FIND_PHASES_QUESTION}
-            cancelLabel="Cancel"
-            onConfirm={state.start}
-            trigger={(ask) => (
-              <Button variant="default" onClick={ask}>
-                Find phases for {name}
-              </Button>
-            )}
-          >
-            {`${name} has no phases yet. ${FIND_PHASES_COST}`}
-          </ConfirmFirst>
+          <>
+            <Button variant="default" onClick={() => setAsking(true)}>
+              Find phases for {name}
+            </Button>
+            <ConfirmPopup
+              {...FIND_PHASES_QUESTION}
+              opened={asking}
+              onClose={() => setAsking(false)}
+              onCancel={onShowSteps}
+              onConfirm={() => {
+                setAsking(false);
+                state.start();
+              }}
+            >
+              {`${name} has no phases yet. ${FIND_PHASES_COST}`}
+            </ConfirmPopup>
+          </>
         ) : (
           <Anchor component={Link} to={ROUTES.login} state={returnState}>
             {view.text}
@@ -183,8 +205,8 @@ function MissingPhases({ side, state }: { side: RunSide; state: PhasesState }) {
   );
 }
 
-// A run's AI analysis (#61), in its column, when it has one. Its off-track link moves the step
-// rows to the phase's first step, as choosing the phase does.
+// A run's AI analysis (#61), in its column, when it has one. Its off-track link opens the steps
+// view at the phase's first step, as choosing the phase does.
 function ColumnAnalysis({
   side,
   state,
@@ -203,18 +225,20 @@ function ColumnAnalysis({
   );
 }
 
-// The two runs lined up by their phases (#63), above their steps: overview first, the steps
-// below (§2 dashboards). The backend pairs the phases (GET /api/runs/compare/phases); the
-// first row whose phases don't match is the phase-level first divergence, marked as the
-// step-level one is. Each run's analysis sits in its column whenever it has one, also while the
-// phases are missing or loading. While either run has no phases, it says so over its column,
-// and the step comparison below works as before.
+// The phases view's content (#63): the two runs lined up by their phases, the overview of
+// their steps, which are in the other view. The backend pairs the phases (GET
+// /api/runs/compare/phases); the first row whose phases don't match is the phase-level first
+// divergence, marked as the step-level one is. Each run's analysis sits in its column whenever
+// it has one, also while the phases are missing or loading. While either run has no phases, it
+// says so over its column; the steps view works without them.
 export function PhaseComparisonSection({
   runs,
   onChoose,
+  onShowSteps,
 }: {
   runs: Run[];
   onChoose: ChooseStep;
+  onShowSteps: () => void; // the "Find phases?" question's safe choice: the steps view
 }) {
   const headingId = useId();
   // A run compared with itself has one state for both sides, so a search found for Run A is
@@ -242,7 +266,7 @@ export function PhaseComparisonSection({
   const [missed, setMissed] = useState<string | null>(null);
   const choose: ChooseStep = (side, step) => {
     const found = onChoose(side, step);
-    setMissed(found ? null : `${getRunName(side)} has no step ${step}`);
+    setMissed(found ? null : describeMissingStep(side, step));
     return found;
   };
 
@@ -286,8 +310,20 @@ export function PhaseComparisonSection({
 
       {key === null ? (
         <Columns
-          a={<MissingPhases side={0} state={phasesA} />}
-          b={sameRun ? <span /> : <MissingPhases side={1} state={phasesB} />}
+          a={
+            <MissingPhases side={0} state={phasesA} onShowSteps={onShowSteps} />
+          }
+          b={
+            sameRun ? (
+              <span />
+            ) : (
+              <MissingPhases
+                side={1}
+                state={phasesB}
+                onShowSteps={onShowSteps}
+              />
+            )
+          }
         />
       ) : shown === null ? (
         <StatusLine>Comparing phases …</StatusLine>
@@ -391,6 +427,41 @@ function PhaseRows({
           );
         })}
       </ol>
+    </Stack>
+  );
+}
+
+// The comparison's phases view (/compare/A/B/phases): the task, then the two runs lined up by
+// their phases. Choosing a phase, or an analysis's off-track link, opens the steps view at that
+// run's step (?run=B&step=12), with the focus on its row, as the graph page opens the run
+// screen at its step. A step without a row in the steps view stays here and says so.
+export function PhasesView({
+  runs,
+  comparison,
+}: {
+  runs: Run[];
+  comparison: Comparison; // the steps view's rows, to check a step has one before opening it
+}) {
+  const navigate = useNavigate();
+  // The steps view's own check (findStepRow), so a step this view opens is always one that
+  // view finds.
+  const choose: ChooseStep = (side, step) => {
+    const hasStep = findStepRow(comparison.pairs, side, step - 1) !== -1;
+    if (hasStep) {
+      void navigate(compareStepPath(runs[0].id, runs[1].id, side, step));
+    }
+    return hasStep;
+  };
+  return (
+    <Stack gap="lg">
+      <TaskHeading run={runs[0]} />
+      <PhaseComparisonSection
+        runs={runs}
+        onChoose={choose}
+        onShowSteps={() =>
+          void navigate(compareViewPath("steps", runs[0].id, runs[1].id))
+        }
+      />
     </Stack>
   );
 }

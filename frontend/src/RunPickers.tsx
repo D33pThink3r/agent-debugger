@@ -1,5 +1,5 @@
 import { Select, SimpleGrid } from "@mantine/core";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import type { RunSummary } from "./api";
 import {
   arrangeForPicking,
@@ -9,7 +9,7 @@ import {
   type RunSide,
 } from "./comparison";
 import { useMotion } from "./hooks";
-import { comparePath } from "./routes";
+import { compareViewPath, matchCompareView } from "./routes";
 import { describeRun, RunLines } from "./RunTableParts";
 import { CHOOSE, NO_OTHER_RUN } from "./text";
 import { SIDE_BY_SIDE } from "./theme";
@@ -62,7 +62,7 @@ function RunSelect({
 // the list, but a run the address holds always shows in its dropdown, so the dropdowns
 // agree with the run sidebar's marks, even for the only run of its task or a Run B of
 // another task. Choosing a run changes the address, so the comparison opens once both are
-// chosen. A new Run A keeps Run B if it is of the same task.
+// chosen, in the view shown. A new Run A keeps Run B if it is of the same task.
 export function RunPickers({
   runs,
   chosen,
@@ -71,6 +71,8 @@ export function RunPickers({
   chosen: number[];
 }) {
   const navigate = useNavigate();
+  // The view shown, read from the address as the run sidebar does: a new pair opens in it too.
+  const view = matchCompareView(useLocation().pathname);
   const [runA, runB] = chosen;
   const findRun = (id: number | undefined) => runs.find((run) => run.id === id);
   // The dropdown's runs, with the run the address holds for it first if it isn't one.
@@ -89,7 +91,9 @@ export function RunPickers({
     const a = findRun(id);
     const b = findRun(runB);
     const keepB = a && b && a !== b && sameTask(a, b);
-    navigate(keepB ? comparePath(id, b.id) : comparePath(id));
+    navigate(
+      keepB ? compareViewPath(view, id, b.id) : compareViewPath(view, id),
+    );
   }
 
   return (
@@ -114,7 +118,9 @@ export function RunPickers({
               ? `${CHOOSE} a run of the same task`
               : NO_OTHER_RUN
         }
-        onChange={(id) => runA !== undefined && navigate(comparePath(runA, id))}
+        onChange={(id) =>
+          runA !== undefined && navigate(compareViewPath(view, runA, id))
+        }
       />
     </SimpleGrid>
   );

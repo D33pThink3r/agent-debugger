@@ -19,7 +19,10 @@
    read as one comparison (§2 consistency). It is a button: hover tints it, and keyboard focus
    keeps Mantine's focus ring (UnstyledButton), so focus never relies on the tint (§1). */
 .phase {
-  display: block;
+  /* A column from the top: a button centres its content vertically by default, which put a
+     shorter card's text lower than its neighbour's. */
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: 100%;
   padding: var(--mantine-spacing-md);
@@ -35,8 +38,10 @@
 }
 
 /* The card's lines, as spans (a button holds no blocks): stacked with the cards' small gap. */
+/* It fills the card, so "Go to step" can sit at its foot, level with its neighbour's. */
 .phaseBody {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--mantine-spacing-xxs);
 }
@@ -51,6 +56,8 @@
 /* "Go to step 5": what choosing the card does, in the muted ink, so the coral stays the
    divergence's (comparison decision 7). Hover brings it to the text colour. */
 .go {
+  /* At the card's foot, so the two cards of a row have it on one line (§2 Gestalt). */
+  margin-top: auto;
   color: var(--mantine-color-dimmed);
   transition: color var(--mosaic-hover-duration) var(--mosaic-easing);
 }
