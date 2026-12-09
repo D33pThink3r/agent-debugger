@@ -73,3 +73,27 @@ it("marks the file unknown after a command that may change it, with its step", (
   fireEvent.click(screen.getByRole("button", { name: "Step 2" }));
   expect(onSelectStep).toHaveBeenCalledWith(2);
 });
+
+it("names the step's own file in words, since the rows never move", () => {
+  renderPanel(1);
+  expect(screen.getByText("This step ·")).toBeTruthy();
+});
+
+it("says when a run's source never prints a file", () => {
+  // A SWE-chat session reads files without SWE-agent's [File: …] headers.
+  const chat: Step[] = [
+    { ...steps[0], command: "Read app.py", output: "     1→import os" },
+  ];
+  render(
+    <MantineProvider theme={theme} cssVariablesResolver={resolver}>
+      <FileStatePanel
+        steps={chat}
+        centre={1}
+        onSelectStep={() => {}}
+        open
+        onToggle={() => {}}
+      />
+    </MantineProvider>,
+  );
+  expect(screen.getByText(/source doesn't print file views/)).toBeTruthy();
+});

@@ -1,9 +1,10 @@
 // The files as they were at a step (#16), each labelled by how much the log tells about it.
 // The log never holds a whole file: only the views SWE-agent printed (often 100 lines of a
 // longer file) and the edits made since. So each file gets an honest label:
-// - recorded: the lines are exactly what an output printed, and nothing changed the file since
+// - recorded: the lines are exactly what outputs printed, and nothing changed the file since
 // - reconstructed: a printed view with the applied edits after it replayed on top
 // - unknown: something may have changed the file in a way the log doesn't show
+// The rules are the "File-state decisions (#16)" in docs/design-principles.md.
 // Pure functions on a run's steps, so they can be tested without a browser.
 
 import type { Step } from "./api";
@@ -21,89 +22,148 @@ import {
 export type FileOrigin = EditOrigin;
 
 // Why a file is unknown: an edit whose result wasn't recorded, or a shell command that may
-// have changed it (decision 2 in "File-state decisions", docs/design-principles.md).
+// have changed it.
 export type UnknownReason = "edit-result" | "command";
 
-// What one step tells about one file. path null means every file seen so far.
+interface FileBase {
+  path: string; // as the outputs show it, often absolute: /repo/src/widget.py
+  firstSeenAt: number; // the step that first showed the file: the panel's order
+}
+
+export interface KnownLines {
+  total: number; // how many lines the whole file has
+  lines: Map<number, string>; // the known lines by number, from 1
+  shownAt: number[]; // the steps whose views the lines come from, in order
+}
+
+export interface RecordedFile extends FileBase, KnownLines {
+  origin: "recorded";
+}
+
+export interface ReconstructedFile extends FileBase, KnownLines {
+  origin: "reconstructed";
+  editedAt: number; // the last edit replayed on the lines
+}
+
+export interface UnknownFile extends FileBase {
+  origin: "unknown";
+  reason: UnknownReason;
+  changedAt: number; // the step that may have changed it
+  editedAt: number | null; // a later edit, which can't make it known again
+}
+
+export type FileState = RecordedFile | ReconstructedFile | UnknownFile;
+
+// What one step tells about the files.
 export type FileEvent =
   | { type: "view"; path: string; view: FileView; changed: boolean }
   | { type: "edit"; path: string; edit: EditCommand }
-  | { type: "unknown"; path: string | null; reason: UnknownReason }
-  | { type: "use"; path: string };
-
-export interface FileState {
-  path: string; // as the outputs show it, often absolute: /repo/src/widget.py
-  origin: FileOrigin;
-  total: number | null; // how many lines the whole file has; null when unknown
-  lines: Map<number, string>; // the known lines by number (from 1); empty when unknown
-  shownAt: number; // the index of the last step whose output printed the file
-  changedAt: number | null; // the last step after shownAt that changed it, or may have
-  unknownReason: UnknownReason | null;
-  lastUsedAt: number; // the last step that showed, edited or named the file
-}
+  | { type: "unknown"; path: string; reason: UnknownReason }
+  | { type: "use"; path: string } // a command that names the file and doesn't change it
+  | { type: "unknown-all"; reason: UnknownReason }
+  | { type: "shell" }; // any shell command: it could change files the log doesn't name
 
 // A function call that makes a file: its view shows the new file, not the old one.
 const CREATE = /^create\s/;
 
-// Shell commands that may change files without printing them. Conservative on purpose: a
-// file marked unknown that didn't change only costs a label, while a changed file shown as
-// recorded would be a false claim. Commands the log can't see into, such as a Python script
-// that writes a file, are not caught.
-// - change every file seen so far: git commands that rewrite the working tree, and patch
-const CHANGES_ALL =
-  /\bgit\s+(?:reset|stash|apply|am|merge|pull|rebase|cherry-pick)\b|\bpatch\b/;
-// - change the files the command names (or, for a git checkout without one, every file)
-const GIT_CHECKOUT = /\bgit\s+(?:checkout|restore)\b/;
-const CHANGES_NAMED =
-  /\bsed\s[^|;&]*-i|\bperl\s[^|;&]*-i|\b(?:mv|cp|rm|touch|truncate|tee)\s/;
-// - a redirect into a file: > or >>, but not 2>&1
-const REDIRECT = /(?:^|[^\d&>])>>?\s*([^\s;&|>]+)/g;
-// One quote at either end of a token is not part of the path.
-const QUOTES = /^['"]|['"]$/g;
+// Shell commands that may change files without printing them (decision 2). Conservative on
+// purpose: a file marked unknown that didn't change only costs a label, while a changed file
+// shown as recorded would be a false claim. A command counts by its first word, so
+// `grep "mock.patch"` doesn't count as patch. A script that writes a file isn't caught.
+const SIMPLE_COMMANDS = /;|&&|\|\||\||\n/; // where one command ends and the next begins
+const WRAPPERS = new Set(["sudo", "xargs", "env", "time", "nohup"]); // run the next word
+const CHANGES_NAMED = new Set(["mv", "cp", "rm", "touch", "truncate", "tee"]);
+const IN_PLACE = new Set(["sed", "perl"]); // only with -i, -pi, -Ei or --in-place
+const IN_PLACE_FLAG = /^-[a-zA-Z]*i|^--in-place/;
+// git commands that rewrite the working tree; checkout and restore only the files they name
+const GIT_CHANGES_ALL = new Set([
+  "reset",
+  "apply",
+  "am",
+  "merge",
+  "pull",
+  "rebase",
+  "cherry-pick",
+  "revert",
+]);
+const GIT_READS_STASH = new Set(["list", "show"]);
+// A redirect into a file: >, >>, 1>, &>, but not a copy of a stream such as 2>&1.
+const REDIRECT = /(?:\d|&)?>>?(?!&)\s*([^\s;&|<>()]+)/g;
+// A glob: the files it matches aren't in the log.
+const GLOB = /[*?[]/;
 
-/** The seen file a token names: the same path, or a path that ends with "/" and it. */
-function matchPath(raw: string, seen: Iterable<string>): string | undefined {
-  const token = raw.replace(QUOTES, "").replace(/^\.\//, "").split("::")[0];
-  if (!token.includes(".")) return undefined; // a flag or a folder, not a file
-  for (const path of seen)
-    if (path === token || path.endsWith("/" + token)) return path;
-  return undefined;
+/** A token as a path: without quotes, brackets, "./", "../" and a pytest "::test" part. */
+function cleanToken(raw: string): string {
+  return raw
+    .replace(/^[('"]+|[)'"]+$/g, "")
+    .replace(/^(?:\.\.?\/)+/, "")
+    .split("::")[0];
 }
 
-/** Every seen file a command names, in the order it names them. */
-function namedPaths(command: string, seen: Iterable<string>): string[] {
-  const paths = command
-    .split(/\s+/)
-    .map((token) => matchPath(token, seen))
-    .filter((path) => path !== undefined);
-  return [...new Set(paths)];
+/** Every seen file a token names: the same path, or a path that ends with "/" and it. */
+function matchPaths(raw: string, seen: Iterable<string>): string[] {
+  const token = cleanToken(raw);
+  if (token === "" || token.startsWith("-")) return []; // a flag, not a file
+  return [...seen].filter(
+    (path) => path === token || path.endsWith("/" + token),
+  );
 }
 
-/** The unknown and use events of a shell command. */
+/** What one simple command (no ; && || |) does to the seen files. */
+function simpleCommandEvents(text: string, seen: Set<string>): FileEvent[] {
+  let words = text.trim().split(/\s+/).filter(Boolean);
+  let viaXargs = false;
+  while (words.length > 0 && WRAPPERS.has(cleanToken(words[0]))) {
+    viaXargs ||= cleanToken(words[0]) === "xargs";
+    words = words.slice(1);
+    while (words[0]?.startsWith("-")) words = words.slice(1);
+  }
+  if (words.length === 0) return [];
+  const program = cleanToken(words[0]);
+  const args = words.slice(1);
+  const all: FileEvent[] = [{ type: "unknown-all", reason: "command" }];
+  const named = [...new Set(args.flatMap((arg) => matchPaths(arg, seen)))];
+
+  if (program === "patch") return all;
+  if (program === "git") {
+    const [sub, next] = args;
+    if (GIT_CHANGES_ALL.has(sub)) return all;
+    if (sub === "stash" && !GIT_READS_STASH.has(next)) return all;
+    if ((sub === "checkout" || sub === "restore") && named.length === 0)
+      return all;
+  }
+
+  const changes =
+    CHANGES_NAMED.has(program) ||
+    (IN_PLACE.has(program) && args.some((arg) => IN_PLACE_FLAG.test(arg))) ||
+    (program === "git" && (args[0] === "checkout" || args[0] === "restore"));
+  // The files come from a glob or from the previous command, so any file may change.
+  if (changes && (viaXargs || args.some((arg) => GLOB.test(arg)))) return all;
+
+  const changed = new Set(changes ? named : []);
+  for (const match of text.matchAll(REDIRECT))
+    matchPaths(match[1], seen).forEach((path) => changed.add(path));
+
+  return [
+    ...[...changed].map((path): FileEvent => ({
+      type: "unknown",
+      path,
+      reason: "command",
+    })),
+    ...named
+      .filter((path) => !changed.has(path))
+      .map((path): FileEvent => ({ type: "use", path })),
+  ];
+}
+
+/** The events of a shell command: what each of its simple commands does, then "shell". */
 function commandEvents(command: string, seen: Set<string>): FileEvent[] {
-  if (CHANGES_ALL.test(command))
-    return [{ type: "unknown", path: null, reason: "command" }];
-
-  const named = namedPaths(command, seen);
-  const changed = new Set<string>();
-  if (GIT_CHECKOUT.test(command)) {
-    if (named.length === 0)
-      return [{ type: "unknown", path: null, reason: "command" }];
-    named.forEach((path) => changed.add(path));
-  }
-  if (CHANGES_NAMED.test(command)) named.forEach((path) => changed.add(path));
-  for (const match of command.matchAll(REDIRECT)) {
-    const path = matchPath(match[1], seen);
-    if (path !== undefined) changed.add(path);
-  }
-
-  return named
-    .concat([...changed].filter((path) => !named.includes(path)))
-    .map((path) =>
-      changed.has(path)
-        ? { type: "unknown", path, reason: "command" }
-        : { type: "use", path },
-    );
+  return [
+    ...command
+      .split(SIMPLE_COMMANDS)
+      .flatMap((text) => simpleCommandEvents(text, seen)),
+    { type: "shell" },
+  ];
 }
 
 /** The events of an edit on the file it works on. */
@@ -149,6 +209,7 @@ export function getFileEvents(steps: Step[]): FileEvent[][] {
     let events: FileEvent[];
 
     if (edit !== null) {
+      // An edit with no file open and none printed changes a file the log never names.
       const path = views[0]?.path ?? openFile;
       events = path === null ? [] : editEvents(step, edit, views, path);
     } else {
@@ -162,10 +223,23 @@ export function getFileEvents(steps: Step[]): FileEvent[][] {
       if (step.kind === "command") events.push(...commandEvents(command, seen));
     }
 
-    for (const event of events) if (event.path !== null) seen.add(event.path);
+    for (const event of events) if ("path" in event) seen.add(event.path);
     openFile = views.at(-1)?.path ?? openFile;
     return events;
   });
+}
+
+/** Whether any step printed a file: SWE-chat sessions, for one, never do. */
+export function hasFileViews(events: FileEvent[][]): boolean {
+  return events.some((step) => step.some((event) => event.type === "view"));
+}
+
+/** The files step `index` itself shows, edits or names, in order. */
+export function getOwnPaths(events: FileEvent[][], index: number): string[] {
+  const paths = (events[index] ?? []).flatMap((event) =>
+    "path" in event ? [event.path] : [],
+  );
+  return [...new Set(paths)];
 }
 
 /** The lines after an edit: the range replaced, and the lines below it renumbered. */
@@ -174,99 +248,131 @@ export function replayEdit(
   total: number,
   edit: EditCommand,
 ): { lines: Map<number, string>; total: number } {
-  const { start, newLines } = edit;
-  // SWE-agent stops a range at the file's end.
+  // SWE-agent keeps a range inside the file: at most one line past its end.
+  const start = Math.min(edit.start, total + 1);
   const end = Math.min(edit.end, total);
   const removed = Math.max(0, end - start + 1);
-  const shift = newLines.length - removed;
+  const shift = edit.newLines.length - removed;
 
   const result = new Map<number, string>();
   for (const [n, text] of lines) {
     if (n < start) result.set(n, text);
     else if (n > end) result.set(n + shift, text);
   }
-  newLines.forEach((text, k) => result.set(start + k, text));
+  edit.newLines.forEach((text, k) => result.set(start + k, text));
   return { lines: result, total: total + shift };
+}
+
+interface Fold {
+  files: Map<string, FileState>;
+  lastShellAt: number; // the last step that ran a shell command, or -1
 }
 
 function makeUnknown(
   file: FileState,
   index: number,
   reason: UnknownReason,
-): void {
-  file.origin = "unknown";
-  file.total = null;
-  file.lines = new Map();
-  file.changedAt = index;
-  file.unknownReason = reason;
+): UnknownFile {
+  return {
+    path: file.path,
+    firstSeenAt: file.firstSeenAt,
+    origin: "unknown",
+    reason,
+    changedAt: index,
+    editedAt: null,
+  };
 }
 
-function applyEvent(
-  files: Map<string, FileState>,
-  event: FileEvent,
+function addView(
+  fold: Fold,
+  event: Extract<FileEvent, { type: "view" }>,
   index: number,
-): void {
-  if (event.path === null) {
-    // Only an unknown event names no file.
-    if (event.type === "unknown")
-      for (const file of files.values()) makeUnknown(file, index, event.reason);
-    return;
-  }
-  const file = files.get(event.path);
+) {
+  const { path, view } = event;
+  const before = fold.files.get(path);
+  // Two views add up only if nothing could have changed the file between them: no edit,
+  // and no shell command, which could run a script that writes it (decision 1).
+  const joinsViews =
+    before?.origin === "recorded" &&
+    !event.changed &&
+    before.total === view.total &&
+    fold.lastShellAt < before.shownAt[before.shownAt.length - 1];
+  const shownAt = joinsViews
+    ? [...new Set([...before.shownAt, index])]
+    : [index];
+  fold.files.set(path, {
+    path,
+    firstSeenAt: before?.firstSeenAt ?? index,
+    origin: "recorded",
+    total: view.total,
+    lines: joinsViews
+      ? new Map([...before.lines, ...view.lines])
+      : new Map(view.lines),
+    shownAt,
+  });
+}
 
-  if (event.type === "view") {
-    const { view } = event;
-    // Two views of an unchanged file add up; after any change only the new one is true.
-    const adds =
-      file !== undefined &&
-      !event.changed &&
-      file.origin === "recorded" &&
-      file.total === view.total;
-    files.set(event.path, {
-      path: event.path,
-      origin: "recorded",
-      total: view.total,
-      lines: adds
-        ? new Map([...file.lines, ...view.lines])
-        : new Map(view.lines),
-      shownAt: index,
-      changedAt: null,
-      unknownReason: null,
-      lastUsedAt: index,
-    });
-    return;
+function applyEvent(fold: Fold, event: FileEvent, index: number): void {
+  const { files } = fold;
+  switch (event.type) {
+    case "view":
+      addView(fold, event, index);
+      return;
+    case "shell":
+      fold.lastShellAt = index;
+      return;
+    case "unknown-all":
+      for (const file of files.values())
+        files.set(file.path, makeUnknown(file, index, event.reason));
+      return;
+    case "use":
+      return;
   }
   // A file the outputs never printed has no state to change.
+  const file = files.get(event.path);
   if (file === undefined) return;
-  file.lastUsedAt = index;
-
-  if (event.type === "unknown") makeUnknown(file, index, event.reason);
-  else if (event.type === "edit" && file.total !== null) {
-    Object.assign(file, replayEdit(file.lines, file.total, event.edit));
-    file.origin = "reconstructed";
-    file.changedAt = index;
+  if (event.type === "unknown") {
+    files.set(file.path, makeUnknown(file, index, event.reason));
+  } else if (file.origin === "unknown") {
+    files.set(file.path, { ...file, editedAt: index });
+  } else {
+    files.set(file.path, {
+      ...file,
+      ...replayEdit(file.lines, file.total, event.edit),
+      origin: "reconstructed",
+      editedAt: index,
+    });
   }
 }
 
 /**
- * Every file seen up to and including step `index`, as it was after that step. The file
- * the step itself works on comes first, then the most recently used.
+ * Every file seen up to and including step `index`, as it was after that step, in the
+ * order the run first showed them, so no row moves while stepping (decision 3).
  */
 export function getFilesAt(events: FileEvent[][], index: number): FileState[] {
-  const files = new Map<string, FileState>();
+  const fold: Fold = { files: new Map(), lastShellAt: -1 };
   // Each fold starts fresh, so no state is shared between two calls.
   events.slice(0, index + 1).forEach((stepEvents, i) => {
-    for (const event of stepEvents) applyEvent(files, event, i);
+    for (const event of stepEvents) applyEvent(fold, event, i);
   });
+  return [...fold.files.values()].sort((a, b) => a.firstSeenAt - b.firstSeenAt);
+}
 
-  const ownPaths = (events[index] ?? []).flatMap((event) =>
-    event.path === null ? [] : [event.path],
-  );
-  const rank = (file: FileState) => {
-    const own = ownPaths.indexOf(file.path);
-    return own === -1 ? ownPaths.length : own;
-  };
-  return [...files.values()].sort(
-    (a, b) => rank(a) - rank(b) || b.lastUsedAt - a.lastUsedAt,
-  );
+// A row of the panel's lines: a known line, or a run of lines the log never printed.
+export type LineRow =
+  | { type: "line"; number: number; text: string }
+  | { type: "gap"; start: number; end: number };
+
+/** A file's known lines in order, with a gap row for every run of lines never printed. */
+export function getLineRows(file: KnownLines): LineRow[] {
+  const rows: LineRow[] = [];
+  let next = 1;
+  for (const n of [...file.lines.keys()].sort((a, b) => a - b)) {
+    if (n > next) rows.push({ type: "gap", start: next, end: n - 1 });
+    rows.push({ type: "line", number: n, text: file.lines.get(n) ?? "" });
+    next = n + 1;
+  }
+  if (next <= file.total)
+    rows.push({ type: "gap", start: next, end: file.total });
+  return rows;
 }

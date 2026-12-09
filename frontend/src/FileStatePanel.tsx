@@ -1,6 +1,5 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import {
-  Button,
   Code,
   Group,
   Paper,
@@ -14,6 +13,7 @@ import {
   IconFileUnknown,
   type TablerIcon,
 } from "@tabler/icons-react";
+import { stepNumber } from "./aens";
 import type { Step } from "./api";
 import { DisclosureButton } from "./AenContent";
 import { CODE_PROPS, CodeRow } from "./CodeLines";
@@ -21,12 +21,17 @@ import { Figure } from "./Figure";
 import {
   getFileEvents,
   getFilesAt,
+  getLineRows,
+  getOwnPaths,
+  hasFileViews,
   type FileOrigin,
   type FileState,
+  type KnownLines,
 } from "./fileState";
 import { foldedProps, PANEL_ICONS, PanelToggle } from "./PanelToggle";
+import { StepButton } from "./StepButton";
 import { plural } from "./text";
-import { ICON, TABULAR, WEIGHT, WRAP } from "./theme";
+import { ICON, WEIGHT, WRAP } from "./theme";
 import classes from "./FileStatePanel.module.css";
 
 // Each label has an icon and a word, never colour alone (§1). No colour at all: colour shows
@@ -61,11 +66,20 @@ export function FileStatePanel({
   const events = useMemo(() => getFileEvents(steps), [steps]);
   const index = centre - 1;
   const files = useMemo(() => getFilesAt(events, index), [events, index]);
-  // The step's own file shows its lines; the others on request (§2 overview first).
-  const ownPaths = new Set(
-    (events[index] ?? []).flatMap((e) => (e.path === null ? [] : [e.path])),
-  );
+  const ownPaths = new Set(getOwnPaths(events, index));
+  // Lines shown or hidden by hand; the step's own file shows them until then
+  // (§2 overview first, details on demand).
   const [shown, setShown] = useState<Record<string, boolean>>({});
+  const isShown = (path: string) => shown[path] ?? ownPaths.has(path);
+
+  // Every state has its own words (§2 states). A source that never prints a file, such as
+  // a SWE-chat session, says so instead of "no file yet".
+  const empty =
+    index < 0
+      ? "The task comes before any step, so no file is shown yet"
+      : !hasFileViews(events)
+        ? "This run's source doesn't print file views, so the files can't be shown"
+        : "No step up to here has shown a file";
 
   return (
     <Paper withBorder radius="lg" p="md" bg={theme.other.surface}>
@@ -92,9 +106,7 @@ export function FileStatePanel({
         <Stack id={contentId} gap="sm" {...foldedProps(open)}>
           {files.length === 0 ? (
             <Text size="sm" c="dimmed">
-              {index < 0
-                ? "The task comes before any step, so no file is shown yet"
-                : "No step up to here has shown a file"}
+              {empty}
             </Text>
           ) : (
             <ul className={classes.list} role="list">
@@ -102,17 +114,21 @@ export function FileStatePanel({
                 <FileRow
                   key={file.path}
                   file={file}
-                  centre={centre}
-                  linesShown={shown[file.path] ?? ownPaths.has(file.path)}
+                  ownStep={ownPaths.has(file.path)}
+                  stepButton={(i) => (
+                    <StepButton
+                      aen={stepNumber(steps[i].position)}
+                      centre={centre}
+                      onSelectStep={onSelectStep}
+                    />
+                  )}
+                  linesShown={isShown(file.path)}
                   onToggleLines={() =>
                     setShown((current) => ({
                       ...current,
-                      [file.path]: !(
-                        current[file.path] ?? ownPaths.has(file.path)
-                      ),
+                      [file.path]: !isShown(file.path),
                     }))
                   }
-                  onSelectStep={onSelectStep}
                 />
               ))}
             </ul>
@@ -125,43 +141,82 @@ export function FileStatePanel({
 
 interface FileRowProps {
   file: FileState;
-  centre: number;
+  ownStep: boolean; // the selected step shows, edits or names this file
+  stepButton: (index: number) => ReactNode;
   linesShown: boolean;
   onToggleLines: () => void;
-  onSelectStep: (centre: number) => void;
 }
 
-function FileRow({
-  file,
-  centre,
-  linesShown,
-  onToggleLines,
-  onSelectStep,
-}: FileRowProps) {
-  const linesId = useId();
-  const { icon: Icon, word } = ORIGINS[file.origin];
-  // The flags' step buttons (§2 consistency): a step's AEN is its index + 1, which is also
-  // the number people read (aens.ts). The step being read is marked by aria-current and
-  // the filled style, not by colour alone (§1).
-  const stepButton = (index: number) => {
-    const current = index + 1 === centre;
-    return (
-      <Button
-        size="xs"
-        variant={current ? "filled" : "default"}
-        aria-current={current ? "step" : undefined}
-        style={TABULAR}
-        onClick={() => onSelectStep(index + 1)}
-      >
-        Step {index + 1}
-      </Button>
-    );
-  };
-  const words = (text: string) => (
+function dimmedText(text: string) {
+  return (
     <Text size="sm" c="dimmed">
       {text}
     </Text>
   );
+}
+
+/** Where a file's label comes from, with the steps to check it. */
+function FileSource({
+  file,
+  stepButton,
+}: Pick<FileRowProps, "file" | "stepButton">) {
+  const editedAfter = (editedAt: number | null) =>
+    editedAt !== null && (
+      <>
+        {dimmedText("then edited by")}
+        {stepButton(editedAt)}
+      </>
+    );
+
+  switch (file.origin) {
+    case "unknown":
+      return (
+        <>
+          {dimmedText(
+            file.reason === "edit-result"
+              ? "Edit result not recorded in"
+              : "May have been changed by a command in",
+          )}
+          {stepButton(file.changedAt)}
+          {editedAfter(file.editedAt)}
+        </>
+      );
+    case "recorded":
+    case "reconstructed": {
+      // Joined views name the first and the last step that printed them.
+      const first = file.shownAt[0];
+      const last = file.shownAt[file.shownAt.length - 1];
+      return (
+        <>
+          {first === last ? (
+            <>
+              {dimmedText("Printed by")}
+              {stepButton(first)}
+            </>
+          ) : (
+            <>
+              {dimmedText("Printed between")}
+              {stepButton(first)}
+              {dimmedText("and")}
+              {stepButton(last)}
+            </>
+          )}
+          {file.origin === "reconstructed" && editedAfter(file.editedAt)}
+        </>
+      );
+    }
+  }
+}
+
+function FileRow({
+  file,
+  ownStep,
+  stepButton,
+  linesShown,
+  onToggleLines,
+}: FileRowProps) {
+  const linesId = useId();
+  const { icon: Icon, word } = ORIGINS[file.origin];
 
   return (
     <li className={classes.file}>
@@ -186,34 +241,19 @@ function FileRow({
             </Group>
           </Group>
 
-          {/* Where the label comes from, with the steps to check it (§2 visibility of
-              system status). */}
+          {/* Where the label comes from (§2 visibility of system status). The rows never
+              move while stepping, so the step's own file says so in words (decision 3). */}
           <Group gap="xs" wrap="wrap">
-            {file.origin === "unknown" && file.changedAt !== null ? (
-              <>
-                {words(
-                  file.unknownReason === "edit-result"
-                    ? "Edit result not recorded in"
-                    : "May have been changed by a command in",
-                )}
-                {stepButton(file.changedAt)}
-              </>
-            ) : (
-              <>
-                {words("Printed by")}
-                {stepButton(file.shownAt)}
-                {file.origin === "reconstructed" && file.changedAt !== null && (
-                  <>
-                    {words("then edited by")}
-                    {stepButton(file.changedAt)}
-                  </>
-                )}
-              </>
+            {ownStep && (
+              <Text size="sm" fw={WEIGHT.medium}>
+                This step ·
+              </Text>
             )}
+            <FileSource file={file} stepButton={stepButton} />
           </Group>
         </Stack>
 
-        {file.origin !== "unknown" && file.total !== null && (
+        {file.origin !== "unknown" && (
           <>
             <Group gap="sm">
               <DisclosureButton
@@ -228,7 +268,7 @@ function FileRow({
               </Figure>
             </Group>
             <div id={linesId} hidden={!linesShown}>
-              {linesShown && <FileLines file={file} />}
+              {linesShown && <FileLines path={file.path} file={file} />}
             </div>
           </>
         )}
@@ -239,37 +279,22 @@ function FileRow({
 
 // The known lines in order, with a row for every run of lines the log never printed, so a
 // gap is never mistaken for missing code (§3 honesty).
-function FileLines({ file }: { file: FileState }) {
-  const numbers = [...file.lines.keys()].sort((a, b) => a - b);
-  const total = file.total ?? 0;
-  const rows: { start: number; end: number; text?: string }[] = [];
-  let next = 1;
-  for (const n of numbers) {
-    if (n > next) rows.push({ start: next, end: n - 1 });
-    rows.push({ start: n, end: n, text: file.lines.get(n) });
-    next = n + 1;
-  }
-  if (next <= total) rows.push({ start: next, end: total });
-
+function FileLines({ path, file }: { path: string; file: KnownLines }) {
   return (
     // Scrolls on its own, and takes the focus so the keyboard can scroll it (§1 keyboard).
-    <div
-      className={classes.lines}
-      tabIndex={0}
-      aria-label={`Lines of ${file.path}`}
-    >
+    <div className={classes.lines} tabIndex={0} aria-label={`Lines of ${path}`}>
       <Code {...CODE_PROPS}>
-        {rows.map((row) =>
-          row.text === undefined ? (
-            <span key={row.start} className={classes.gap}>
+        {getLineRows(file).map((row) =>
+          row.type === "gap" ? (
+            <span key={`gap-${row.start}`} className={classes.gap}>
               {row.start === row.end
                 ? `Line ${row.start} not shown`
                 : `Lines ${row.start}–${row.end} not shown`}
             </span>
           ) : (
             <CodeRow
-              key={row.start}
-              marker={<span className={classes.number}>{row.start}</span>}
+              key={row.number}
+              marker={<span className={classes.number}>{row.number}</span>}
               text={row.text}
               style={{ gap: "var(--mantine-spacing-sm)" }}
             />
