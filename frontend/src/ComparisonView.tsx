@@ -17,7 +17,7 @@ import {
   Title,
   useMantineTheme,
 } from "@mantine/core";
-import { useElementSize } from "@mantine/hooks";
+import { useElementSize, useMergedRef } from "@mantine/hooks";
 import {
   defaultRangeExtractor,
   useWindowVirtualizer,
@@ -142,6 +142,10 @@ export function EmptyComparison() {
   );
 }
 
+// How many frames a jump may take to set its row under the column headers (about half a
+// second), as rows drawn on the way are measured and move it.
+const JUMP_FRAMES = 30;
+
 // Each run's steps by their position, as the pairs name them.
 function byPosition(run: Run): Map<number, Step> {
   return new Map(run.steps.map((step) => [step.position, step]));
@@ -199,6 +203,9 @@ export function ComparisonView({
       setScrollMargin(list.getBoundingClientRect().top + window.scrollY);
   }, [overview.height]);
   const header = useElementSize();
+  // The column headers' element itself, so a jump can measure where they end on screen.
+  const headerRef = useRef<HTMLDivElement>(null);
+  const headerRefs = useMergedRef(header.ref, headerRef);
   const rowGap = px(theme.spacing.sm) as number;
 
   const virtualizer = useWindowVirtualizer({
@@ -234,15 +241,46 @@ export function ComparisonView({
     setJumpPending(false);
     setFocusPending(true);
   }, [jumpPending, landingIndex, virtualizer]);
+  //
+  // The first scroll lands where the rows' guessed heights put the row (COMPARISON.rowEstimate),
+  // but rows above it that were never drawn can be much taller, so it can land rows short. So
+  // once the row is drawn, each frame measures where its top is against the column headers'
+  // bottom and scrolls by the difference, until it sits there, can't get closer (the page's
+  // end) or JUMP_FRAMES pass. Then the focus moves to it.
   const items = virtualizer.getVirtualItems();
   useEffect(() => {
     if (!focusPending) return;
-    const row = listRef.current?.querySelector<HTMLElement>("[data-landing]");
-    if (row) {
-      row.focus({ preventScroll: true });
-      setFocusPending(false);
-    }
-  }, [focusPending, items]);
+    let frame = 0;
+    let frames = 0;
+    let lastOff: number | null = null;
+    const settle = () => {
+      frames += 1;
+      const row = listRef.current?.querySelector<HTMLElement>("[data-landing]");
+      const headerBottom = headerRef.current?.getBoundingClientRect().bottom;
+      if (row && headerBottom !== undefined) {
+        const off = row.getBoundingClientRect().top - (headerBottom + rowGap);
+        const settled =
+          Math.abs(off) <= 1 ||
+          (lastOff !== null && Math.abs(off - lastOff) <= 1) ||
+          frames >= JUMP_FRAMES;
+        if (settled) {
+          row.focus({ preventScroll: true });
+          setFocusPending(false);
+          return;
+        }
+        lastOff = off;
+        // The list's own scroll stops, so it doesn't pull back to where its guess was.
+        virtualizer.cancelScroll();
+        window.scrollBy({ top: off });
+      } else if (frames >= JUMP_FRAMES) {
+        return;
+      }
+      frame = window.requestAnimationFrame(settle);
+    };
+    frame = window.requestAnimationFrame(settle);
+    return () => window.cancelAnimationFrame(frame);
+    // One measuring loop per jump: the rows it draws on the way don't start it again.
+  }, [focusPending]);
 
   function jumpTo(pair: StepPair) {
     if (filter === "differences" && !isDifference(pair)) setFilter("all");
@@ -352,7 +390,7 @@ export function ComparisonView({
         </Stack>
       </Stack>
 
-      <div ref={header.ref} className={classes.header}>
+      <div ref={headerRefs} className={classes.header}>
         <Columns
           header
           a={<ColumnHeader run={runs[0]} side={0} />}
