@@ -2,11 +2,11 @@ import asyncio
 import logging
 import os
 import secrets
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta
 from functools import lru_cache
-from typing import Annotated, NamedTuple
+from typing import Annotated, NamedTuple, TypeVar
 
 import httpx
 import psycopg
@@ -29,6 +29,8 @@ from pydantic import BaseModel
 import analysis
 import db
 import flags
+import hints
+import llm_answers
 import login_sessions
 import outcome
 import phases
@@ -980,7 +982,7 @@ def ping_llm():
 
 
 # How long a phase search may take before its row counts as cut off: two attempts of at most
-# phases.MAX_ANSWER_SECONDS each, plus a margin. A running row older than this was stopped,
+# llm_answers.MAX_ANSWER_SECONDS each, plus a margin. A running row older than this was stopped,
 # e.g. by a restart.
 PHASES_STALE_AFTER = timedelta(minutes=12)
 # The stored failure of a phase search that was cut off before it finished (see phases_body),
@@ -1104,6 +1106,48 @@ def logged_database_errors(run_id: int, what: str = "phases") -> Iterator[None]:
         logger.exception("Storing the %s of run %s failed: no database", what, run_id)
 
 
+# The result that an AI job's work makes, and that its finish stores.
+T = TypeVar("T")
+
+
+def run_ai_job(
+    job_name: str,
+    run_id: int,
+    work: Callable[[], T],
+    finish: Callable[[T], None],
+    fail: Callable[[str, int], None],
+    failed_message: str,
+    log_message: str,
+) -> None:
+    """Run one AI job of a run in the background and store its outcome, the same way for the
+    phases, the analysis and a hint. work asks the model and returns the checked result, and
+    finish stores it. A Swiss AI error is stored through fail with its reason and HTTP status,
+    as the errors of other endpoints are (swiss_ai_errors); a bad answer is stored as a 502 and
+    a slow one as a 504. Any other error is logged with log_message, the finished sentence for
+    the log ("Analysing run 7 failed"), and stored as failed_message with status 500. job_name
+    ("phases", "analysis", "hint") names the job in the log when the database can't be reached
+    (logged_database_errors)."""
+    try:
+        with swiss_ai_errors():
+            try:
+                found = work()
+            except llm_answers.BadAnswerError as e:
+                raise HTTPException(status_code=502, detail=str(e)) from e
+            except llm_answers.AnswerTooSlowError as e:
+                raise HTTPException(status_code=504, detail=str(e)) from e
+    except HTTPException as e:
+        with logged_database_errors(run_id, job_name):
+            fail(e.detail, e.status_code)
+        return
+    except Exception:
+        logger.exception(log_message)
+        with logged_database_errors(run_id, job_name):
+            fail(failed_message, 500)
+        return
+    with logged_database_errors(run_id, job_name):
+        finish(found)
+
+
 def find_and_store_phases(
     run_id: int, started_at: datetime, task: str, steps: list[dict], model: str
 ) -> None:
@@ -1118,30 +1162,20 @@ def find_and_store_phases(
         with logged_database_errors(run_id):
             db.set_phases_progress(run_id, started_at, answer_state, progress)
 
-    try:
-        with swiss_ai_errors():
-            try:
-                found = phases.find_phases(task, steps, model, on_progress)
-            except phases.BadAnswerError as e:
-                raise HTTPException(status_code=502, detail=str(e)) from e
-            except phases.AnswerTooSlowError as e:
-                raise HTTPException(status_code=504, detail=str(e)) from e
-    except HTTPException as e:
-        with logged_database_errors(run_id):
-            db.fail_phases(run_id, started_at, e.detail, e.status_code)
-        return
-    except Exception:
-        logger.exception("Finding the phases of run %s failed", run_id)
-        with logged_database_errors(run_id):
-            db.fail_phases(run_id, started_at, PHASES_FAILED_MESSAGE, 500)
-        return
-    with logged_database_errors(run_id):
-        db.finish_phases(run_id, started_at, found)
+    run_ai_job(
+        "phases",
+        run_id,
+        work=lambda: phases.find_phases(task, steps, model, on_progress),
+        finish=lambda found: db.finish_phases(run_id, started_at, found),
+        fail=lambda error, status: db.fail_phases(run_id, started_at, error, status),
+        failed_message=PHASES_FAILED_MESSAGE,
+        log_message=f"Finding the phases of run {run_id} failed",
+    )
 
 
 # How long an analysis may take before its row counts as cut off: as for phases, two attempts
-# of at most phases.MAX_ANSWER_SECONDS each, plus a margin. A running row older than this was
-# stopped, e.g. by a restart.
+# of at most llm_answers.MAX_ANSWER_SECONDS each, plus a margin. A running row older than this
+# was stopped, e.g. by a restart.
 ANALYSIS_STALE_AFTER = PHASES_STALE_AFTER
 # The stored failure of an analysis that was cut off before it finished (see analysis_body),
 # and the stored failure of one that failed in a way nobody expected. Its traceback goes to the
@@ -1285,24 +1319,159 @@ def find_and_store_analysis(
         with logged_database_errors(run_id, "analysis"):
             db.set_analysis_progress(run_id, started_at, answer_state, progress)
 
-    try:
-        with swiss_ai_errors():
-            try:
-                found = analysis.find_analysis(
-                    task, steps, phases_found, outcome_body, model, on_progress
-                )
-            except phases.BadAnswerError as e:
-                raise HTTPException(status_code=502, detail=str(e)) from e
-            except phases.AnswerTooSlowError as e:
-                raise HTTPException(status_code=504, detail=str(e)) from e
-    except HTTPException as e:
-        with logged_database_errors(run_id, "analysis"):
-            db.fail_analysis(run_id, started_at, e.detail, e.status_code)
-        return
-    except Exception:
-        logger.exception("Analysing run %s failed", run_id)
-        with logged_database_errors(run_id, "analysis"):
-            db.fail_analysis(run_id, started_at, ANALYSIS_FAILED_MESSAGE, 500)
-        return
-    with logged_database_errors(run_id, "analysis"):
-        db.finish_analysis(run_id, started_at, found)
+    run_ai_job(
+        "analysis",
+        run_id,
+        work=lambda: analysis.find_analysis(
+            task, steps, phases_found, outcome_body, model, on_progress
+        ),
+        finish=lambda found: db.finish_analysis(run_id, started_at, found),
+        fail=lambda error, status: db.fail_analysis(run_id, started_at, error, status),
+        failed_message=ANALYSIS_FAILED_MESSAGE,
+        log_message=f"Analysing run {run_id} failed",
+    )
+
+
+# How long a step's hint may take before its row counts as cut off: as for the phases and the
+# analysis, two attempts of at most llm_answers.MAX_ANSWER_SECONDS each, plus a margin. It is
+# the same limit, so the rows of all three are read the same way.
+HINT_STALE_AFTER = PHASES_STALE_AFTER
+# The stored failure of a hint that was cut off before it finished (see hint_body), and the
+# stored failure of one that failed in a way nobody expected. Its traceback goes to the log.
+HINT_STOPPED_MESSAGE = "Asking the AI stopped before it finished. Try again"
+HINT_FAILED_MESSAGE = "Asking the AI failed unexpectedly"
+# The 422 of POST for a step that hints.can_hint refuses: it is short, an edit or an error.
+NOT_HINTABLE_MESSAGE = (
+    "Only a step with long output that isn't an edit or an error can be asked about"
+)
+# The 404 for a position that is no step of the run.
+NO_STEP_MESSAGE = "Step not found"
+# A step's position in the path: counted from 0, as the steps are stored.
+StepPositionPath = Annotated[int, Path(ge=0, le=MAX_INTEGER_ID)]
+
+
+def find_step(run_id: int, position: int) -> tuple[dict, dict]:
+    """The stored run and its step at this position (counted from 0), with the step's result
+    (main.add_results), which hints.can_hint reads. Answers 404 if the run doesn't exist, or
+    it has no step at this position."""
+    run = find_run(run_id)
+    add_results(run["steps"])
+    for step in run["steps"]:
+        if step["position"] == position:
+            return run, step
+    raise HTTPException(status_code=404, detail=NO_STEP_MESSAGE)
+
+
+def hint_body(stored: db.StoredHint | None) -> dict:
+    """The answer of GET and POST /api/runs/{id}/steps/{position}/hint, from the step's row
+    (db.get_hint), or None if no ask was ever started for it. status is None, "running", "done"
+    or "failed", and says how the latest ask went. A running row that is stale is reported as
+    failed with HINT_STOPPED_MESSAGE and STOPPED_STATUS. hint is set only when the status is
+    done: a hint is asked for once, and a failed ask that starts again has none."""
+    answer = {
+        "status": None,
+        "model": None,
+        "error": None,
+        "error_status": None,
+        "started_at": None,
+        "finished_at": None,
+        "hint": None,
+    }
+    if stored is None:
+        return answer
+
+    status, error, error_status = stored["status"], stored["error"], stored["error_status"]
+    if stored["stale"]:
+        status, error, error_status = "failed", HINT_STOPPED_MESSAGE, STOPPED_STATUS
+    answer.update(
+        status=status,
+        model=stored["model"],
+        error=error,
+        error_status=error_status,
+        started_at=stored["started_at"],
+        finished_at=stored["finished_at"],
+        hint=stored["hint"],
+    )
+    return answer
+
+
+@app.get("/api/runs/{run_id}/steps/{position}/hint")
+def get_step_hint(run_id: RunIdPath, position: StepPositionPath):
+    """A step's hint (#65, "Where should I look") and its state, as hint_body answers them:
+    status (null if never asked, else "running", "done" or "failed"), model, error and
+    error_status for a failure, started_at and finished_at, then hint: the last one found, with
+    why, look and the line to look at. Reading needs no login, like the run itself. 404 if the
+    run or the step doesn't exist."""
+    # Only the step's existence is checked here, not the run's steps with their results: this
+    # is polled every 2 seconds, so it stays cheap.
+    with database_errors():
+        exists = db.step_exists(run_id, position)
+    if exists is None:
+        raise HTTPException(status_code=404, detail=RUN_NOT_FOUND_MESSAGE)
+    if not exists:
+        raise HTTPException(status_code=404, detail=NO_STEP_MESSAGE)
+    with database_errors():
+        stored = db.get_hint(db.StepKey(run_id, position), HINT_STALE_AFTER)
+    return hint_body(stored)
+
+
+@app.post("/api/runs/{run_id}/steps/{position}/hint", dependencies=[LOGIN_REQUIRED])
+def start_step_hint(
+    run_id: RunIdPath,
+    position: StepPositionPath,
+    response: Response,
+    background_tasks: BackgroundTasks,
+):
+    """Ask the Swiss AI model where to look in a step's output (hints.find_hint). Answers 202
+    and the hint's state as GET answers it, while the ask runs in the background: it keeps
+    running when the browser leaves. A step whose ask is running or that has a hint is answered
+    with 200 and its state; nothing new starts, since a hint is asked for once (only a failed
+    ask starts again). The phase the step is in is passed to the model when
+    the run has phases. 404 if the run or the step doesn't exist; 422 if the step can't be
+    asked about (hints.can_hint); 503 if Swiss AI isn't configured (nothing is stored then)."""
+    _, step = find_step(run_id, position)
+    if not hints.can_hint(step):
+        raise HTTPException(status_code=422, detail=NOT_HINTABLE_MESSAGE)
+    if not swiss_ai.api_keys():
+        raise HTTPException(status_code=503, detail=swiss_ai.NOT_CONFIGURED_MESSAGE)
+
+    model = hints.configured_model()
+    step_key = db.StepKey(run_id, position)
+    with database_errors():
+        found = db.get_phases(run_id, PHASES_STALE_AFTER)
+        started_at = db.start_hint(step_key, model, HINT_STALE_AFTER)
+        stored = db.get_hint(step_key, HINT_STALE_AFTER)
+    if started_at is not None:
+        phase = hints.phase_of(position, found["phases"] if found is not None else None)
+        background_tasks.add_task(
+            find_and_store_hint, run_id, position, started_at, step, phase, model
+        )
+        response.status_code = 202
+    else:
+        response.status_code = 200
+    return hint_body(stored)
+
+
+def find_and_store_hint(
+    run_id: int,
+    position: int,
+    started_at: datetime,
+    step: dict,
+    phase: dict | None,
+    model: str,
+) -> None:
+    """Ask the model about a step (hints.find_hint) and store the hint, after POST has answered.
+    The ask is the one that started at started_at: it changes the row only while it is still
+    the step's current ask, so one overtaken by a newer one stores nothing. A failure is stored
+    with its reason and HTTP status (the same as the Swiss AI errors of other endpoints), so GET
+    shows it; an unexpected error is logged and stored as HINT_FAILED_MESSAGE."""
+    step_key = db.StepKey(run_id, position)
+    run_ai_job(
+        "hint",
+        run_id,
+        work=lambda: hints.find_hint(step, phase, model),
+        finish=lambda found: db.finish_hint(step_key, started_at, found),
+        fail=lambda error, status: db.fail_hint(step_key, started_at, error, status),
+        failed_message=HINT_FAILED_MESSAGE,
+        log_message=f"Asking about the step at position {position} of run {run_id} failed",
+    )

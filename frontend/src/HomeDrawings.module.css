@@ -91,6 +91,25 @@
   white-space: nowrap;
 }
 
+/* The AI's answer on a card (#65): a hairline region, as WhereToLookBox draws it. */
+.hint {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-md);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.hintLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  font-size: var(--mantine-font-size-md);
+  font-weight: 600;
+}
+
 /* The graph scales to its column: at 375 px its 14 px text is about 12 px. */
 .graph {
   display: block;

@@ -5,10 +5,10 @@ earlier work (a return) and whether that is going in circles (a loop).
 This module is pure logic, with no database: it builds the prompt, reads and checks the
 model's answer, and finds the clusters of phases that return to the same work. The phase
 search streams the model's answer through find_phases, which takes the chat stream as a
-parameter so the tests can fake it. Steps are numbered from 1 in the prompt and in first_step, and
+parameter so the tests can fake it. The answer helpers it shares with analysis.py and
+hints.py live in llm_answers.py. Steps are numbered from 1 in the prompt and in first_step, and
 their positions in the database start from 0 (step number = position + 1)."""
 
-import json
 import math
 import os
 import re
@@ -17,16 +17,18 @@ from collections.abc import Callable, Iterator
 
 import swiss_ai
 
+from llm_answers import (
+    BadAnswerError,
+    answer_checked,
+    extract_json,
+    is_int,
+    shorten,
+)
+
 # The model when SWISSAI_PHASES_MODEL isn't set. It is the fastest of GLM-5.3, Qwen3.8 Flash,
 # Kimi K3.1 Pro and DeepSeek V4.1 Flash on a 25-step run: 34s, clean JSON. GLM-5.3 reasoned
 # for minutes. Ids are as GET /v1/models lists them.
 DEFAULT_MODEL = "CSCS-Inference/Qwen/Qwen3.8-Flash-Next-FP8"
-# The most seconds one attempt may take, from its first request to its last piece. The read
-# timeout in swiss_ai only limits the wait between pieces, so a model that keeps writing or
-# reasoning could run forever.
-MAX_ANSWER_SECONDS = 300
-# The message of an attempt that ran past MAX_ANSWER_SECONDS. It is also the stored failure.
-TOO_SLOW_MESSAGE = "The AI took more than 5 minutes to answer. Try again"
 # A phase is a goal, not a command: a model that answers one phase per step gives a graph too
 # long to read. So a run of N steps gets at most ceil(N / STEPS_PER_PHASE) phases.
 STEPS_PER_PHASE = 3
@@ -49,22 +51,8 @@ NO_STEPS_MESSAGE = "The run has no steps"
 MAX_COMMAND_CHARS = 300
 MAX_OUTPUT_CHARS = 400
 MAX_TASK_CHARS = 4000
-# The mark that shows text was cut.
-CUT_MARK = " …[cut]"
 # The key a phase's number is written under in the model's answer.
 FIRST_STEP_KEY = re.compile(r'"first_step"\s*:\s*(\d+)(?=\D)')
-# A fenced code block, with or without a language name such as json.
-FENCE = re.compile(r"```[a-zA-Z]*\s*(.*?)\s*```", re.DOTALL)
-
-
-class BadAnswerError(Exception):
-    """The model's answer isn't phases we can use. str(e) is a plain-language reason, shown
-    to the person and sent back to the model on the retry."""
-
-
-class AnswerTooSlowError(Exception):
-    """An attempt took more than MAX_ANSWER_SECONDS. It is not retried: str(e) is the reason,
-    shown to the person."""
 
 
 SYSTEM_PROMPT = (
@@ -125,16 +113,6 @@ def max_phases(step_count: int) -> int:
     return math.ceil(step_count / STEPS_PER_PHASE)
 
 
-def shorten(text: str | None, limit: int) -> str:
-    """The text, or "" for None. Text longer than limit characters is cut to its first
-    limit characters, and CUT_MARK is added so the reader knows."""
-    if text is None:
-        return ""
-    if len(text) <= limit:
-        return text
-    return text[:limit] + CUT_MARK
-
-
 def format_step(step: dict) -> str:
     """One step as the prompt shows it, numbered from 1 (position + 1), with its text cut to
     the limits. Its command and output lines are there only when the step has them."""
@@ -162,49 +140,6 @@ def build_messages(task: str, steps: list[dict]) -> list[dict]:
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": content},
     ]
-
-
-def extract_json(answer: str, key: str = "phases") -> object:
-    """The JSON in the model's answer, which may have text or a fenced code block around
-    it. Tries the whole answer, then the fenced block, then decodes from each { or [ in
-    order, so reasoning text with braces before the JSON is skipped. Returns the first object
-    that has the key `key` (default "phases"), else the first list, else the first object.
-    Raises BadAnswerError "The answer has no JSON" if there is no brace at all, else "The
-    answer's JSON can't be read"."""
-    text = answer.strip()
-    fenced = FENCE.search(text)
-    for candidate in (text, fenced[1] if fenced else ""):
-        try:
-            return json.loads(candidate)
-        except ValueError:
-            pass
-    starts = [i for i, char in enumerate(text) if char in "{["]
-    if not starts:
-        raise BadAnswerError("The answer has no JSON")
-    decoder = json.JSONDecoder()
-    first_list = None
-    first_dict = None
-    for start in starts:
-        try:
-            value, _ = decoder.raw_decode(text, start)
-        except ValueError:
-            continue
-        # The object with the key wins, even after small braces in the analysis text.
-        if isinstance(value, dict) and key in value:
-            return value
-        if isinstance(value, list) and first_list is None:
-            first_list = value
-        if isinstance(value, dict) and first_dict is None:
-            first_dict = value
-    for value in (first_list, first_dict):
-        if value is not None:
-            return value
-    raise BadAnswerError("The answer's JSON can't be read")
-
-
-def is_int(value: object) -> bool:
-    """True for an integer, but not for a bool, which Python counts as one."""
-    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def check_phases(answer: object, step_count: int) -> list[dict]:
@@ -362,34 +297,6 @@ def highest_first_step(partial_answer: str) -> int:
     return max(numbers, default=0)
 
 
-def stream_answer(
-    messages: list[dict],
-    model: str,
-    on_progress: Callable[[str, int], None],
-    chat_stream: Callable[..., Iterator[str]],
-    clock: Callable[[], float] = time.monotonic,
-    measure: Callable[[str], int] = highest_first_step,
-) -> str:
-    """The whole answer, streamed. It must end within MAX_ANSWER_SECONDS on clock, checked
-    after every piece, else AnswerTooSlowError. on_progress gets ("writing", progress) when
-    the first piece arrives and each time the progress goes up, where progress is measure of
-    the text so far. measure defaults to highest_first_step. The model reasons before it
-    writes, so nothing comes until then, and the caller reports "reading" before this call."""
-    text = ""
-    # -1, so the first piece is reported even when its progress is 0.
-    best = -1
-    deadline = clock() + MAX_ANSWER_SECONDS
-    for piece in chat_stream(messages, model=model):
-        text += piece
-        if clock() > deadline:
-            raise AnswerTooSlowError(TOO_SLOW_MESSAGE)
-        value = measure(text)
-        if value > best:
-            best = value
-            on_progress("writing", value)
-    return text
-
-
 def find_phases(
     task: str,
     steps: list[dict],
@@ -402,8 +309,8 @@ def find_phases(
     at the start of each attempt, then ("writing", step) as the streamed answer reaches each
     step, the highest step number so far. A bad answer is sent back once with its reason,
     and the second attempt starts again from reading. Each attempt has its own time limit
-    (stream_answer); one that runs past it raises AnswerTooSlowError and is not retried.
-    Returns the phases with last_step. Swiss AI's client errors are not caught here.
+    (llm_answers.stream_answer); one that runs past it raises AnswerTooSlowError and is not
+    retried. Returns the phases with last_step. Swiss AI's client errors are not caught here.
     chat_stream defaults to swiss_ai's, read when called, so the tests can replace it, and
     clock is time.monotonic unless the tests replace it too."""
     if not steps:
@@ -412,26 +319,13 @@ def find_phases(
         chat_stream = swiss_ai.chat_stream
     messages = build_messages(task, steps)
 
-    on_progress("reading", 0)
-    answer = stream_answer(messages, model, on_progress, chat_stream, clock)
-    try:
-        checked = check_phases(extract_json(answer), len(steps))
-    except BadAnswerError as first:
-        retry = [
-            *messages,
-            {"role": "assistant", "content": answer},
-            {
-                "role": "user",
-                "content": f"That answer was rejected: {first}. "
-                "Answer again with only the corrected JSON.",
-            },
-        ]
-        on_progress("reading", 0)
-        answer = stream_answer(retry, model, on_progress, chat_stream, clock)
-        try:
-            checked = check_phases(extract_json(answer), len(steps))
-        except BadAnswerError as second:
-            raise BadAnswerError(
-                f"The AI's answer was not usable twice. Last problem: {second}"
-            ) from second
+    checked = answer_checked(
+        messages,
+        model,
+        lambda answer: check_phases(extract_json(answer, key="phases"), len(steps)),
+        chat_stream,
+        clock,
+        on_progress,
+        measure=highest_first_step,
+    )
     return add_last_steps(checked, len(steps))

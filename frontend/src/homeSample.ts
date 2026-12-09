@@ -65,6 +65,14 @@ export function getSampleStep(number: number): SampleStep {
   return { number, ...step };
 }
 
+// The AI's answer for the sample's full test run (#65, "Where should I look?"): a step with
+// long output, so the card asks the AI which line to read rather than showing it.
+export const HINT_SAMPLE = {
+  step: 22,
+  why: "The agent ran the whole test suite to check that the parser fix broke no other test.",
+  look: "Line 9 shows all 48 tests passed, so the fix holds.",
+} as const;
+
 // The failing step's output and exit code, as the run recorded them: its traceback points at
 // line 4, the line the edit before it changed.
 export const FAILING_OUTPUT = {

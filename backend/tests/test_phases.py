@@ -6,27 +6,29 @@ import json
 import pytest
 
 import phases
-from phases import (
+from llm_answers import (
     MAX_ANSWER_SECONDS,
+    AnswerTooSlowError,
+    BadAnswerError,
+    extract_json,
+    shorten,
+    stream_answer,
+)
+from phases import (
     MAX_COMMAND_CHARS,
     MAX_OUTPUT_CHARS,
     MAX_TASK_CHARS,
     NO_STEPS_MESSAGE,
-    AnswerTooSlowError,
-    BadAnswerError,
     add_last_steps,
     build_messages,
     check_phases,
     configured_model,
-    extract_json,
     find_clusters,
     find_phases,
     find_returns,
     format_step,
     highest_first_step,
     max_phases,
-    shorten,
-    stream_answer,
 )
 
 
@@ -341,43 +343,43 @@ def test_check_phases_checks_the_concern_cap_after_the_phases():
 
 
 def test_extract_json_reads_plain_json():
-    assert extract_json('{"phases": []}') == {"phases": []}
+    assert extract_json('{"phases": []}', key="phases") == {"phases": []}
 
 
 def test_extract_json_reads_a_fenced_block():
     answer = '```json\n{"phases": [{"kind": "explore"}]}\n```'
 
-    assert extract_json(answer) == {"phases": [{"kind": "explore"}]}
+    assert extract_json(answer, key="phases") == {"phases": [{"kind": "explore"}]}
 
 
 def test_extract_json_reads_json_with_text_before_and_after():
     answer = 'Here are the phases:\n{"phases": [1, 2]}\nI hope this helps.'
 
-    assert extract_json(answer) == {"phases": [1, 2]}
+    assert extract_json(answer, key="phases") == {"phases": [1, 2]}
 
 
 def test_extract_json_reads_a_bare_list_in_text():
-    assert extract_json("Answer: [1, 2, 3] done") == [1, 2, 3]
+    assert extract_json("Answer: [1, 2, 3] done", key="phases") == [1, 2, 3]
 
 
 def test_extract_json_skips_braces_in_reasoning_before_the_json():
     answer = 'I think {maybe} the phases are: {"phases": [{"kind": "explore"}]}'
 
-    assert extract_json(answer) == {"phases": [{"kind": "explore"}]}
+    assert extract_json(answer, key="phases") == {"phases": [{"kind": "explore"}]}
 
 
 def test_extract_json_prefers_the_phases_object_after_small_braces():
     answer = 'Note {"a": 1} then {"phases": [{"kind": "explore"}]}'
 
-    assert extract_json(answer) == {"phases": [{"kind": "explore"}]}
+    assert extract_json(answer, key="phases") == {"phases": [{"kind": "explore"}]}
 
 
 def test_extract_json_prefers_a_list_over_an_earlier_object_without_phases():
-    assert extract_json('Note {"a": 1} then [1, 2]') == [1, 2]
+    assert extract_json('Note {"a": 1} then [1, 2]', key="phases") == [1, 2]
 
 
 def test_extract_json_falls_back_to_the_first_object():
-    assert extract_json('Note {"a": 1} and {"b": 2}') == {"a": 1}
+    assert extract_json('Note {"a": 1} and {"b": 2}', key="phases") == {"a": 1}
 
 
 def test_extract_json_prefers_the_object_with_the_given_key():
@@ -386,23 +388,23 @@ def test_extract_json_prefers_the_object_with_the_given_key():
     assert extract_json(answer, key="claims") == {"claims": []}
 
 
-def test_extract_json_without_a_key_still_looks_for_phases():
-    assert extract_json('Note {"a": 1} then {"claims": 2}') == {"a": 1}
+def test_extract_json_looks_only_for_the_given_key():
+    assert extract_json('Note {"a": 1} then {"claims": 2}', key="phases") == {"a": 1}
 
 
 def test_extract_json_rejects_text_without_json():
     with pytest.raises(BadAnswerError, match="The answer has no JSON"):
-        extract_json("I cannot split this run.")
+        extract_json("I cannot split this run.", key="phases")
 
 
 def test_extract_json_rejects_broken_json():
     with pytest.raises(BadAnswerError, match="can't be read"):
-        extract_json('{"phases": [1, 2')
+        extract_json('{"phases": [1, 2', key="phases")
 
 
 def test_extract_json_rejects_braces_that_are_not_json():
     with pytest.raises(BadAnswerError, match="can't be read"):
-        extract_json("I think {maybe} is it.")
+        extract_json("I think {maybe} is it.", key="phases")
 
 
 # add_last_steps
@@ -668,7 +670,7 @@ def test_stream_answer_stops_when_an_attempt_runs_past_the_limit():
     stream = slow_stream(clock, MAX_ANSWER_SECONDS / 2 + 1, pieces=10, calls=[])
 
     with pytest.raises(AnswerTooSlowError) as caught:
-        stream_answer([], "m", lambda s, p: None, stream, clock)
+        stream_answer([], "m", stream, clock)
 
     assert str(caught.value) == "The AI took more than 5 minutes to answer. Try again"
 
@@ -677,7 +679,7 @@ def test_stream_answer_keeps_an_attempt_within_the_limit():
     clock = FakeClock()
     stream = slow_stream(clock, MAX_ANSWER_SECONDS / 10, pieces=10, calls=[])
 
-    assert stream_answer([], "m", lambda s, p: None, stream, clock) == "x" * 10
+    assert stream_answer([], "m", stream, clock) == "x" * 10
 
 
 def test_find_phases_does_not_retry_a_slow_attempt():
@@ -717,11 +719,20 @@ def test_stream_answer_reports_each_rise_of_the_measure():
     text = stream_answer(
         [],
         "m",
-        lambda s, p: events.append((s, p)),
         FakeStream("a" * 15),
         clock=lambda: 0.0,
+        on_progress=lambda s, p: events.append((s, p)),
         measure=lambda text: len(text) // 7,
     )
 
     assert text == "a" * 15
     assert events == [("writing", 1), ("writing", 2)]
+
+
+def test_stream_answer_without_on_progress_reports_nothing_and_skips_the_measure():
+    def measure(text: str) -> int:
+        raise AssertionError("the measure runs only when something is reported")
+
+    text = stream_answer([], "m", FakeStream("a" * 15), clock=lambda: 0.0, measure=measure)
+
+    assert text == "a" * 15

@@ -116,6 +116,20 @@ export const LOGIN_ENDED_HINT =
 export const BACKEND_DOWN_HINT =
   "Check that the backend is running, then try again.";
 
+// Asking the AI where to look in a step's output (#65, Where to look decisions 8 and 11).
+export const WHERE_TO_LOOK = {
+  button: "Where should I look?",
+  label: `AI${DETAIL_SEPARATOR}Where to look`,
+  logIn: "Log in to ask where to look",
+  running: "Asking the AI where to look …",
+  rateLimited:
+    "The AI has had too many questions this minute. Try again in a minute.",
+  notConfigured: "The AI isn't set up on this server.",
+  notLoaded: `The answer could not be loaded. ${BACKEND_DOWN_HINT}`,
+  goToLine: (line: number) => `Go to line ${line}`,
+  lookHere: "Look here",
+} as const;
+
 // The list of imported runs, in the run library and the run sidebar: while it loads, and
 // when it can't be loaded.
 export const LOADING_RUNS = "Loading runs …";

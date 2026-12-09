@@ -127,6 +127,10 @@ _Avoid_: Thought, rationale, explanation
 A line in a step's output or stderr that a rule marks as important: a failing test, an error, or a non-zero exit. The centre AEN counts the output's key lines in badges, and the full content highlights them in both.
 _Avoid_: Highlight (for the line itself), error line (when it can be a failing test or exit)
 
+**Where-to-look hint**:
+The AI model's two-sentence answer for one step with long output, asked for with "Where should I look?": why the agent ran the command, and which line of the output to read. It names one line, which the full content marks "Look here". Unlike a key line, it comes from the AI, not a rule. Stored once per step, and dropped when the run's phases are found again.
+_Avoid_: Explanation, summary, key line (that is a rule's)
+
 **Standard error (stderr)**:
 The second stream a command writes to, shown in its own section of the full content, and only when the source recorded it separately. It is not the same as errors: many tools write normal progress there, and errors often go to the output. Never guessed from the output.
 _Avoid_: Error output, errors (for the whole stream)

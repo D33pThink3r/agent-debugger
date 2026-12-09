@@ -1,9 +1,10 @@
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TypedDict
+from typing import NamedTuple, TypedDict
 
 import psycopg
+from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
@@ -397,6 +398,169 @@ def set_flag_verdict(flag_id: int, verdict: "flags.Verdict | None") -> dict | No
         ).fetchone()
 
 
+# The phases, analyses and step_hints tables are job tables: a row per run (per step, for the
+# hints) that says how the latest job went, running, done or failed. Their rows start, finish,
+# fail and get the same way, so the helpers below build that SQL for each table. The table and
+# column names are sql identifiers, never formatted into the text.
+
+
+class StepKey(NamedTuple):
+    """A step of a run, as the step_hints table keys it: the run's id and the step's position,
+    counted from 0. It is a tuple, so it also works as a dict key."""
+
+    run_id: int
+    position: int
+
+
+def _step_key(step: StepKey) -> dict[str, object]:
+    """The key columns of a step's row in step_hints."""
+    return {"run_id": step.run_id, "position": step.position}
+
+
+def _key_condition(key: dict[str, object]) -> sql.Composed:
+    """The WHERE condition that matches one row by its key columns, as `run_id = %s`, or
+    `run_id = %s AND position = %s`. The values are passed in the key's order."""
+    return sql.SQL(" AND ").join(
+        sql.SQL("{} = %s").format(sql.Identifier(column)) for column in key
+    )
+
+
+def _start_job(
+    conn: psycopg.Connection,
+    table: str,
+    key: dict[str, object],
+    model: str,
+    stale_after: timedelta,
+    reset: dict[str, object],
+    restart_statuses: tuple[str, ...],
+) -> datetime | None:
+    """Start a job for a row, as running with this model: the row is inserted, or updated when
+    one exists. The row is updated only when its status is one of restart_statuses (the
+    finished or failed ones that may be asked again) or it is running and started more than
+    stale_after ago, so the backend stopped in the middle of it. A start clears the error and
+    the finish time, and sets the reset columns to their values, such as the answer state back
+    to reading. Returns the new job's started_at, or None when the row is still running. One
+    statement, so two requests at the same time start one job."""
+    values = [*key.values(), "running", model, *reset.values()]
+    query = sql.SQL(
+        "INSERT INTO {table} ({columns}) VALUES ({placeholders}) "
+        "ON CONFLICT ({key}) DO UPDATE SET {updates} "
+        "WHERE {table}.status IN ({restart}) "
+        "OR ({table}.status = 'running' AND {table}.started_at < now() - %s) "
+        "RETURNING started_at"
+    ).format(
+        table=sql.Identifier(table),
+        columns=sql.SQL(", ").join(
+            sql.Identifier(column) for column in [*key, "status", "model", *reset]
+        ),
+        placeholders=sql.SQL(", ").join(sql.Placeholder() for _ in values),
+        key=sql.SQL(", ").join(sql.Identifier(column) for column in key),
+        updates=sql.SQL(", ").join(
+            [
+                sql.SQL("status = 'running'"),
+                sql.SQL("model = EXCLUDED.model"),
+                sql.SQL("error = NULL"),
+                sql.SQL("error_status = NULL"),
+                sql.SQL("started_at = now()"),
+                sql.SQL("finished_at = NULL"),
+                *(
+                    sql.SQL("{column} = EXCLUDED.{column}").format(column=sql.Identifier(column))
+                    for column in reset
+                ),
+            ]
+        ),
+        restart=sql.SQL(", ").join(sql.Literal(status) for status in restart_statuses),
+    )
+    row = conn.execute(query, (*values, stale_after)).fetchone()
+    return row["started_at"] if row is not None else None
+
+
+def _set_progress(
+    conn: psycopg.Connection,
+    table: str,
+    key: dict[str, object],
+    started_at: datetime,
+    answer_state: str,
+    progress: int,
+) -> None:
+    """Record a running job's answer state and progress. Does nothing once the job is done or
+    failed, or if a newer job has started since (started_at is the job's own)."""
+    conn.execute(
+        sql.SQL(
+            "UPDATE {table} SET answer_state = %s, progress = %s "
+            "WHERE {condition} AND status = 'running' AND started_at = %s"
+        ).format(table=sql.Identifier(table), condition=_key_condition(key)),
+        (answer_state, progress, *key.values(), started_at),
+    )
+
+
+def _finish_job(
+    conn: psycopg.Connection,
+    table: str,
+    key: dict[str, object],
+    started_at: datetime,
+    column: str,
+    value: object,
+) -> int:
+    """Store a job's checked result in its column and mark the row done, if the job that
+    started at started_at is still the row's running one. Returns how many rows changed, 0 or
+    1. The caller does anything else in the same transaction, on the same connection."""
+    return conn.execute(
+        sql.SQL(
+            "UPDATE {table} SET status = 'done', {column} = %s, finished_at = now() "
+            "WHERE {condition} AND status = 'running' AND started_at = %s"
+        ).format(
+            table=sql.Identifier(table),
+            column=sql.Identifier(column),
+            condition=_key_condition(key),
+        ),
+        (Jsonb(strip_nul_json(value)), *key.values(), started_at),
+    ).rowcount
+
+
+def _fail_job(
+    conn: psycopg.Connection,
+    table: str,
+    key: dict[str, object],
+    started_at: datetime,
+    error: str,
+    error_status: int,
+) -> None:
+    """Mark a running job as failed, with the plain-language reason and the HTTP status for it.
+    The result found before is kept. Does nothing if the job is no longer running or a newer
+    job has started since."""
+    conn.execute(
+        sql.SQL(
+            "UPDATE {table} SET status = 'failed', error = %s, error_status = %s, "
+            "finished_at = now() "
+            "WHERE {condition} AND status = 'running' AND started_at = %s"
+        ).format(table=sql.Identifier(table), condition=_key_condition(key)),
+        (strip_nul(error), error_status, *key.values(), started_at),
+    )
+
+
+def _get_job(
+    conn: psycopg.Connection,
+    table: str,
+    key: dict[str, object],
+    columns: list[str],
+    stale_after: timedelta,
+) -> dict | None:
+    """The columns of a row, or None if there is no row. stale is true when the row says
+    running but it started more than stale_after ago, so the job was cut off."""
+    return conn.execute(
+        sql.SQL(
+            "SELECT {columns}, status = 'running' AND started_at < now() - %s AS stale "
+            "FROM {table} WHERE {condition}"
+        ).format(
+            columns=sql.SQL(", ").join(sql.Identifier(column) for column in columns),
+            table=sql.Identifier(table),
+            condition=_key_condition(key),
+        ),
+        (stale_after, *key.values()),
+    ).fetchone()
+
+
 class PhaseSearch(TypedDict):
     """A run's row in the phases table, as get_phases returns it. status is running, done or
     failed. answer_state is reading or writing while running, else None, and progress is the
@@ -423,20 +587,15 @@ def start_phases(run_id: int, model: str, stale_after: timedelta) -> datetime | 
     than stale_after counts as stopped (the backend restarted in the middle of the search),
     so it is started again. The phases found before stay until the new search finishes."""
     with connect() as conn:
-        row = conn.execute(
-            """
-            INSERT INTO phases (run_id, status, answer_state, model)
-            VALUES (%s, 'running', 'reading', %s)
-            ON CONFLICT (run_id) DO UPDATE
-            SET status = 'running', answer_state = 'reading', progress = 0,
-                model = EXCLUDED.model,
-                error = NULL, error_status = NULL, started_at = now(), finished_at = NULL
-            WHERE phases.status <> 'running' OR phases.started_at < now() - %s
-            RETURNING started_at
-            """,
-            (run_id, model, stale_after),
-        ).fetchone()
-    return row["started_at"] if row is not None else None
+        return _start_job(
+            conn,
+            "phases",
+            {"run_id": run_id},
+            model,
+            stale_after,
+            reset={"answer_state": "reading", "progress": 0},
+            restart_statuses=("done", "failed"),
+        )
 
 
 def set_phases_progress(
@@ -447,34 +606,24 @@ def set_phases_progress(
     start again from 0. Does nothing once the search is done or failed, or if a newer search
     has started since (started_at is the search's own)."""
     with connect() as conn:
-        conn.execute(
-            """
-            UPDATE phases SET answer_state = %s, progress = %s
-            WHERE run_id = %s AND status = 'running' AND started_at = %s
-            """,
-            (answer_state, progress, run_id, started_at),
-        )
+        _set_progress(conn, "phases", {"run_id": run_id}, started_at, answer_state, progress)
 
 
 def finish_phases(run_id: int, started_at: datetime, phases: list[dict]) -> None:
     """Store a run's checked phases (phases.find_phases) and mark them done, in place of the
     phases found before. The run's AI flags (flags.AI_PHASES) go with the phases they came
-    from, and their verdicts with them: the next flags read writes the new ones. Both change
+    from, and their verdicts with them: the next flags read writes the new ones. The run's
+    step hints (#65) go too, since they were made from the phases before. All of it changes
     in one transaction. Does nothing if the phase search is no longer running (it failed,
     or a newer search started since)."""
     with connect() as conn:
-        updated = conn.execute(
-            """
-            UPDATE phases SET status = 'done', phases = %s, finished_at = now()
-            WHERE run_id = %s AND status = 'running' AND started_at = %s
-            """,
-            (Jsonb(strip_nul_json(phases)), run_id, started_at),
-        ).rowcount
+        updated = _finish_job(conn, "phases", {"run_id": run_id}, started_at, "phases", phases)
         if updated == 1:
             conn.execute(
                 "DELETE FROM flags WHERE run_id = %s AND detector = %s",
                 (run_id, flags.AI_PHASES),
             )
+            conn.execute("DELETE FROM step_hints WHERE run_id = %s", (run_id,))
 
 
 def fail_phases(run_id: int, started_at: datetime, error: str, error_status: int) -> None:
@@ -482,13 +631,7 @@ def fail_phases(run_id: int, started_at: datetime, error: str, error_status: int
     for it. The phases found before are kept. Does nothing if the search is no longer running
     or a newer search started since."""
     with connect() as conn:
-        conn.execute(
-            """
-            UPDATE phases SET status = 'failed', error = %s, error_status = %s, finished_at = now()
-            WHERE run_id = %s AND status = 'running' AND started_at = %s
-            """,
-            (strip_nul(error), error_status, run_id, started_at),
-        )
+        _fail_job(conn, "phases", {"run_id": run_id}, started_at, error, error_status)
 
 
 def get_phases(run_id: int, stale_after: timedelta) -> PhaseSearch | None:
@@ -496,15 +639,23 @@ def get_phases(run_id: int, stale_after: timedelta) -> PhaseSearch | None:
     it. The columns are those of the table, without run_id, and stale: true when the row says
     running but it started more than stale_after ago, so the search was cut off."""
     with connect() as conn:
-        return conn.execute(
-            """
-            SELECT status, answer_state, progress, phases, model, error, error_status, started_at,
-                   finished_at, status = 'running' AND started_at < now() - %s AS stale
-            FROM phases
-            WHERE run_id = %s
-            """,
-            (stale_after, run_id),
-        ).fetchone()
+        return _get_job(
+            conn,
+            "phases",
+            {"run_id": run_id},
+            [
+                "status",
+                "answer_state",
+                "progress",
+                "phases",
+                "model",
+                "error",
+                "error_status",
+                "started_at",
+                "finished_at",
+            ],
+            stale_after,
+        )
 
 
 class StoredAnalysis(TypedDict):
@@ -533,20 +684,15 @@ def start_analysis(run_id: int, model: str, stale_after: timedelta) -> datetime 
     stale_after counts as stopped (the backend restarted in the middle of the analysis), so it
     is started again. The analysis found before stays until the new one finishes."""
     with connect() as conn:
-        row = conn.execute(
-            """
-            INSERT INTO analyses (run_id, status, answer_state, model)
-            VALUES (%s, 'running', 'reading', %s)
-            ON CONFLICT (run_id) DO UPDATE
-            SET status = 'running', answer_state = 'reading', progress = 0,
-                model = EXCLUDED.model,
-                error = NULL, error_status = NULL, started_at = now(), finished_at = NULL
-            WHERE analyses.status <> 'running' OR analyses.started_at < now() - %s
-            RETURNING started_at
-            """,
-            (run_id, model, stale_after),
-        ).fetchone()
-    return row["started_at"] if row is not None else None
+        return _start_job(
+            conn,
+            "analyses",
+            {"run_id": run_id},
+            model,
+            stale_after,
+            reset={"answer_state": "reading", "progress": 0},
+            restart_statuses=("done", "failed"),
+        )
 
 
 def set_analysis_progress(
@@ -557,13 +703,7 @@ def set_analysis_progress(
     again from 0. Does nothing once the analysis is done or failed, or if a newer analysis has
     started since (started_at is the analysis's own)."""
     with connect() as conn:
-        conn.execute(
-            """
-            UPDATE analyses SET answer_state = %s, progress = %s
-            WHERE run_id = %s AND status = 'running' AND started_at = %s
-            """,
-            (answer_state, progress, run_id, started_at),
-        )
+        _set_progress(conn, "analyses", {"run_id": run_id}, started_at, answer_state, progress)
 
 
 def finish_analysis(run_id: int, started_at: datetime, analysis: dict) -> None:
@@ -571,13 +711,7 @@ def finish_analysis(run_id: int, started_at: datetime, analysis: dict) -> None:
     analysis found before. Does nothing if the analysis is no longer running (it failed, or a
     newer analysis started since)."""
     with connect() as conn:
-        conn.execute(
-            """
-            UPDATE analyses SET status = 'done', analysis = %s, finished_at = now()
-            WHERE run_id = %s AND status = 'running' AND started_at = %s
-            """,
-            (Jsonb(strip_nul_json(analysis)), run_id, started_at),
-        )
+        _finish_job(conn, "analyses", {"run_id": run_id}, started_at, "analysis", analysis)
 
 
 def fail_analysis(run_id: int, started_at: datetime, error: str, error_status: int) -> None:
@@ -585,14 +719,7 @@ def fail_analysis(run_id: int, started_at: datetime, error: str, error_status: i
     it. The analysis found before is kept. Does nothing if the analysis is no longer running or
     a newer analysis started since."""
     with connect() as conn:
-        conn.execute(
-            """
-            UPDATE analyses
-            SET status = 'failed', error = %s, error_status = %s, finished_at = now()
-            WHERE run_id = %s AND status = 'running' AND started_at = %s
-            """,
-            (strip_nul(error), error_status, run_id, started_at),
-        )
+        _fail_job(conn, "analyses", {"run_id": run_id}, started_at, error, error_status)
 
 
 def get_analysis(run_id: int, stale_after: timedelta) -> StoredAnalysis | None:
@@ -600,12 +727,99 @@ def get_analysis(run_id: int, stale_after: timedelta) -> StoredAnalysis | None:
     The columns are those of the table, without run_id, and stale: true when the row says
     running but it started more than stale_after ago, so the analysis was cut off."""
     with connect() as conn:
-        return conn.execute(
+        return _get_job(
+            conn,
+            "analyses",
+            {"run_id": run_id},
+            [
+                "status",
+                "answer_state",
+                "progress",
+                "analysis",
+                "model",
+                "error",
+                "error_status",
+                "started_at",
+                "finished_at",
+            ],
+            stale_after,
+        )
+
+
+class StoredHint(TypedDict):
+    """A step's row in the step_hints table, as get_hint returns it. status is running, done or
+    failed. hint is set only when done (a running or failed ask has none), error and
+    error_status are set when failed, and stale is true when the row says running but the ask
+    started long ago, so it was cut off."""
+
+    status: str
+    hint: dict | None
+    model: str
+    error: str | None
+    error_status: int | None
+    started_at: datetime
+    finished_at: datetime | None
+    stale: bool
+
+
+def start_hint(step: StepKey, model: str, stale_after: timedelta) -> datetime | None:
+    """Start asking about a step, with this model. Returns the new ask's started_at, or None if
+    the step already has an ask running or a hint: a hint is asked for once (#65, Where to look
+    decision 5: no "Ask again"), and only a failed ask starts again. One statement, so two
+    requests at the same time start one ask. A running row older than stale_after counts as
+    stopped (the backend restarted in the middle of the ask), so it is started again."""
+    with connect() as conn:
+        return _start_job(
+            conn,
+            "step_hints",
+            _step_key(step),
+            model,
+            stale_after,
+            reset={"hint": None},
+            restart_statuses=("failed",),
+        )
+
+
+def finish_hint(step: StepKey, started_at: datetime, hint: dict) -> None:
+    """Store a step's checked hint (hints.find_hint) and mark it done. Does nothing if the ask
+    is no longer running (it failed, or a newer ask started since)."""
+    with connect() as conn:
+        _finish_job(conn, "step_hints", _step_key(step), started_at, "hint", hint)
+
+
+def fail_hint(step: StepKey, started_at: datetime, error: str, error_status: int) -> None:
+    """Mark a step's ask as failed, with the plain-language reason and the HTTP status for it.
+    Does nothing if the ask is no longer running or a newer ask started since."""
+    with connect() as conn:
+        _fail_job(conn, "step_hints", _step_key(step), started_at, error, error_status)
+
+
+def get_hint(step: StepKey, stale_after: timedelta) -> StoredHint | None:
+    """Return a step's row in the step_hints table, or None if no ask was ever started for it.
+    The columns are those of the table, without run_id and position, and stale: true when the
+    row says running but it started more than stale_after ago, so the ask was cut off."""
+    with connect() as conn:
+        return _get_job(
+            conn,
+            "step_hints",
+            _step_key(step),
+            ["status", "hint", "model", "error", "error_status", "started_at", "finished_at"],
+            stale_after,
+        )
+
+
+def step_exists(run_id: int, position: int) -> bool | None:
+    """Whether a run has a step at this position (counted from 0): None if the run doesn't
+    exist, False if it does but has no step there. One query, a LEFT JOIN from the runs to the
+    steps, so the run's steps are not loaded."""
+    with connect() as conn:
+        row = conn.execute(
             """
-            SELECT status, answer_state, progress, analysis, model, error, error_status, started_at,
-                   finished_at, status = 'running' AND started_at < now() - %s AS stale
-            FROM analyses
-            WHERE run_id = %s
+            SELECT steps.position IS NOT NULL AS has_step
+            FROM runs
+            LEFT JOIN steps ON steps.run_id = runs.id AND steps.position = %s
+            WHERE runs.id = %s
             """,
-            (stale_after, run_id),
+            (position, run_id),
         ).fetchone()
+    return row["has_step"] if row is not None else None

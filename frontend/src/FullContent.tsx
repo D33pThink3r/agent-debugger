@@ -47,6 +47,8 @@ import { usePopupSettings } from "./hooks";
 import { KINDS } from "./stepKinds";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
 import { plural } from "./text";
+import type { HintState } from "./useHint";
+import { WhereToLookBox } from "./WhereToLook";
 import {
   CODE_TEXT,
   DIFF_COLOR,
@@ -100,27 +102,63 @@ function Section({
 }
 
 // Long output collapses its middle behind a fold row (Command AEN decisions #8).
-// It starts expanded when the middle has a key line, so the popup still opens on it.
+// It starts expanded when the middle has a key line, or the line the AI names (#65), so the
+// popup still opens on it.
 function OutputLines({
   lines,
   byLine,
+  lookLine = null,
+  lookRequest = 0,
 }: {
   lines: string[];
   byLine: Map<number, KeyLineKind>;
+  lookLine?: number | null; // the line the AI names, from 0
+  // Counts the presses of "Go to line" in this popup (#65): each opens the output if the
+  // person collapsed it again, then scrolls to the line, so the button never does nothing.
+  lookRequest?: number;
 }) {
   const hidden = getHiddenRange(lines.length);
-  const hidesKeyLine =
-    hidden != null &&
-    [...byLine.keys()].some((i) => i >= hidden.start && i < hidden.end);
-  const [expanded, setExpanded] = useState(hidden == null || hidesKeyLine);
+  const inHidden = (i: number) =>
+    hidden != null && i >= hidden.start && i < hidden.end;
+  const hidesMarkedLine =
+    [...byLine.keys()].some(inHidden) ||
+    (lookLine !== null && inHidden(lookLine));
+  const [expanded, setExpanded] = useState(hidden == null || hidesMarkedLine);
   const restId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Two steps, so the scroll happens after the opened lines are on the page.
+  const seenRequest = useRef(lookRequest);
+  const [scrollPending, setScrollPending] = useState(false);
+  useEffect(() => {
+    if (lookRequest === seenRequest.current) return;
+    seenRequest.current = lookRequest;
+    setExpanded(true);
+    setScrollPending(true);
+  }, [lookRequest]);
+  useEffect(() => {
+    if (!scrollPending) return;
+    setScrollPending(false);
+    rootRef.current
+      ?.querySelector("[data-look-line]")
+      ?.scrollIntoView({ block: "center" });
+  }, [scrollPending]);
 
   // i is the line's number in the whole output, so byLine finds its kind.
   const row = (line: string, i: number) => (
-    <OutputLine key={i} line={line} kind={byLine.get(i)} />
+    <OutputLine
+      key={i}
+      line={line}
+      kind={byLine.get(i)}
+      lookHere={i === lookLine}
+    />
   );
 
-  if (hidden == null) return <Code {...CODE_PROPS}>{lines.map(row)}</Code>;
+  if (hidden == null)
+    return (
+      <Box ref={rootRef}>
+        <Code {...CODE_PROPS}>{lines.map(row)}</Code>
+      </Box>
+    );
 
   const count = hidden.end - hidden.start;
   // Below the fold: the hidden middle and the end, or only the end.
@@ -128,7 +166,7 @@ function OutputLines({
   const Chevron = expanded ? IconChevronUp : IconChevronDown;
   return (
     // The fold row's hairlines group the lines, so the gap stays small (§2, not spacing alone).
-    <Stack gap={4}>
+    <Stack ref={rootRef} gap={4}>
       <Code {...CODE_PROPS}>{lines.slice(0, hidden.start).map(row)}</Code>
       {/* Stays in place when clicked, so keyboard focus doesn't jump (WCAG 2.4.3).
           A disclosure, like the card's key-line badges: aria-expanded and aria-controls
@@ -354,14 +392,33 @@ interface FullContentBodyProps {
   aen: Aen;
   diff: EditDiff | null; // null when the AEN isn't an edit we can read
   opened: boolean;
+  whereToLook?: WhereToLook; // the centre step's AI hint (#65); the comparison has none
+  openAtLook: boolean; // opened from "Go to line": scroll to the line the AI names
 }
 
 // One AEN's sections, in their own scroll box, on the run page. The comparison lines up two
 // runs' sections instead (ComparedFullContent, #20).
-function FullContentBody({ aen, diff, opened }: FullContentBodyProps) {
+function FullContentBody({
+  aen,
+  diff,
+  opened,
+  whereToLook,
+  openAtLook,
+}: FullContentBodyProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  useOpenOnKeyLine(scrollRef, aen, opened);
-  const sections = getFullContentSections(aen, diff);
+  useOpenOnKeyLine(scrollRef, aen, opened, openAtLook);
+  // "Go to line" inside the popup: the output opens if it was collapsed again, then scrolls
+  // to the line (OutputLines' lookRequest).
+  const [lookRequest, setLookRequest] = useState(0);
+  const sections = getFullContentSections(
+    aen,
+    diff,
+    whereToLook && {
+      hint: whereToLook.hint,
+      onGoToLine: () => setLookRequest((count) => count + 1),
+      lookRequest,
+    },
+  );
   return (
     <Box ref={scrollRef} p="md" className={classes.body}>
       <Stack gap="md">
@@ -375,22 +432,34 @@ function FullContentBody({ aen, diff, opened }: FullContentBodyProps) {
 }
 
 // Each AEN opens on its first key line, the part worth reading; without one, at the top of
-// its scroll box. The frame waits for the popup's content to be in the page. `aen`: the AEN
-// shown, or one of them (the comparison's popup, #20), so Previous and Next scroll again.
+// its scroll box. Opened from "Go to line" (#65), it opens on the line the AI names instead.
+// The frame waits for the popup's content to be in the page. `aen`: the AEN shown, or one of
+// them (the comparison's popup, #20), so Previous and Next scroll again.
 export function useOpenOnKeyLine(
   scrollRef: RefObject<HTMLElement | null>,
   aen: Aen | null,
   opened: boolean,
+  atLookLine = false,
 ) {
   useEffect(() => {
     if (!opened) return;
     const frame = requestAnimationFrame(() => {
-      const first = scrollRef.current?.querySelector("[data-key-line]");
+      const box = scrollRef.current;
+      const first =
+        (atLookLine ? box?.querySelector("[data-look-line]") : null) ??
+        box?.querySelector("[data-key-line]");
       if (first) first.scrollIntoView({ block: "center" });
-      else scrollRef.current?.scrollTo({ top: 0 });
+      else box?.scrollTo({ top: 0 });
     });
     return () => cancelAnimationFrame(frame);
-  }, [scrollRef, aen, opened]);
+  }, [scrollRef, aen, opened, atLookLine]);
+}
+
+// The centre step's AI hint (#65), as Full content and the card show it.
+export interface WhereToLook {
+  hint: HintState;
+  onGoToLine: (line: number) => void;
+  lookRequest?: number; // in the popup: the presses of its "Go to line" (OutputLines)
 }
 
 // The full content's sections, in this order. Two compared runs' sections (#20) line up by
@@ -399,10 +468,12 @@ export const SECTION_SLOTS = ["reason", "content", "output", "stderr"] as const;
 export type SectionSlot = (typeof SECTION_SLOTS)[number];
 
 // One AEN's sections by their slot, null where it has none: its reason, its content, its
-// output and its stderr.
+// output and its stderr. With whereToLook (the run page, not the comparison: #65, Where to
+// look decision 12), the output starts with the AI's answer and marks the line it names.
 export function getFullContentSections(
   aen: Aen,
   diff: EditDiff | null,
+  whereToLook?: WhereToLook,
 ): Record<SectionSlot, ReactNode> {
   // Only a step has a reason, a command, an output and a number.
   const step = isTask(aen) ? null : aen;
@@ -411,6 +482,9 @@ export function getFullContentSections(
   const output = step && getOutputKeyLines(step);
   // The same exit code as the output, so exit 0 overrides "exit code N" lines here too.
   const stderr = step?.stderr ? getKeyLines(step.stderr, step.exit_code) : null;
+  // The answer's line is numbered from 1 over the output's lines; OutputLines counts from 0.
+  const view = whereToLook?.hint.view;
+  const lookLine = view?.kind === "done" ? view.hint.line - 1 : null;
 
   return {
     reason: reason && (
@@ -459,18 +533,29 @@ export function getFullContentSections(
         icon={IconCornerDownRight}
         meta={<KeyLineSummary counts={output.counts} />}
       >
-        {step.output === "" ? (
-          <Text size="sm" c="dimmed">
-            {kind.emptyOutput}
-          </Text>
-        ) : (
-          // A new OutputLines per step, so Previous or Next starts it collapsed again.
-          <OutputLines
-            key={step.position}
-            lines={output.lines}
-            byLine={output.byLine}
-          />
-        )}
+        <Stack gap="sm">
+          {whereToLook && (
+            <WhereToLookBox
+              hint={whereToLook.hint}
+              onGoToLine={whereToLook.onGoToLine}
+            />
+          )}
+          {step.output === "" ? (
+            <Text size="sm" c="dimmed">
+              {kind.emptyOutput}
+            </Text>
+          ) : (
+            // A new OutputLines per step, so Previous or Next starts it collapsed again, and
+            // per answer, so a line the AI names in the collapsed middle opens it.
+            <OutputLines
+              key={`${step.position}:${lookLine ?? ""}`}
+              lines={output.lines}
+              byLine={output.byLine}
+              lookLine={lookLine}
+              lookRequest={whereToLook?.lookRequest}
+            />
+          )}
+        </Stack>
       </Section>
     ),
     // Only when the source recorded stderr (decision 4); never guessed from the output.
@@ -628,10 +713,19 @@ interface FullContentProps {
   returnFocusRef: RefObject<HTMLElement | null>; // focused again when the popup closes
   onPrevious: (() => void) | null; // null on the first AEN
   onNext: (() => void) | null; // null on the last AEN
+  whereToLook?: WhereToLook; // the centre step's AI hint (#65)
+  openAtLook?: boolean; // opened from "Go to line": open on the line the AI names
 }
 
 // One AEN's full content, on the run page.
-export function FullContent({ aen, diff, total, ...popup }: FullContentProps) {
+export function FullContent({
+  aen,
+  diff,
+  total,
+  whereToLook,
+  openAtLook = false,
+  ...popup
+}: FullContentProps) {
   const title = getFullContentTitle(aen, total);
   return (
     <FullContentPopup
@@ -640,7 +734,13 @@ export function FullContent({ aen, diff, total, ...popup }: FullContentProps) {
       width={FULL_CONTENT_WIDTH.single}
       {...popup}
     >
-      <FullContentBody aen={aen} diff={diff} opened={popup.opened} />
+      <FullContentBody
+        aen={aen}
+        diff={diff}
+        opened={popup.opened}
+        whereToLook={whereToLook}
+        openAtLook={openAtLook}
+      />
     </FullContentPopup>
   );
 }

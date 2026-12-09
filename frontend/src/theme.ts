@@ -641,6 +641,21 @@ export const COMPARISON = {
 export const FULL_CONTENT_WIDTH = { single: 920, compared: 1600 } as const;
 // The words over a comparison's first divergence, in its coral ink (theme.other.divergence).
 export const DIVERGENCE_INK = "var(--mosaic-divergence-ink)";
+// The output line the AI says to look at (#65): the same coral as a divergence, which marks
+// where to look too. Ink 5.4:1 on its wash (§1 contrast).
+export const LOOK_HERE = {
+  ink: DIVERGENCE_INK,
+  wash: "var(--mosaic-divergence-wash)",
+} as const;
+// The bar on the left of a marked output line: a key line's red one and the AI's coral "Look
+// here" one (CodeLines.tsx).
+export const LINE_MARK_BAR = "3px";
+// The least height of the AI hint's content (#65): about four lines of small text and the
+// "Go to line" button, a usual answer, so asking, failing and answering keep it about as tall.
+export const HINT_MIN_HEIGHT = "7.5rem";
+// The room the run screen's centre card keeps under content scrolled into view: its sticky
+// actions row (RunView.module.css, [data-card-actions]).
+export const CARD_ACTIONS_ROOM = "4rem";
 // Two things side by side, such as the comparison's dropdowns or its two summary panels:
 // one above the other on a phone (SimpleGrid's props).
 export const SIDE_BY_SIDE = {

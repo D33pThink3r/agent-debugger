@@ -29,6 +29,7 @@ services:
       SWISSAI_MODEL: ${SWISSAI_MODEL:-}
       SWISSAI_PHASES_MODEL: ${SWISSAI_PHASES_MODEL:-}
       SWISSAI_ANALYSIS_MODEL: ${SWISSAI_ANALYSIS_MODEL:-}
+      SWISSAI_HINTS_MODEL: ${SWISSAI_HINTS_MODEL:-}
       # The frontend in dev mode. Only this origin may send the login session cookie.
       CORS_ORIGINS: http://localhost:${VITE_FRONTEND_PORT:-3000}
     # The host port is VITE_BACKEND_PORT from .env, 8000 if unset. Inside, it's always 8000.

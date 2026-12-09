@@ -24,14 +24,29 @@ import {
 import type { Step } from "./api";
 import { getStepSummary } from "./aens";
 import {
+  getKeyLines,
   getOutputKeyLines,
   getReason,
+  getShownOutput,
+  isLongOutput,
   KEY_LINE_KINDS,
+  SHORT_OUTPUT,
   type KeyLineKind,
 } from "./aenDetails";
+import { CODE_PROPS, OutputLine } from "./CodeLines";
 import { getEditSummary, type EditDiff } from "./editDiff";
+import type { WhereToLook } from "./FullContent";
 import { getArgLabel, parseFunctionCall } from "./functionCall";
-import { HAIRLINE, ICON, MUTED_ICON, SECONDARY_BUTTON, WRAP } from "./theme";
+import { KINDS } from "./stepKinds";
+import {
+  CODE_TEXT,
+  HAIRLINE,
+  ICON,
+  MUTED_ICON,
+  SECONDARY_BUTTON,
+  WRAP,
+} from "./theme";
+import { WhereToLookBox, WhereToLookButton } from "./WhereToLook";
 
 interface FullContentButtonProps {
   onOpenFull: () => void;
@@ -297,6 +312,72 @@ function MessageText({ text, open, id, onCutChange }: MessageTextProps) {
   );
 }
 
+// Short output on the card (#65, Where to look decision 1): in the popup's code style, its key
+// lines marked in place as in the popup (decision 9). Output that is short by the rule but
+// still wraps past SHORT_OUTPUT.lines rows on a narrow card is cut there, with "…" under it;
+// Full content has all of it.
+// Each key line adds its 2 px padding above and below, so a line is given xxs (4 px) more.
+const SHORT_OUTPUT_HEIGHT = `calc(${SHORT_OUTPUT.lines} * (${CODE_TEXT.lineHeight} + var(--mantine-spacing-xxs)))`;
+
+function ShortOutput({ step }: { step: Step }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
+  const { stdout, stderr } = getShownOutput(step);
+  const toolErrors = step.kind === "function_call";
+  const out = getKeyLines(stdout, step.exit_code, toolErrors);
+  const err = getKeyLines(stderr, step.exit_code);
+
+  // Measured, like a message's clamp: whether the rows run past the box (§4: checked again
+  // when the card resizes).
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const check = () => setCut(element.scrollHeight > element.clientHeight + 1);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [stdout, stderr]);
+
+  if (stdout === "" && stderr === "") {
+    return (
+      <Text size="sm" c="dimmed">
+        {KINDS[step.kind].emptyOutput}
+      </Text>
+    );
+  }
+  return (
+    <Box>
+      <Box ref={ref} mah={SHORT_OUTPUT_HEIGHT} style={{ overflow: "hidden" }}>
+        {stdout !== "" && (
+          <Code {...CODE_PROPS}>
+            {out.lines.map((line, i) => (
+              <OutputLine key={i} line={line} kind={out.byLine.get(i)} />
+            ))}
+          </Code>
+        )}
+        {stderr !== "" && (
+          <>
+            <Text size="xs" c="dimmed">
+              stderr
+            </Text>
+            <Code {...CODE_PROPS}>
+              {err.lines.map((line, i) => (
+                <OutputLine key={i} line={line} kind={err.byLine.get(i)} />
+              ))}
+            </Code>
+          </>
+        )}
+      </Box>
+      {cut && (
+        <Text size="sm" c="dimmed" aria-hidden>
+          …
+        </Text>
+      )}
+    </Box>
+  );
+}
+
 // A step's line (getStepSummary) in mono, cut to one line: on the centre card for a command
 // (and any kind without its own summary), where the rest waits behind "Full content", and
 // on every card of a comparison (#20). The whole line shows on hover.
@@ -314,6 +395,7 @@ interface AenContentProps {
   diff: EditDiff | null; // null when the step isn't an edit we can read
   onOpenFull: () => void; // the popup lives in RunView, so it can move between steps
   fullContentRef?: Ref<HTMLButtonElement>; // where focus returns when the popup closes
+  whereToLook?: WhereToLook; // the step's AI hint (#65), on the run's pages only
 }
 
 export function AenContent({
@@ -321,6 +403,7 @@ export function AenContent({
   diff,
   onOpenFull,
   fullContentRef,
+  whereToLook,
 }: AenContentProps) {
   const [openKind, setOpenKind] = useState<KeyLineKind | null>(null);
   const panelId = useId();
@@ -333,7 +416,20 @@ export function AenContent({
   const messageId = useId();
   const theme = useMantineTheme();
 
-  const { lines, byLine, counts } = getOutputKeyLines(step);
+  const { lines, byLine, counts: outputCounts } = getOutputKeyLines(step);
+  // Short output shows on the card (#65): every kind with output but an edit, whose diff is
+  // its content. Its key lines are marked in place, so their badges would only repeat them;
+  // a non-zero exit code that no line shows keeps its badge (Where to look decision 9).
+  const showsOutput =
+    step.kind !== "edit" && step.output != null && !isLongOutput(step);
+  const counts = showsOutput
+    ? new Map(
+        [...outputCounts].filter(
+          ([kind]) =>
+            kind === "exit_code" && ![...byLine.values()].includes("exit_code"),
+        ),
+      )
+    : outputCounts;
 
   return (
     // The parts go straight into the card's column (AenFrame), so mt="auto" keeps the
@@ -355,6 +451,7 @@ export function AenContent({
       ) : (
         <StepSummaryLine step={step} />
       )}
+      {showsOutput && <ShortOutput step={step} />}
       {/* Badges and their lines are one group: xs (8) inside it, sm (12) to the next group. */}
       {counts.size > 0 && (
         <Stack gap="xs">
@@ -404,6 +501,14 @@ export function AenContent({
           )}
         </Stack>
       )}
+      {/* The AI's answer above the actions, where its button was (#65, decision 8). */}
+      {whereToLook && (
+        <WhereToLookBox
+          hint={whereToLook.hint}
+          onGoToLine={whereToLook.onGoToLine}
+          onCard
+        />
+      )}
       {/* The card's actions in one row; the reason opens below the row, not between them. */}
       <Group gap="xs" mt="auto" data-card-actions>
         {/* The reason is only on the page while open, so aria-controls only then. */}
@@ -427,6 +532,7 @@ export function AenContent({
             {messageOpen ? "Show less" : "Show more"}
           </DisclosureButton>
         )}
+        {whereToLook && <WhereToLookButton hint={whereToLook.hint} />}
         <FullContentButton
           onOpenFull={onOpenFull}
           fullContentRef={fullContentRef}

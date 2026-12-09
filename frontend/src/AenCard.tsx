@@ -4,6 +4,7 @@ import { getAenTitle, getTaskSummary, isTask, type Aen } from "./aens";
 import { AenContent, FullContentButton, StepSummaryLine } from "./AenContent";
 import type { EditDiff } from "./editDiff";
 import { Figure } from "./Figure";
+import type { WhereToLook } from "./FullContent";
 import { ResultLabel } from "./ResultLabel";
 import { KINDS } from "./stepKinds";
 import { getResult, RESULT_STYLES } from "./stepResults";
@@ -116,6 +117,7 @@ interface AenCardProps {
   withSummary?: boolean;
   // The run screen's centre card, which scrolls inside its slot when it is taller (#62).
   scrolls?: boolean;
+  whereToLook?: WhereToLook; // the centre step's AI hint (#65), on the run's pages only
 }
 
 export function AenCard({
@@ -128,6 +130,7 @@ export function AenCard({
   total,
   withSummary = false,
   scrolls = false,
+  whereToLook,
 }: AenCardProps) {
   if (isTask(aen)) {
     // The task has no result, so its border stays neutral and it has no Result row. The
@@ -235,6 +238,7 @@ export function AenCard({
           diff={diff}
           onOpenFull={onOpenFull}
           fullContentRef={fullContentRef}
+          whereToLook={whereToLook}
         />
       )}
     </AenFrame>
