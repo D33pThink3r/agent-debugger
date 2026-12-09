@@ -26,8 +26,8 @@ export function toScreen({ x, y, zoom }: Viewport, point: Point): Point {
 }
 
 // The zoom at which the whole run fits the frame, zoomed in no further than maxFillZoom.
-// A run that doesn't fit at GRAPH.minFitZoom opens at it, where a node's text can still be
-// read, and getViewCentre keeps the centre AEN in view.
+// A run that doesn't fit at GRAPH.minFitZoom opens at it, where its boxes still read as boxes,
+// and getViewCentre keeps the centre AEN in view.
 export function getFitZoom(run: Size, frame: Size): number {
   const zoom = Math.min(
     frame.width / run.width,

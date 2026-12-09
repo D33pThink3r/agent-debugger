@@ -25,7 +25,7 @@ import {
   IconDeviceMobileRotated,
   IconHierarchy2,
 } from "@tabler/icons-react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { getAens, getAenTitle, isTask, type Aen } from "./aens";
 import { getRunOutcome, type Run } from "./api";
 import { getEditDiff } from "./editDiff";
@@ -54,7 +54,11 @@ import {
   useStepParam,
 } from "./hooks";
 import { createHoverStore } from "./hoverStore";
+import { useLoginState } from "./loginStore";
 import { PANEL_ICONS, PanelToggle } from "./PanelToggle";
+import { FIND_PHASES_STATE, hasNoPhasesYet } from "./phasesView";
+import { ConfirmFirst } from "./Popup";
+import { FIND_PHASES_QUESTION } from "./text";
 import { runRoutePath, withStep, type RunRoute } from "./routes";
 import type { GraphJump } from "./RunGraph";
 import { RunFlags, type FlagPanelHandle } from "./RunFlags";
@@ -156,6 +160,8 @@ export function RunView({ run, route }: RunViewProps) {
   const runFlags = useRunFlags(run.id);
   // The AI analysis (#62): its GETs on mount, and the graph's phases.
   const analysis = useAnalysis(run.id);
+  const login = useLoginState();
+  const navigate = useNavigate();
   const storedAnalysis = analysis.answer?.analysis ?? null;
   const phases = analysis.phases?.phases ?? null;
   // The merged flags (#62): the rules', the AI concerns and the analysis's claims, joined when
@@ -234,6 +240,11 @@ export function RunView({ run, route }: RunViewProps) {
     selected?.finding.flags.includes(flag),
   );
   const [fullOpen, setFullOpen] = useState(false);
+  // The place in the flag row where the graph puts its "Find phases again" (#64). State, not a
+  // ref, so the graph draws the button there once the place exists.
+  const [pageActionSlot, setPageActionSlot] = useState<HTMLElement | null>(
+    null,
+  );
   // Whether the graph page is waiting for React Flow to load.
   const [graphLoading, setGraphLoading] = useState(false);
   // The AEN under the pointer on the timeline or the graph, in a store of its own, so a
@@ -372,18 +383,39 @@ export function RunView({ run, route }: RunViewProps) {
 
   const otherPage = OTHER_PAGE[route];
   const OtherPageIcon = otherPage.icon;
+  const otherPagePath = withStep(runRoutePath(otherPage.route, run.id), centre);
+  const otherPageButtonProps = {
+    ...SECONDARY_BUTTON,
+    ...(compactGraph ? ROW_BUTTON : {}),
+    leftSection: <OtherPageIcon {...MUTED_ICON} aria-hidden />,
+    style: { flexShrink: 0 },
+  };
+  // The "Graph" button asks first when the run is known to have no phases and the visitor is
+  // logged in (#64), so a click never starts a phase search unasked. "Show steps" only closes
+  // the question here, as the visitor is on the steps already; "Find phases" opens the graph
+  // page with the note that it was said, so that page doesn't ask again. While the phases are
+  // still loading the button just opens the graph page, which asks.
+  const asksFirst =
+    otherPage.route === "graph" &&
+    login === "logged-in" &&
+    hasNoPhasesYet(analysis.phases);
   // The link to the other page sits at the right end on both pages, so it stays in one place,
   // and carries the centre AEN. On the compact graph page it is the row's first control, at
   // the row's 36 px (ROW_BUTTON, #56).
-  const otherPageButton = (
-    <Button
-      component={Link}
-      to={withStep(runRoutePath(otherPage.route, run.id), centre)}
-      {...SECONDARY_BUTTON}
-      {...(compactGraph ? ROW_BUTTON : {})}
-      leftSection={<OtherPageIcon {...MUTED_ICON} aria-hidden />}
-      style={{ flexShrink: 0 }}
-    >
+  const otherPageButton = asksFirst ? (
+    <ConfirmFirst
+      {...FIND_PHASES_QUESTION}
+      trigger={(ask) => (
+        <Button {...otherPageButtonProps} onClick={ask}>
+          {otherPage.label}
+        </Button>
+      )}
+      onConfirm={() =>
+        void navigate(otherPagePath, { state: FIND_PHASES_STATE })
+      }
+    />
+  ) : (
+    <Button component={Link} to={otherPagePath} {...otherPageButtonProps}>
       {otherPage.label}
     </Button>
   );
@@ -416,18 +448,28 @@ export function RunView({ run, route }: RunViewProps) {
         )}
 
         {!compactGraph && (
-          <FlagNavigation
-            previous={previousFinding}
-            next={nextFinding}
-            state={flagState}
-            onSelect={selectFinding}
-          >
-            <StartHere
-              summary={outcome.data?.summary}
-              stepCount={run.steps.length}
-              onSelectStep={startAtStep}
-            />
-          </FlagNavigation>
+          <Group wrap="nowrap" align="flex-start" gap="md">
+            <Box flex={1} miw={0}>
+              <FlagNavigation
+                previous={previousFinding}
+                next={nextFinding}
+                state={flagState}
+                onSelect={selectFinding}
+              >
+                <StartHere
+                  summary={outcome.data?.summary}
+                  stepCount={run.steps.length}
+                  onSelectStep={startAtStep}
+                />
+              </FlagNavigation>
+            </Box>
+            {/* The graph's "Find phases again", under "Steps" (#64): the graph's own row is
+                full with the chips and the legend. Beside the flag row, not in its nav, so it
+                stays on the first line when the flag row wraps. */}
+            {route === "graph" && (
+              <Box style={{ flexShrink: 0 }} ref={setPageActionSlot} />
+            )}
+          </Group>
         )}
 
         {route === "run" && (
@@ -533,6 +575,7 @@ export function RunView({ run, route }: RunViewProps) {
                   onOpenFull={() => openFull(true)}
                   centreNodeRef={centreNodeRef}
                   onPhases={analysis.syncPhases}
+                  pageActionSlot={compactGraph ? null : pageActionSlot}
                   minHeight={
                     compactGraph ? GRAPH.compactMinHeight : BAND_HEIGHT
                   }

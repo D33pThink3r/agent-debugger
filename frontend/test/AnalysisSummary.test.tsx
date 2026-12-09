@@ -98,6 +98,38 @@ it("asks before it starts the analysis from the Analyse run button", async () =>
   expect(props.state.analyse).toHaveBeenCalledTimes(1);
 });
 
+// #64: with no phases, Analyse run finds them first, and the question says so.
+it("says the phases are found first when the run has none", async () => {
+  const noPhases = {
+    status: null,
+    answer_state: null,
+    progress: 0,
+    step_count: 17,
+    model: null,
+    error: null,
+    error_status: null,
+    started_at: null,
+    finished_at: null,
+    phases: null,
+    clusters: null,
+    returns: null,
+    loops: null,
+  } satisfies RunPhases;
+  renderPanel({ kind: "ready", text: null }, { phases: noPhases });
+  fireEvent.click(screen.getByRole("button", { name: "Analyse run" }));
+  const dialog = await screen.findByRole("dialog", { name: "Analyse run?" });
+  expect(dialog.textContent).toContain(
+    "The run has no phases yet, so they are found first.",
+  );
+});
+
+it("doesn't say the phases are found first while they aren't known", async () => {
+  renderPanel({ kind: "ready", text: null });
+  fireEvent.click(screen.getByRole("button", { name: "Analyse run" }));
+  const dialog = await screen.findByRole("dialog", { name: "Analyse run?" });
+  expect(dialog.textContent).not.toContain("found first");
+});
+
 it("starts nothing when the confirmation is cancelled", async () => {
   const props = renderPanel({ kind: "ready", text: null });
   fireEvent.click(screen.getByRole("button", { name: "Analyse run" }));

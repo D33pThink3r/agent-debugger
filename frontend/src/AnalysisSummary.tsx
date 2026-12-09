@@ -2,7 +2,7 @@ import { Anchor, Box, Button, Group, Loader, Stack, Text } from "@mantine/core";
 import { IconRefresh, IconRobot } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { getOffTrack, type AnalysisView } from "./analysisView";
+import { getOffTrack, hasPhases, type AnalysisView } from "./analysisView";
 import { ErrorMessage } from "./ErrorMessage";
 import { useMotion } from "./hooks";
 import { useReturnState } from "./loginReturn";
@@ -44,6 +44,7 @@ export function AnalyseAgainButton({ state }: { state: AnalysisState }) {
     <ConfirmAnalyse
       again
       onConfirm={state.analyse}
+      phases={state.phases}
       trigger={(ask) => (
         <Button
           {...SECONDARY_BUTTON}
@@ -63,16 +64,21 @@ const ANALYSE_AGAIN = "Analyse again";
 
 // Asks before an analysis starts (Demir, #62): it sends the run to the AI model, takes a
 // while, and a new one replaces the stored analysis, which can't be brought back.
+// A run known to have no phases gets them first (the chained search in useAnalysis.analyse), and
+// the question says so (#64), so the longer wait isn't a surprise.
 function ConfirmAnalyse({
   onConfirm,
+  phases,
   trigger,
   again = false,
 }: {
   onConfirm: () => void;
+  phases: AnalysisState["phases"]; // the run's phases as last seen, null while not known
   trigger: (ask: () => void) => ReactNode;
   again?: boolean;
 }) {
   const label = again ? ANALYSE_AGAIN : ANALYSE_RUN;
+  const findsPhasesFirst = phases !== null && !hasPhases(phases);
   return (
     <ConfirmFirst
       trigger={trigger}
@@ -82,6 +88,8 @@ function ConfirmAnalyse({
     >
       The AI model reads the run's steps, its phases and the reference fix,
       which takes a minute or more.
+      {findsPhasesFirst &&
+        " The run has no phases yet, so they are found first."}
       {again &&
         " The new analysis replaces the current one, which can't be brought back."}
     </ConfirmFirst>
@@ -154,6 +162,7 @@ export function AnalysisSummary({ state, onOffTrack }: AnalysisSummaryProps) {
           )}
           <ConfirmAnalyse
             onConfirm={state.analyse}
+            phases={state.phases}
             trigger={(ask) => (
               <Button
                 variant="filled"
@@ -186,6 +195,7 @@ export function AnalysisSummary({ state, onOffTrack }: AnalysisSummaryProps) {
               <ConfirmAnalyse
                 again
                 onConfirm={state.retry}
+                phases={state.phases}
                 trigger={(ask) => (
                   <ErrorMessage onRetry={ask} size="sm">
                     {view.status}
