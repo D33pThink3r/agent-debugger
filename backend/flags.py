@@ -451,20 +451,109 @@ def detect_paths_not_found(steps: list[dict], task: str = "") -> list[Finding]:
 REVERTED_EDIT = "reverted_edit"
 
 
+def same_line(a: str, b: str) -> bool:
+    """Trailing spaces don't count, indentation does: it changes Python code (#25 decision 3)."""
+    return a.rstrip() == b.rstrip()
+
+
+def same_text(a: list[str], b: list[str]) -> bool:
+    return len(a) == len(b) and all(same_line(x, y) for x, y in zip(a, b))
+
+
+class Change(NamedTuple):
+    """What an applied edit changed: its old and new lines without the lines at the start
+    and end that it only repeats, and the line where the change starts. SWE-agent adds a
+    line by replacing one, so "x" -> "x", "y" is the change "" -> "y" one line further down
+    (#25 decision 1)."""
+
+    start: int
+    old: list[str]
+    new: list[str]
+
+
+def change_of(start: int, old: list[str], new: list[str]) -> Change:
+    shortest = min(len(old), len(new))
+    head = 0
+    while head < shortest and same_line(old[head], new[head]):
+        head += 1
+    tail = 0
+    while tail < shortest - head and same_line(old[-1 - tail], new[-1 - tail]):
+        tail += 1
+    return Change(start + head, old[head : len(old) - tail], new[head : len(new) - tail])
+
+
+class Placed(NamedTuple):
+    """An applied edit whose new lines are still in the file, untouched, at `start`."""
+
+    position: int
+    change: Change
+    start: int
+
+
+def moved(placed: Placed, span: file_views.EditSpan) -> Placed | None:
+    """Where an edit's new lines are after another edit replaced the span's lines, or None
+    once that edit touched them: then they can't be put back as a whole. An edit that only
+    removed lines left a point between two lines, which counts as touched when the other
+    edit starts right at it."""
+    size = len(placed.change.new)
+    above = placed.start + size - 1 < span.start if size else placed.start < span.start
+    if above:
+        return placed
+    if placed.start > span.end:
+        return placed._replace(start=placed.start + span.shift)
+    return None
+
+
 def detect_reverted_edits(steps: list[dict]) -> list[Finding]:
-    """Flag an applied edit that puts back the lines an earlier applied edit replaced, at the
-    place those lines are now (#25 decision 1; the rules are in file_views.find_reverts).
-    Both edits' old lines must be known from the outputs. A revert of a revert is a flag of
-    its own."""
-    return [
-        Finding(
-            REVERTED_EDIT,
-            [revert.earlier.position, revert.later.position],
-            f"Step {revert.later.position + 1} put back the lines "
-            f"Step {revert.earlier.position + 1} replaced in {revert.later.path}",
+    """Flag an applied edit B that puts back the lines an earlier applied edit A replaced, at
+    the place those lines are now (#25 decision 1): each edit, trimmed of the lines it only
+    repeats, keeps track of where its new lines moved. An edit that touches them, or a
+    moment the file may have changed unseen (file_views.Forgotten), ends the pair. Both
+    edits' old lines must be known from the outputs. A revert of a revert is a flag of its
+    own."""
+    placed: dict[str, list[Placed]] = {}  # per file, the edits that could still be put back
+    findings: list[Finding] = []
+
+    for event in file_views.file_history(steps):
+        if isinstance(event, file_views.Forgotten):
+            forgotten = event.paths
+            for path in list(placed) if isinstance(forgotten, file_views.AllFiles) else forgotten:
+                placed.pop(path, None)
+            continue
+
+        pending = placed.get(event.path, [])
+        change = (
+            None
+            if event.old_lines is None
+            else change_of(event.edit.start, event.old_lines, event.edit.new_lines)
         )
-        for revert in file_views.find_reverts(steps)
-    ]
+        if change is not None:
+            earlier = next(
+                (
+                    p
+                    for p in reversed(pending)
+                    if p.start == change.start
+                    and same_text(change.old, p.change.new)
+                    and same_text(change.new, p.change.old)
+                ),
+                None,
+            )
+            if earlier is not None:
+                findings.append(
+                    Finding(
+                        REVERTED_EDIT,
+                        [earlier.position, event.position],
+                        f"Step {event.position + 1} put back the lines "
+                        f"Step {earlier.position + 1} replaced in {event.path}",
+                    )
+                )
+
+        # Move the other edits' lines, and drop the ones this edit touched.
+        kept = [p for p in (moved(p, event.span) for p in pending) if p is not None]
+        if change is not None and (change.old or change.new):
+            kept.append(Placed(event.position, change, change.start))
+        placed[event.path] = kept
+    return findings
 
 
 DETECTORS: list[Detector] = [

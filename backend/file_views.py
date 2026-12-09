@@ -1,7 +1,9 @@
 """What the outputs show of each file, and which files a shell command may change.
 
 A backend copy of the rules in frontend/src/fileState.ts (#16), for the reverted edit
-detector (#25): "File-state decisions (#16)" in docs/design-principles.md, decisions 1 and 2.
+detector (#25, in flags.py): "File-state decisions (#16)" in docs/design-principles.md,
+decisions 1 and 2. file_history gives that detector each applied edit with the lines it
+replaced, and every moment a file may have changed without the outputs showing it.
 Keep in sync with it: tests/test_file_views.py checks the same cases as
 frontend/test/fileState.test.ts.
 
@@ -74,8 +76,14 @@ REDIRECT = re.compile(r"(?:\d|&)?>>?(?!&)\s*([^\s;&|<>()]+)")
 GLOB = re.compile(r"[*?\[]")
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)")
 
-# Every seen file may have changed.
-ALL_FILES = None
+class AllFiles:
+    """The marker for "every seen file may have changed"."""
+
+    def __repr__(self) -> str:
+        return "ALL_FILES"
+
+
+ALL_FILES = AllFiles()
 
 
 def clean_token(raw: str) -> str:
@@ -93,7 +101,7 @@ def match_paths(raw: str, seen: list[str]) -> list[str]:
     return [path for path in seen if path == token or path.endswith("/" + token)]
 
 
-def simple_command_changes(text: str, seen: list[str]) -> set[str] | None:
+def simple_command_changes(text: str, seen: list[str]) -> set[str] | AllFiles:
     """The seen files one simple command (no ; && || |) may change, or ALL_FILES."""
     words = text.split()
     while words and ASSIGNMENT.match(words[0]):
@@ -140,14 +148,14 @@ def simple_command_changes(text: str, seen: list[str]) -> set[str] | None:
     return changed
 
 
-def command_changes(command: str, seen: list[str]) -> set[str] | None:
+def command_changes(command: str, seen: list[str]) -> set[str] | AllFiles:
     """The seen files a shell command may change, or ALL_FILES. A heredoc's body is text,
     not commands; its first line's redirect still counts."""
     without_bodies = HEREDOC.sub(lambda m: m[0].split("\n", 1)[0], command)
     changed: set[str] = set()
     for text in SIMPLE_COMMANDS.split(without_bodies):
         found = simple_command_changes(text, seen)
-        if found is ALL_FILES:
+        if isinstance(found, AllFiles):
             return ALL_FILES
         changed |= found
     return changed
@@ -173,101 +181,66 @@ def replaced_lines(known: KnownLines | None, edit: Edit) -> list[str] | None:
     return picked
 
 
+class EditSpan(NamedTuple):
+    """The lines an edit replaces, and how far it moves the lines below them."""
+
+    start: int
+    end: int
+    shift: int
+
+
+def edit_span(edit: Edit, total: int | None) -> EditSpan:
+    """SWE-agent keeps a range inside the file: at most one line past its end."""
+    start = edit.start if total is None else min(edit.start, total + 1)
+    end = edit.end if total is None else min(edit.end, total)
+    return EditSpan(start, end, len(edit.new_lines) - max(0, end - start + 1))
+
+
 def replay(known: KnownLines, edit: Edit) -> KnownLines:
     """The known lines after an edit: the range replaced, the lines below renumbered."""
-    start = min(edit.start, known.total + 1)
-    end = min(edit.end, known.total)
-    shift = len(edit.new_lines) - max(0, end - start + 1)
+    span = edit_span(edit, known.total)
     lines = {
-        n if n < start else n + shift: text
+        n if n < span.start else n + span.shift: text
         for n, text in known.lines.items()
-        if n < start or n > end
+        if n < span.start or n > span.end
     }
-    lines.update({start + k: text for k, text in enumerate(edit.new_lines)})
-    return KnownLines(known.total + shift, lines, replayed=True)
+    lines.update({span.start + k: text for k, text in enumerate(edit.new_lines)})
+    return KnownLines(known.total + span.shift, lines, replayed=True)
 
 
-def same_line(a: str, b: str) -> bool:
-    """Trailing spaces don't count, indentation does: it changes Python code (#25 decision 3)."""
-    return a.rstrip() == b.rstrip()
+class EditEvent(NamedTuple):
+    """An applied edit, with the lines it replaced as far as the outputs show them."""
 
-
-def same_text(a: list[str], b: list[str]) -> bool:
-    return len(a) == len(b) and all(same_line(x, y) for x, y in zip(a, b))
-
-
-class Change(NamedTuple):
-    """What an applied edit changed: its old and new lines without the lines at the start
-    and end that it only repeats, and the line where the change starts. SWE-agent adds a
-    line by replacing one, so "x" -> "x, y" is the change "" -> "y" one line further down."""
-
-    start: int
-    old: list[str]
-    new: list[str]
-
-
-def change_of(start: int, old: list[str], new: list[str]) -> Change:
-    shortest = min(len(old), len(new))
-    head = 0
-    while head < shortest and same_line(old[head], new[head]):
-        head += 1
-    tail = 0
-    while tail < shortest - head and same_line(old[-1 - tail], new[-1 - tail]):
-        tail += 1
-    return Change(start + head, old[head : len(old) - tail], new[head : len(new) - tail])
-
-
-class AppliedEdit(NamedTuple):
     position: int
     path: str
-    change: Change | None  # None when the log doesn't show every replaced line
+    edit: Edit
+    span: EditSpan
+    old_lines: list[str] | None  # None when the log doesn't show every replaced line
 
 
-class Revert(NamedTuple):
-    earlier: AppliedEdit
-    later: AppliedEdit
+class Forgotten(NamedTuple):
+    """Files that may have changed without the outputs showing how: a shell command, an
+    edit with no recorded output, an edit that can't be read, or a file made anew."""
+
+    paths: set[str] | AllFiles
 
 
-class Placed(NamedTuple):
-    """An applied edit whose new lines are still in the file, untouched, at `start`."""
-
-    edit: AppliedEdit
-    start: int
-
-
-def moved(placed: Placed, start: int, end: int, shift: int) -> Placed | None:
-    """Where an edit's new lines are after another edit replaced lines start..end, or None
-    once that edit touched them: then they can't be put back as a whole. An edit that only
-    removed lines left a point between two lines, which counts as touched when the other
-    edit starts right at it."""
-    size = len(placed.edit.change.new) if placed.edit.change else 0
-    above = placed.start + size - 1 < start if size else placed.start < start
-    if above:
-        return placed
-    if placed.start > end:
-        return Placed(placed.edit, placed.start + shift)
-    return None
-
-
-def find_reverts(steps: list[dict]) -> list[Revert]:
-    """Every applied edit that puts back the lines an earlier applied edit replaced, at the
-    place those lines are now (#25 decisions 1 and 2).
+def file_history(steps: list[dict]) -> list[EditEvent | Forgotten]:
+    """Each applied edit and each forgotten file, in step order.
 
     The old lines come from the file's known lines just before the edit: printed views,
-    joined while the file is unchanged and nothing was replayed on them (as fileState.ts
-    does), applied edits without a view replayed, and a rejected edit's original code. A
-    shell command that may change the file, or an edit with no recorded output, makes its
-    lines unknown and ends every pending pair in it. Unlike the panel (#16 decision 1), a
-    command that changes no file, such as `python reproduce.py`, doesn't stop two views from
-    joining (#25 decision 2): agents almost always run one between an edit and its revert.
+    joined while the file is unchanged and no edit was replayed on them (as fileState.ts
+    does), applied edits without a view replayed, and a rejected edit's original code.
+    Unlike the panel (#16 decision 1), a command that changes no file, such as
+    `python reproduce.py`, doesn't stop two views from joining (#25 decision 2): agents
+    almost always run one between an edit and its revert.
     """
     known: dict[str, KnownLines] = {}
-    placed: dict[str, list[Placed]] = {}  # per file, the edits that could still be put back
     seen: list[str] = []
     open_file: str | None = None
-    reverts: list[Revert] = []
+    history: list[EditEvent | Forgotten] = []
 
-    def show(view: FileView, changed: bool) -> None:
+    def record_view(view: FileView, changed: bool) -> None:
         before = known.get(view.path)
         joins = (
             before is not None
@@ -280,37 +253,10 @@ def find_reverts(steps: list[dict]) -> list[Revert]:
         if view.path not in seen:
             seen.append(view.path)
 
-    def forget(path: str) -> None:
-        known.pop(path, None)
-        placed.pop(path, None)
-
-    def apply(position: int, path: str, edit: Edit) -> None:
-        before = known.get(path)
-        old = replaced_lines(before, edit)
-        change = None if old is None else change_of(edit.start, old, edit.new_lines)
-        applied = AppliedEdit(position, path, change)
-        pending = placed.get(path, [])
-
-        if change is not None:
-            for candidate in reversed(pending):
-                earlier = candidate.edit.change
-                assert earlier is not None
-                if (
-                    (earlier.old or earlier.new)
-                    and candidate.start == change.start
-                    and same_text(change.old, earlier.new)
-                    and same_text(change.new, earlier.old)
-                ):
-                    reverts.append(Revert(candidate.edit, applied))
-                    break
-
-        # Move the other edits' lines, and drop the ones this edit touched.
-        end = edit.end if before is None else min(edit.end, before.total)
-        shift = len(edit.new_lines) - max(0, end - edit.start + 1)
-        kept = [p for p in (moved(p, edit.start, end, shift) for p in pending) if p]
-        if change is not None and (change.old or change.new):
-            kept.append(Placed(applied, change.start))
-        placed[path] = kept
+    def forget(paths: set[str] | AllFiles) -> None:
+        for path in list(known) if isinstance(paths, AllFiles) else paths:
+            known.pop(path, None)
+        history.append(Forgotten(paths))
 
     for step in steps:
         views = real_views(step)
@@ -322,28 +268,31 @@ def find_reverts(steps: list[dict]) -> list[Revert]:
             result = step_result(step)
             if path is not None and result == "success":
                 if edit is None:
-                    forget(path)  # changed in a way that can't be followed
+                    forget({path})  # changed in a way that can't be followed
                 else:
-                    apply(step["position"], path, edit)
-                    if not views and path in known:
-                        known[path] = replay(known[path], edit)
+                    before = known.get(path)
+                    span = edit_span(edit, before.total if before else None)
+                    old = replaced_lines(before, edit)
+                    history.append(EditEvent(step["position"], path, edit, span, old))
+                    if not views and before is not None:
+                        known[path] = replay(before, edit)
                 for view in views:
-                    show(view, changed=view.path == path)
+                    record_view(view, changed=view.path == path)
             elif path is not None and result == "unknown":
-                forget(path)
+                forget({path})
             else:
                 for view in views:
-                    show(view, changed=False)
+                    record_view(view, changed=False)
         else:
             created = step["kind"] == "function_call" and CREATE.match(command)
+            if created and views:
+                history.append(Forgotten({view.path for view in views}))
             for view in views:
-                if created:
-                    placed.pop(view.path, None)
-                show(view, changed=bool(created))
+                record_view(view, changed=bool(created))
             if step["kind"] == "command":
                 changed = command_changes(command, seen)
-                for path in list(known | placed) if changed is ALL_FILES else changed:
-                    forget(path)
+                if changed:
+                    forget(changed)
         if shown:
             open_file = shown[-1]
-    return reverts
+    return history

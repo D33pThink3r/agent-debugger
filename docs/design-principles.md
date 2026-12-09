@@ -278,7 +278,7 @@ Decided by Yiğit, 2026-12-08, extending the #55 table above, whose decisions st
 
 ### Reverted edit decisions (#25)
 
-Decided by Can, 2026-12-09. Each decision can be reopened: change it here and say why in the ticket that changes it. The detector is `detect_reverted_edits` in `backend/flags.py`; the old lines come from `backend/file_views.py`, a Python copy of the file-state rules of #16.
+Decided by Can, 2026-12-09. Each decision can be reopened: change it here and say why in the ticket that changes it. The detector and its rule are `detect_reverted_edits` in `backend/flags.py`; each applied edit's old lines, and the moments a file may have changed unseen, come from `file_history` in `backend/file_views.py`, a Python copy of the file-state rules of #16.
 
 | # | Question | Decision | Why | Rejected options |
 |---|---|---|---|---|
@@ -288,7 +288,7 @@ Decided by Can, 2026-12-09. Each decision can be reopened: change it here and sa
 | 4 | A revert of a revert | **A flag of its own**: A, then B puts it back, then C redoes A gives A–B and B–C | Each is a recorded fact, and going back and forth is what a reader should see | One flag for the whole chain (harder to word honestly) |
 | 5 | Name and summary | **"Reverted edit"** (`reverted_edit`): "Step 41 put back the lines Step 23 replaced in /repo/src/widget.py". Only what was recorded, never why (flag decision 8) | Reads like the other flags; names both steps and the file | "Undone edit"; "The agent changed its mind" (a claim about intent) |
 
-**Known limits:** a partial revert (B puts back only part of A's lines), or one that also rewrites lines around them, isn't flagged. After an edit that prints the file, only its printed window is known, so a revert of lines outside it is missed (a missed flag, never a wrong one). Only SWE-agent's `edit` format is read; SWE-chat sessions get no reverted edit flags. A script that writes a file (`python fix.py`) isn't seen as a change. The rules for matching a name to a file exist three times (`file_views.py`, `flags.py`'s path not found, `files.named_file`); merging them is left to its own ticket.
+**Known limits:** a partial revert (B puts back only part of A's lines), or one that also rewrites lines around them, isn't flagged. After an edit that prints the file, only its printed window is known, so a revert of lines outside it is missed (a missed flag, never a wrong one). Only SWE-agent's `edit` format is read; SWE-chat sessions get no reverted edit flags. A script that writes a file (`python fix.py`) isn't seen as a change. The rules for matching a name to a file exist three times (`file_views.py`, `flags.py`'s path not found, `files.named_file`), and `file_views.py` has its own `REDIRECT`, `HEREDOC` and view header patterns next to the ones in `flags.py` and `files.py`; merging them is left to its own ticket.
 
 ### File-state decisions (#16)
 

@@ -104,6 +104,10 @@ _Avoid_: Bash call, terminal step
 A step in which a file was changed, with the diff.
 _Avoid_: Patch, write
 
+**Applied edit**:
+An edit the editor accepted: its output says "File updated". A rejected edit and an edit with no recorded output aren't applied, so they never changed the file as far as the log shows.
+_Avoid_: Successful edit (an edit's result is Success for the same reason, but "applied" says what happened to the file)
+
 **Rejected edit**:
 An edit the editor refused because it would introduce a syntax error.
 
