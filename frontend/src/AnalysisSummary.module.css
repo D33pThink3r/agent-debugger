@@ -1,0 +1,20 @@
+/* The AI analysis at the top of the Flags panel, set apart from the flags under it by the
+   first flag's hairline, as two flags are (§2 Gestalt), and from the heading by one too. */
+.summary {
+  padding-top: var(--mantine-spacing-sm);
+  border-top: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+}
+
+/* An empty status line is out of the layout, so it leaves no gap above the analysis. It stays
+   on the page, so the words that fill it are announced (§1 live updates). */
+.status:has([role="status"]:empty) {
+  position: absolute;
+}
+
+/* The still stand-in for the spinner under reduced motion (§1 motion). */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mantine-color-dimmed);
+}

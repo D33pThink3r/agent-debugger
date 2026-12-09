@@ -79,7 +79,7 @@ export interface EditSource {
 // Whether the edit changed the file. The importer decides this from the output (#35).
 export type EditApplied = "yes" | "no" | "unknown";
 
-export function getApplied(step: Step): EditApplied {
+function getApplied(step: Step): EditApplied {
   if (step.result === "success") return "yes";
   if (step.result === "error") return "no";
   return "unknown";
@@ -107,7 +107,7 @@ function pickLines(view: FileView, edit: EditCommand): string[] | null {
 }
 
 /** The original code in the output of a rejected edit, or undefined if it isn't there. */
-export function getOriginalView(step: Step): FileView | undefined {
+function getOriginalView(step: Step): FileView | undefined {
   const output = step.output ?? "";
   const original = output.indexOf(ORIGINAL_CODE);
   // Only a rejected edit prints it. Elsewhere the text could be part of a file.

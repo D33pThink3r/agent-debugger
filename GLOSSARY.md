@@ -61,7 +61,7 @@ One request to the AI model to find a run's phases, started by a person and kept
 _Avoid_: Phases call, phase job, stage (that word is avoided for phases)
 
 **Cluster**:
-A phase together with all its returns, shown as one region with its steps inside, and a one-sentence summary of what happened there. Its steps need not be consecutive: when the agent comes back to the same work, the run re-enters the cluster. A cluster with a concern is marked as needing checking.
+A phase together with all its returns, shown as one region with its steps inside, and a one-sentence summary of what happened there. Its steps need not be consecutive: when the agent comes back to the same work, the run re-enters the cluster. A cluster with a concern is marked "AI concern".
 _Avoid_: Bubble, group, phase (that is one consecutive stretch)
 
 **Concern**:
@@ -255,7 +255,7 @@ A detector's finding that a step or a group of steps looks like a failure, with 
 _Avoid_: Alert, error, warning
 
 **Detector**:
-A rule that reads a run's steps and returns the failure flags it finds, each with its evidence steps, such as the error streak detector (3 or more errors in a row). The AI model's phases count as one more detector: each concern becomes a failure flag marked as the AI's, so it is never mistaken for a rule's.
+A rule that reads a run's steps and returns the failure flags it finds, each with its evidence steps, such as the rejected edits detector. The Flags panel merges flags about the same steps into one, with a severity: how many detectors (and the AI analysis) found it. The AI model's phases count as one more detector: each concern becomes a failure flag marked as the AI's, so it is never mistaken for a rule's.
 _Avoid_: Checker, analyzer, linter
 
 **Error cascade**:

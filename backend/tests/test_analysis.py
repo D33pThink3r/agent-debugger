@@ -394,9 +394,9 @@ def test_describe_phases_gives_one_line_per_phase_with_its_extras():
     text = describe_phases(PHASES)
 
     assert text == (
-        "Phase 0 [explore] steps 1-4: Reads the widget code.\n"
-        "Phase 1 [change] steps 5-11: Edits the check. Files: src/widget.py.\n"
-        "Phase 2 [verify] steps 12-20: Runs the test again. Returns to phase 1. "
+        "Phase 1 [explore] steps 1-4: Reads the widget code.\n"
+        "Phase 2 [change] steps 5-11: Edits the check. Files: src/widget.py.\n"
+        "Phase 3 [verify] steps 12-20: Runs the test again. Returns to phase 2. "
         "Loop: Same error twice."
     )
 
@@ -410,8 +410,17 @@ def test_describe_phases_shows_a_concern_and_a_single_step_phase():
     }
 
     assert describe_phases([phase]) == (
-        "Phase 0 [explore] step 3: Reads the widget code. Concern: Ignored the failing assert."
+        "Phase 1 [explore] step 3: Reads the widget code. Concern: Ignored the failing assert."
     )
+
+
+def test_describe_phases_starts_at_phase_1_and_counts_a_return_to_from_1():
+    phase = {**PHASES[0], "returns_to": 0}
+
+    text = describe_phases([phase])
+
+    assert text.startswith("Phase 1 [")
+    assert "Returns to phase 1." in text
 
 
 # build_messages
@@ -428,7 +437,7 @@ def test_build_messages_lists_the_outcome_phases_and_numbered_steps():
     content = build_messages(TASK, steps(20), PHASES, OUTCOME)[1]["content"]
 
     assert content.startswith("Task:\nFix the widget\n\nOutcome:\nJudgement: failed")
-    assert "Phases (3, numbered from 0):\nPhase 0 [explore] steps 1-4:" in content
+    assert "Phases (3, numbered from 1):\nPhase 1 [explore] steps 1-4:" in content
     assert "Steps (20):\nStep 1 [kind:" in content
 
 
@@ -456,7 +465,7 @@ def test_build_messages_cuts_a_long_task():
 # check_analysis
 
 VALID = {
-    "off_track_phase": 1,
+    "off_track_phase": 2,
     "conclusion": "  The run went off track in phase 1.  ",
     "claims": [
         {"text": " Edited the wrong file. ", "steps": [7, 3, 3]},
@@ -584,7 +593,7 @@ def test_check_analysis_accepts_an_off_track_phase_null_for_a_solved_run():
 
 
 def test_check_analysis_stores_none_for_a_solved_run_even_with_a_phase_index():
-    result = check(answer(off_track_phase=1), solved=True)
+    result = check(answer(off_track_phase=2), solved=True)
 
     assert result["off_track_phase"] is None
 
@@ -612,18 +621,37 @@ def test_check_analysis_rejects_a_null_off_track_phase_for_a_failed_run():
         check(answer(off_track_phase=None))
 
 
-def test_check_analysis_rejects_a_phase_index_past_the_last_phase():
+def test_check_analysis_stores_the_phase_number_minus_one_as_the_index():
+    assert check(answer(off_track_phase=1))["off_track_phase"] == 0
+    assert check(answer(off_track_phase=3))["off_track_phase"] == 2
+
+
+def test_check_analysis_rejects_phase_0_since_phases_are_numbered_from_1():
+    with pytest.raises(BadAnswerError) as caught:
+        check(answer(off_track_phase=0))
+
+    assert str(caught.value) == "off_track_phase is 0, but the run's phases are numbered 1 to 3"
+
+
+def test_check_analysis_rejects_a_phase_number_past_the_last_phase():
+    with pytest.raises(BadAnswerError) as caught:
+        check(answer(off_track_phase=4))
+
+    assert str(caught.value) == "off_track_phase is 4, but the run's phases are numbered 1 to 3"
+
+
+def test_check_analysis_rejects_a_phase_number_far_past_the_last_phase():
     with pytest.raises(BadAnswerError) as caught:
         check(answer(off_track_phase=7))
 
-    assert str(caught.value) == "off_track_phase is 7, but the run's phases are numbered 0 to 2"
+    assert str(caught.value) == "off_track_phase is 7, but the run's phases are numbered 1 to 3"
 
 
-def test_check_analysis_rejects_a_bool_as_a_phase_index():
+def test_check_analysis_rejects_a_bool_as_a_phase_number():
     with pytest.raises(BadAnswerError) as caught:
         check(answer(off_track_phase=True))
 
-    assert str(caught.value) == "off_track_phase is not a phase index"
+    assert str(caught.value) == "off_track_phase is not a phase number"
 
 
 def test_check_analysis_rejects_a_blank_conclusion():
@@ -678,8 +706,8 @@ def test_add_off_track_steps_is_none_for_a_solved_run():
 
 GOOD_ANSWER = json.dumps(
     {
-        "off_track_phase": 1,
-        "conclusion": "The run went off track in phase 1, where it edited the check.",
+        "off_track_phase": 2,
+        "conclusion": "The run went off track in phase 2, where it edited the check.",
         "claims": [
             {"text": "The agent edited the wrong check.", "steps": [6, 7]},
             {"text": "The test was run before the edit.", "steps": [12]},

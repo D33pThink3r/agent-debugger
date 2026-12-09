@@ -336,9 +336,11 @@ export function AenContent({
   const { lines, byLine, counts } = getOutputKeyLines(step);
 
   return (
-    // flex={1} with mt="auto" on the actions keeps them at the bottom of a card stretched
-    // to fill the band.
-    <Stack gap="sm" flex={1}>
+    // The parts go straight into the card's column (AenFrame), so mt="auto" keeps the
+    // actions at the bottom of a card stretched to fill the band, and on the run screen they
+    // can stay in view while a tall card scrolls under them (data-card-actions,
+    // RunView.module.css).
+    <>
       {diff ? (
         <EditSummary diff={diff} />
       ) : step.kind === "function_call" && step.command != null ? (
@@ -403,40 +405,38 @@ export function AenContent({
         </Stack>
       )}
       {/* The card's actions in one row; the reason opens below the row, not between them. */}
-      <Stack gap="xs" mt="auto">
-        <Group gap="xs">
-          {/* The reason is only on the page while open, so aria-controls only then. */}
-          {reason && (
-            <DisclosureButton
-              open={reasonOpen}
-              controls={reasonOpen ? reasonId : undefined}
-              onToggle={() => setReasonOpen(!reasonOpen)}
-            >
-              Reason
-            </DisclosureButton>
-          )}
-          {/* Only when the text is cut: a button that changes nothing is noise (#11,
-              decision 4). The message is always on the page, so aria-controls always. */}
-          {step.kind === "message" && messageCut && (
-            <DisclosureButton
-              open={messageOpen}
-              controls={messageId}
-              onToggle={() => setMessageOpen(!messageOpen)}
-            >
-              {messageOpen ? "Show less" : "Show more"}
-            </DisclosureButton>
-          )}
-          <FullContentButton
-            onOpenFull={onOpenFull}
-            fullContentRef={fullContentRef}
-          />
-        </Group>
-        {reason && reasonOpen && (
-          <Text id={reasonId} size="sm" style={WRAP}>
-            {reason}
-          </Text>
+      <Group gap="xs" mt="auto" data-card-actions>
+        {/* The reason is only on the page while open, so aria-controls only then. */}
+        {reason && (
+          <DisclosureButton
+            open={reasonOpen}
+            controls={reasonOpen ? reasonId : undefined}
+            onToggle={() => setReasonOpen(!reasonOpen)}
+          >
+            Reason
+          </DisclosureButton>
         )}
-      </Stack>
-    </Stack>
+        {/* Only when the text is cut: a button that changes nothing is noise (#11,
+              decision 4). The message is always on the page, so aria-controls always. */}
+        {step.kind === "message" && messageCut && (
+          <DisclosureButton
+            open={messageOpen}
+            controls={messageId}
+            onToggle={() => setMessageOpen(!messageOpen)}
+          >
+            {messageOpen ? "Show less" : "Show more"}
+          </DisclosureButton>
+        )}
+        <FullContentButton
+          onOpenFull={onOpenFull}
+          fullContentRef={fullContentRef}
+        />
+      </Group>
+      {reason && reasonOpen && (
+        <Text id={reasonId} size="sm" style={WRAP}>
+          {reason}
+        </Text>
+      )}
+    </>
   );
 }

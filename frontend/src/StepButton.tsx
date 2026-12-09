@@ -7,8 +7,7 @@ interface StepButtonProps {
   onSelectStep: (aen: number) => void;
 }
 
-// A button that selects a step, shared by the flags' evidence and the files' sources
-// (§2 consistency). The step being read is marked by aria-current and the filled style,
+// A button that selects a step, shared by the flags' evidence (§2 consistency). The step being read is marked by aria-current and the filled style,
 // not by colour alone (§1).
 export function StepButton({ aen, centre, onSelectStep }: StepButtonProps) {
   const current = aen === centre;

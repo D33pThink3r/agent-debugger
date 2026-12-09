@@ -27,6 +27,9 @@
 .row {
   flex: 1;
   min-height: var(--band-height);
+  scroll-margin-top: calc(
+    var(--app-shell-header-offset, 0px) + var(--mantine-spacing-sm)
+  );
 }
 
 /* A column of the AEN row. On a phone the card sits at the top of its slot, right under
@@ -56,6 +59,9 @@
   flex: 1;
   display: flex;
   flex-direction: column;
+  scroll-margin-top: calc(
+    var(--app-shell-header-offset, 0px) + var(--mantine-spacing-sm)
+  );
 }
 
 /* The graph page's run screen, from its title to the timeline, fills the screen under the
@@ -63,6 +69,48 @@
    panel in view, its heading and "Hide flags", so the page shows there is more below (§2
    visibility of system status). On a phone the graph keeps its own height (#47). */
 @media (min-width: $mantine-breakpoint-sm) {
+  /* The run screen does the same (Demir, #62), from its title down to the run overview: the
+     card row takes the room the screen leaves once the overview and the Flags panel's heading
+     are in view, so the row's height, and the timeline under it, stay put while stepping,
+     however tall the centre card is. A taller card scrolls inside its slot (.row's centre
+     band). On a phone the card keeps its own height and the page scrolls. */
+  .runScreen {
+    min-height: calc(
+      100dvh - var(--app-shell-header-offset, 0rem) - 2 *
+        var(--app-shell-padding, 0rem) - var(--mosaic-flags-peek)
+    );
+  }
+
+  .runScreen .row {
+    flex: 1 1 0;
+    max-height: var(--mosaic-run-row-max);
+  }
+
+  /* From its top, so a card taller than the slot scrolls from its first line instead of
+     being centred with its top cut off. */
+  .runScreen .band[data-fill] {
+    min-height: 0;
+    justify-content: flex-start;
+  }
+
+  /* The card itself scrolls, inside its own border, so its edge shows where it ends. Its
+     bottom padding moves onto its actions row, which stays in view while the rest scrolls
+     under it, so Reason and Full content are always one click away (unslop). */
+  .runScreen .band[data-fill] > * {
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 0 !important;
+  }
+
+  .runScreen .band[data-fill] [data-card-actions] {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-top: var(--mantine-spacing-xs);
+    padding-bottom: var(--mantine-spacing-md);
+    background-color: var(--mosaic-color-surface);
+  }
+
   .graphScreen {
     min-height: calc(
       100dvh - var(--app-shell-header-offset, 0rem) - 2 *
@@ -97,4 +145,19 @@
    the page, so the words that fill it are announced (§1 live updates). */
 .flagNavigation [role="status"]:empty {
   position: absolute;
+}
+
+/* On a tall monitor the row stops at a card's size (Demir, #62: "the AENs shouldn't be huge")
+   and the screen no longer fills the window, so the run overview and the Flags panel follow
+   it with no empty band between them. 72rem is about where the filling row would reach the
+   cap, so the row's height barely changes at the switch. */
+@media (min-width: $mantine-breakpoint-sm) and (min-height: 72rem) {
+  .runScreen {
+    min-height: 0;
+  }
+
+  .runScreen .row {
+    flex: none;
+    height: var(--mosaic-run-row-max);
+  }
 }

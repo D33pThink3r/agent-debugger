@@ -10,9 +10,8 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { Group, Stack, Text, Tooltip, VisuallyHidden } from "@mantine/core";
+import { Group, Text, Tooltip, VisuallyHidden } from "@mantine/core";
 import {
-  IconAlertTriangle,
   IconArrowBackUp,
   IconBug,
   IconChecklist,
@@ -33,6 +32,7 @@ import {
   type EdgeProps,
   type NodeProps,
 } from "@xyflow/react";
+import { AiConcernBadge } from "./AiConcern";
 import type { PhaseKind } from "./api";
 import type {
   ClusterArrowEdge,
@@ -40,7 +40,12 @@ import type {
   PhaseBoxNode,
   StepLineEdge,
 } from "./clusterFlow";
-import { getArrowShape } from "./clusterLayout";
+import { describeConcernPhases } from "./clusters";
+import {
+  concernHeight,
+  getArrowShape,
+  openHeaderHeight,
+} from "./clusterLayout";
 import {
   moveCentreByKey,
   undoFocusScroll,
@@ -48,7 +53,7 @@ import {
   useSpotlightIs,
 } from "./GraphNodes";
 import { getRoundedPath } from "./graphShapes";
-import { plural } from "./text";
+import { AI_CONCERN, plural } from "./text";
 import {
   CARD_ICON,
   CLUSTER_GRAPH,
@@ -172,7 +177,10 @@ export function ClusterBoxView({
       }}
       onMouseEnter={() => graph.onHover(cluster.steps[0] ?? null)}
       onMouseLeave={() => graph.onHover(null)}
-      style={open ? { height: CLUSTER_GRAPH.header } : undefined}
+      // The header is as tall as its content at the open box's width, as the layout made it.
+      style={
+        open ? { height: openHeaderHeight(cluster, width ?? 0) } : undefined
+      }
     >
       {/* Every word and icon here is hidden from screen readers: the button's name says the
           box (§1 semantics). Each row has its icon and words, so colour is never the only cue. */}
@@ -211,22 +219,67 @@ export function ClusterBoxView({
           {cluster.summary}
         </Text>
         <Group component="span" gap="xs" wrap="nowrap">
+          {/* Each item of this row stays on one line. Only the hint shortens when the box is
+              narrow, and its full text is in its title. */}
           {notes.length > 0 && (
-            <Text span size="xs" c="dimmed" lh={LINE}>
+            <Text
+              span
+              size="xs"
+              c="dimmed"
+              lh={LINE}
+              className={classes.keepWhole}
+            >
               {notes.join(" · ")}
             </Text>
           )}
           {hasConcern && (
-            <Group component="span" gap="xxs" wrap="nowrap">
-              <IconAlertTriangle {...ICON} color={MUTED_COLOR} aria-hidden />
-              {/* Regular, not medium: the phase headings are the only medium small text in
-                  the box (§2 hierarchy). */}
-              <Text span size="xs" c="dimmed" fw={WEIGHT.regular} lh={LINE}>
-                Needs checking
-              </Text>
-            </Group>
+            <span className={classes.keepWhole}>
+              <AiConcernBadge />
+            </span>
+          )}
+          {/* Which phases to check, beside the badge (§1: the words say it, not only the
+              badge). "Stage" is not used for phases (GLOSSARY.md). */}
+          {hasConcern && (
+            <Text
+              span
+              size="xs"
+              c="dimmed"
+              lh={LINE}
+              truncate
+              title={describeConcernPhases(cluster.concernPhases)}
+              style={{ minWidth: 0 }}
+            >
+              {describeConcernPhases(cluster.concernPhases)}
+            </Text>
           )}
         </Group>
+        {/* The first concern's sentence, on a line of its own (§1: the words are on the box,
+            not only in the hover). The count of the others sits after it and is never cut
+            off, so the sentence is the part that truncates. An open box leaves it out: each
+            of its phases shows its own sentence in full. */}
+        {hasConcern && !open && (
+          <Group component="span" gap={4} wrap="nowrap">
+            <Text
+              size="xs"
+              className={classes.concernInk}
+              lh={LINE}
+              truncate
+              style={{ minWidth: 0, flex: "0 1 auto" }}
+            >
+              {cluster.concerns[0]}
+            </Text>
+            {cluster.concerns.length > 1 && (
+              <Text
+                span
+                size="xs"
+                className={`${classes.concernInk} ${classes.keepWhole}`}
+                lh={LINE}
+              >
+                {`+${cluster.concerns.length - 1} more`}
+              </Text>
+            )}
+          </Group>
+        )}
       </span>
     </button>
   );
@@ -248,30 +301,13 @@ export function ClusterBoxView({
         isConnectable={false}
         className={runClasses.handle}
       />
-      {/* The concerns are one line each on hover and focus, and the button points to them for
-          screen readers too (§1: the words are there without the pointer). */}
-      {hasConcern ? (
-        <Tooltip
-          label={
-            <Stack gap="xxs">
-              {cluster.concerns.map((line, index) => (
-                <div key={index}>{line}</div>
-              ))}
-            </Stack>
-          }
-          multiline
-          w={280}
-          openDelay={TOOLTIP_DELAY}
-          events={{ hover: true, focus: true, touch: false }}
-        >
-          {button}
-        </Tooltip>
-      ) : (
-        button
-      )}
+      {/* No tooltip with the concerns: opening the box shows each phase's sentence in full
+          (Demir, #62: the tooltip only repeated it). The button points to all the concerns for
+          screen readers (§1: the words are there without the pointer). */}
+      {button}
       {hasConcern && (
         <VisuallyHidden id={concernId}>
-          {cluster.concerns.join(" ")}
+          {`${AI_CONCERN}: ${cluster.concerns.join(" ")}`}
         </VisuallyHidden>
       )}
       <Handle
@@ -335,40 +371,28 @@ export function PhaseBoxView({ data, width, height }: NodeProps<PhaseBoxNode>) {
     );
   }
 
-  // A phase with a concern says so on its heading row, as the box does; the sentence is on hover.
-  // Regular weight, so the heading stays the only medium small text (§2 hierarchy).
+  // A phase with a concern says so on its heading row, as the box does, with the sentence under
+  // the heading (§1: the words are on the phase, not only in the hover). The sentence is in full,
+  // so the badge needs no hover.
   let concernBadge: ReactNode = null;
   if (phase.concern !== null) {
-    const flag = (
-      <Group
-        component="span"
-        gap="xxs"
-        wrap="nowrap"
-        className={classes.phaseBadge}
-      >
-        <IconAlertTriangle {...ICON} color={MUTED_COLOR} aria-hidden />
-        <Text span size="xs" c="dimmed" fw={WEIGHT.regular} lh={LINE}>
-          Needs checking
-        </Text>
-      </Group>
-    );
     concernBadge = (
-      <Tooltip
-        label={phase.concern}
-        multiline
-        w={280}
-        openDelay={TOOLTIP_DELAY}
-        events={{ hover: true, focus: false, touch: false }}
-      >
-        {flag}
-      </Tooltip>
+      <span className={classes.phaseBadge}>
+        <AiConcernBadge />
+      </span>
     );
   }
+
+  // The sentence is hidden from screen readers below, so the group's name carries it once.
+  const name =
+    phase.concern === null
+      ? phase.label
+      : `${phase.label}, ${AI_CONCERN}: ${phase.concern}`;
 
   return (
     <div
       role="group"
-      aria-label={phase.label}
+      aria-label={name}
       className={classes.phase}
       style={{ width, height }}
     >
@@ -387,6 +411,19 @@ export function PhaseBoxView({ data, width, height }: NodeProps<PhaseBoxNode>) {
           </Group>
         )}
       </div>
+      {phase.concern !== null && (
+        <div
+          className={classes.phaseConcern}
+          style={{ height: concernHeight(phase.concern, width ?? 0) }}
+          aria-hidden
+        >
+          {/* The whole sentence wraps in its box, so nothing is cut off (§1: the words are
+              all on screen). The box's height comes from the same width. */}
+          <Text size="xs" className={classes.concernInk} lh={LINE}>
+            {phase.concern}
+          </Text>
+        </div>
+      )}
     </div>
   );
 }

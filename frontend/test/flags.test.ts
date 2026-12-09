@@ -3,6 +3,7 @@ import type { Flag } from "../src/api";
 import {
   compareFlagStarts,
   describeFlagSteps,
+  describeStepNumbers,
   flagLabel,
   flagLabelInText,
   isAiFlag,
@@ -33,31 +34,36 @@ it("names a flag's steps as a range only when they are consecutive", () => {
   );
 });
 
-it("puts a streak's parent before the streak at the same start", () => {
-  const streak = { ...flag([0, 1, 2]), detector: "error_streak" };
+it("orders flags by their first step, then by id", () => {
   const cascade = { ...flag([0, 1, 2, 9]), id: 2 };
   const rejected = { ...flag([0, 1, 2]), id: 3, detector: "rejected_edits" };
+  const later = { ...flag([4]), id: 1 };
 
-  expect([streak, cascade, rejected].sort(compareFlagStarts)).toEqual([
-    rejected,
+  expect([later, rejected, cascade].sort(compareFlagStarts)).toEqual([
     cascade,
-    streak,
+    rejected,
+    later,
   ]);
+});
+
+it("names a claim's steps as a range when they are consecutive", () => {
+  expect(describeStepNumbers([16, 17, 18, 19])).toBe("Steps 16 to 19");
+  expect(describeStepNumbers([13, 15])).toBe("Steps 13 and 15");
 });
 
 it("names an AI concern as its own detector, and only that one", () => {
   const concern = { ...flag([3]), detector: "ai_phases" };
-  const streak = { ...flag([3]), detector: "error_streak" };
+  const rejected = { ...flag([3]), detector: "rejected_edits" };
   expect(isAiFlag(concern)).toBe(true);
-  expect(isAiFlag(streak)).toBe(false);
+  expect(isAiFlag(rejected)).toBe(false);
   expect(flagLabel(concern)).toBe("AI concern");
-  expect(flagLabel(streak)).toBe("Error streak");
+  expect(flagLabel(rejected)).toBe("Rejected edits");
 });
 
 it("lower-cases a rule's label inside a sentence, but keeps AI", () => {
   const concern = { ...flag([3]), detector: "ai_phases" };
-  const streak = { ...flag([3]), detector: "error_streak" };
-  expect(flagLabelInText(streak)).toBe("error streak");
+  const rejected = { ...flag([3]), detector: "rejected_edits" };
+  expect(flagLabelInText(rejected)).toBe("rejected edits");
   expect(flagLabelInText(concern)).toBe("AI concern");
 });
 

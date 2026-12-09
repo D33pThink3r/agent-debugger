@@ -133,6 +133,12 @@ export const theme = createTheme({
     // token, so changing the hover doesn't change the badge. In CSS as
     // --mosaic-color-unknown-tint.
     unknownTint: "rgba(20, 20, 19, 0.04)",
+    // An AI concern (GLOSSARY: Concern): its ink, ochre, 5.3:1 on coral.0, 5.9:1 on white and
+    // 5.4:1 on the wash below (§1 contrast). Not red, which means an error result (§2
+    // consistency). In CSS as --mosaic-color-concern.
+    concern: "#8A5A00",
+    // The background of the AI concern badge, in CSS as --mosaic-color-concern-wash.
+    concernWash: "#FDF3D7",
     // A control that can't be used right now, such as Previous on the first step. In CSS
     // as --mosaic-disabled-opacity.
     disabledOpacity: 0.5,
@@ -181,6 +187,9 @@ export const theme = createTheme({
     // page's bottom padding. In CSS as --mosaic-flags-peek.
     flagsPeek:
       "calc(1.625rem * var(--mantine-scale) + 2 * var(--mantine-spacing-md) + 2 * var(--mosaic-border-width))",
+    // The tallest the run screen's card row grows (Demir, #62: "the AENs shouldn't be huge"),
+    // in CSS as --mosaic-run-row-max. Taller cards scroll inside their slot.
+    runRowMax: "30rem",
     // The comparison's middle column (#20), between Run A's and Run B's cards: on a phone
     // only the row's icon, from sm its word under it. In CSS as --mosaic-comparison-mark and
     // --mosaic-comparison-mark-wide.
@@ -244,6 +253,7 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mosaic-login-width": theme.other.loginWidth,
     "--mosaic-login-offset": theme.other.loginOffset,
     "--mosaic-flags-peek": theme.other.flagsPeek,
+    "--mosaic-run-row-max": theme.other.runRowMax,
     "--mosaic-comparison-mark": theme.other.comparisonMark.phone,
     "--mosaic-comparison-mark-wide": theme.other.comparisonMark.wide,
     "--mosaic-divergence-ink": theme.other.divergence.ink,
@@ -260,6 +270,8 @@ export const resolver: CSSVariablesResolver = (theme) => ({
     "--mosaic-color-silhouette": theme.other.silhouette,
     "--mosaic-color-unknown": theme.other.unknownInk,
     "--mosaic-color-unknown-tint": theme.other.unknownTint,
+    "--mosaic-color-concern": theme.other.concern,
+    "--mosaic-color-concern-wash": theme.other.concernWash,
     "--mosaic-color-surface": theme.other.surface,
     "--mosaic-color-drop-border": theme.other.dropBorder,
     // A diff line: the line's wash, its +/- sign, and the stronger mark on its changed words.
@@ -322,10 +334,26 @@ export const SECONDARY_BUTTON = {
   fw: WEIGHT.medium,
 } as const;
 export const MUTED_ICON = { ...ICON, color: MUTED_COLOR } as const;
+// A merged flag's severity marks (#62): bold and larger than ICON, like a warning sign, so
+// three narrow exclamation marks read at a glance. The unlit ones are text ink faded to
+// `faded` (§1: the words "Found by N sources" beside them carry the level, not the marks).
+export const SEVERITY_MARK = { size: 24, stroke: 3.25, faded: 0.25 } as const;
+// The lit marks' colour by level (Demir, #62): one lit mark yellow, two orange, all three
+// red, each at least 3:1 on the panel (§1 non-text contrast: 3.4, 3.3 and the error red). The
+// orange is a bright one, hue 30, kept apart from the rust-coral of the links (hue 15).
+// The level is in words too ("Found by 2 sources"), so it never rests on the colour (§1).
+export const SEVERITY_COLORS = {
+  1: "#B58100",
+  2: "#D9730D",
+  3: "var(--mantine-color-negative-7)",
+} as const;
 // The arrows and Previous/Next buttons use a slightly larger icon.
 export const NAV_ICON = { size: 18, stroke: 1.5 } as const;
 // The kind and result icons in an AEN card's header and details.
 export const CARD_ICON = { size: 18, stroke: 1.5 } as const;
+// An icon beside an 18px panel heading ("AI analysis", a flag's heading): the heading's size,
+// so it doesn't look shrunk next to it (unslop, #62).
+export const HEADING_ICON = { size: 18, stroke: 1.5 } as const;
 // The large icon that marks the dropzone in the import popup.
 export const DROP_ICON = { size: 32, stroke: 1.5 } as const;
 // The colours of a result (design-principles.md, run screen decisions): success or a solved
@@ -504,20 +532,46 @@ export const GRAPH = {
 // The cluster graph (#59), in px: a run's boxes of phases and steps, laid out left to right.
 // Each value is used by clusterLayout.ts; the look is tuned later (#64).
 export const CLUSTER_GRAPH = {
-  // A closed cluster box: its width and height.
+  // A closed cluster box: its width and height. Every box is this tall, so the layout stays
+  // simple: 20 px more than before, for the first concern's sentence.
   boxWidth: 264,
-  boxHeight: 128,
+  boxHeight: 148,
   // How long opening or closing a box takes, in ms: the picture glides to its new place over
   // this time, and at once under reduced motion (useMotion, §1 motion).
   openMs: 250,
   // The space inside a cluster box and inside a phase box, on every side.
   pad: 12,
-  // An open cluster box keeps its closed content (the first 112 px) at its top. It fits a
-  // two-line summary plus the counts row, which the browser makes taller than the sum of the
-  // parts; a one-line summary leaves a small empty band, accepted.
-  header: 112,
+  // An open cluster box keeps its closed content at its top, without the concern sentence, since
+  // each phase shows its own in full. Its height fits that content (openHeaderHeight in
+  // clusterLayout.ts), so a box with a one-line summary and no notes has no empty band, and the
+  // first phase box never touches the "AI concern" badge (Demir, #62). Measured in the browser:
+  header: {
+    top: 51, // the heading and the files, down to the summary
+    fontPx: 14, // the summary's size: Mantine's sm text size
+    // A safe over-estimate of a 14 px character's average width, so a line is never missed.
+    // Only used where the text can't be measured (textLines.ts), as in the tests.
+    charPx: 7.6,
+    linePx: 18.2, // one line of the summary, which shows at most two
+    inset: 20, // the summary's width is the box's less its padding and borders
+    notes: 29, // the returns, loops and "AI concern" row, with the gap above it
+    gap: 12, // under the content, before the first phase box
+  },
   // A phase box's heading line, above its steps.
   phaseHeader: 28,
+  // A phase box's concern sentence, under its heading line, when it has one. It wraps to as
+  // many lines as its box is wide, so its height comes from concernHeight (clusterLayout.ts)
+  // with these values, in px.
+  concern: {
+    fontPx: 12, // Mantine's xs text size
+    // A safe over-estimate of a 12 px character's average width, so a line never spills.
+    // Only used where the text can't be measured (textLines.ts), as in the tests.
+    charPx: 6.6,
+    linePx: 15.6, // 12 px text at line-height 1.3 (LINE in ClusterNodes.tsx)
+    pad: 8, // the line's padding on each side: Mantine's xs spacing (0.5rem)
+    // The room under the text, for the centre's ring (5 px outside a step) and the step's
+    // focus outline, so neither covers the words.
+    clearance: 8,
+  },
   // The gap between two phase boxes stacked in one cluster box.
   phaseGap: 12,
   // How many steps sit in one row of a phase box's grid.

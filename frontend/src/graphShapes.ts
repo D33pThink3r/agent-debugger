@@ -47,9 +47,9 @@ interface ViewInput {
 }
 
 // The graph point to put in the frame's middle: the centre AEN in the middle of the frame, but
-// never empty room the run doesn't fill. Sideways the view stops at the first and last AEN (a
-// run narrower than the view starts at the left), and up and down at the top and bottom of the
-// run, or centres all of it while it fits.
+// never empty room the run doesn't fill. Sideways the view stops at the first and last AEN, and
+// up and down at the top and bottom of the run. A run narrower or shorter than the view is
+// centred in it (Demir, #62: a short run at the left left most of the graph page empty).
 export function getViewCentre({
   zoom,
   frame,
@@ -61,7 +61,7 @@ export function getViewCentre({
   const minX = -pad + frame.width / 2 / zoom;
   const maxX = runWidth + pad - frame.width / 2 / zoom;
   const centredX = node.left + node.width / 2;
-  const x = maxX < minX ? minX : clamp(centredX, minX, maxX);
+  const x = maxX < minX ? runWidth / 2 : clamp(centredX, minX, maxX);
   const halfView = frame.height / 2 / zoom;
   const y =
     runHeight * zoom <= frame.height

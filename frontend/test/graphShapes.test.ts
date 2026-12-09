@@ -86,7 +86,7 @@ describe("getViewCentre", () => {
     expect((left + right) / 2).toBeCloseTo(frame.width / 2);
   });
 
-  it("shows the whole run, starting at the left, when it fits", () => {
+  it("shows the whole run, centred, when it fits", () => {
     const runWidth = 600;
     const runHeight = 300;
     const zoom = getFitZoom(
@@ -101,10 +101,11 @@ describe("getViewCentre", () => {
       runHeight,
       node: { left: 0, top: 40, width: 100, height: 50 },
     });
-    expect(toScreen(-pad, view.x, zoom, frame.width)).toBeCloseTo(0);
-    expect(
-      toScreen(runWidth + pad, view.x, zoom, frame.width),
-    ).toBeLessThanOrEqual(frame.width + 1e-9);
+    // The room left of the run equals the room right of it.
+    const left = toScreen(0, view.x, zoom, frame.width);
+    const right = toScreen(runWidth, view.x, zoom, frame.width);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left).toBeCloseTo(frame.width - right);
     expect(toScreen(0, view.y, zoom, frame.height)).toBeGreaterThanOrEqual(0);
     expect(toScreen(runHeight, view.y, zoom, frame.height)).toBeLessThanOrEqual(
       frame.height,

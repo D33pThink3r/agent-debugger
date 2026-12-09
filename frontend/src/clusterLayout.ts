@@ -7,6 +7,7 @@ import {
   type ClusterGraph,
   type ClusterInfo,
 } from "./clusters";
+import { countLines } from "./textLines";
 import { CLUSTER_GRAPH, GRAPH } from "./theme";
 
 // The layout engine. One instance is enough for the whole page.
@@ -56,14 +57,50 @@ export interface ClusterLayout {
   bounds: Rect;
 }
 
-// The height of one phase box in an open cluster box, in px: its heading, its rows of steps,
-// and the padding under them.
-function phaseHeight(steps: number, cols: number): number {
+// The height of a phase's concern sentence, in px, in a phase box `width` px wide. The sentence
+// wraps to as many lines as the text width needs, then leaves the clearance under them. A
+// phase with no concern has no line, so 0.
+export function concernHeight(concern: string | null, width: number): number {
+  if (concern === null) return 0;
+  const { fontPx, charPx, linePx, pad, clearance } = CLUSTER_GRAPH.concern;
+  // Measured in the page's font (textLines.ts).
+  const lines = countLines(concern, fontPx, width - pad * 2, charPx);
+  return lines * linePx + clearance;
+}
+
+// The height of an open cluster box's header, in px, in a box `width` px wide: its heading and
+// files, its summary's lines (one or two, as many as the width needs), the notes row when the
+// box has returns, loops or a concern, and a gap before the first phase box. The header is as
+// tall as its content, so a short header leaves no empty band (#62).
+export function openHeaderHeight(
+  cluster: Pick<ClusterInfo, "summary" | "returns" | "loops" | "concerns">,
+  width: number,
+): number {
+  const { top, fontPx, charPx, linePx, inset, notes, gap } =
+    CLUSTER_GRAPH.header;
+  // Measured in the page's font (textLines.ts), clamped to two lines.
+  const lines = Math.min(
+    2,
+    countLines(cluster.summary, fontPx, width - inset, charPx),
+  );
+  const hasNotes =
+    cluster.returns > 0 || cluster.loops > 0 || cluster.concerns.length > 0;
+  return top + lines * linePx + (hasNotes ? notes : 0) + gap;
+}
+
+// The height of one phase box in an open cluster box, in px: its heading, its concern's
+// lines when it has a concern (`concernPx`, from concernHeight), its rows of steps, and the
+// padding under them.
+function phaseHeight(steps: number, cols: number, concernPx: number): number {
   const { phaseHeader, pad, stepGap } = CLUSTER_GRAPH;
   const { nodeHeight } = GRAPH;
   const rows = Math.ceil(steps / cols);
   return (
-    phaseHeader + rows * nodeHeight + Math.max(rows - 1, 0) * stepGap + pad
+    phaseHeader +
+    concernPx +
+    rows * nodeHeight +
+    Math.max(rows - 1, 0) * stepGap +
+    pad
   );
 }
 
@@ -71,7 +108,7 @@ function phaseHeight(steps: number, cols: number): number {
 // steps in a grid in run order, and the box as big as they need.
 // Phases of one cluster all share one width, so the box looks tidy.
 export function getOpenBox(cluster: ClusterInfo, graph: ClusterGraph): OpenBox {
-  const { boxWidth, pad, header, phaseGap, columns, stepGap, phaseHeader } =
+  const { boxWidth, pad, phaseGap, columns, stepGap, phaseHeader } =
     CLUSTER_GRAPH;
   const { nodeWidth, nodeHeight } = GRAPH;
 
@@ -81,13 +118,20 @@ export function getOpenBox(cluster: ClusterInfo, graph: ClusterGraph): OpenBox {
   const widest = Math.max(0, ...phases.map((phase) => phase.steps.length));
   const cols = Math.max(1, Math.min(columns, widest));
   const phaseWidth = pad * 2 + cols * nodeWidth + (cols - 1) * stepGap;
+  const width = Math.max(boxWidth, pad * 2 + phaseWidth);
+  // The closed content sits on top, as tall as it is at this width.
+  const header = openHeaderHeight(cluster, width);
 
   const phaseBoxes: OpenBox["phaseBoxes"] = [];
   const steps: OpenBox["steps"] = [];
   let stacked = 0;
   phases.forEach((phase, k) => {
-    const height = phaseHeight(phase.steps.length, cols);
+    // Every phase box is phaseWidth wide, so a sentence wraps the same way it shows.
+    const sentence = concernHeight(phase.concern, phaseWidth);
+    const height = phaseHeight(phase.steps.length, cols, sentence);
     const y = header + stacked + k * phaseGap;
+    // A phase with a concern has its sentence's lines under the heading, so its steps sit lower.
+    const stepsTop = y + phaseHeader + sentence;
     phaseBoxes.push({
       phase: phase.index,
       x: pad,
@@ -99,7 +143,7 @@ export function getOpenBox(cluster: ClusterInfo, graph: ClusterGraph): OpenBox {
       steps.push({
         index,
         x: pad + pad + (j % cols) * (nodeWidth + stepGap),
-        y: y + phaseHeader + Math.floor(j / cols) * (nodeHeight + stepGap),
+        y: stepsTop + Math.floor(j / cols) * (nodeHeight + stepGap),
       });
     });
     stacked += height;
@@ -111,7 +155,7 @@ export function getOpenBox(cluster: ClusterInfo, graph: ClusterGraph): OpenBox {
         phaseBoxes[phaseBoxes.length - 1].height
       : header;
   return {
-    width: Math.max(boxWidth, pad * 2 + phaseWidth),
+    width,
     height: bottom + pad,
     phaseBoxes,
     steps,

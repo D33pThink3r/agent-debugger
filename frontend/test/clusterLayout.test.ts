@@ -3,11 +3,13 @@ import type { RunPhases } from "../src/api";
 import {
   assembleLayout,
   type BasePositions,
+  concernHeight,
   expandPositions,
   getArrowShape,
   getArrowWidth,
   getOpenBox,
   getSplinePoints,
+  openHeaderHeight,
   interpolatePositions,
   layoutOverview,
   offsetPolyline,
@@ -35,6 +37,56 @@ const run1Graph = getClusterGraph(run1, 37) as ClusterGraph;
 const run2Graph = getClusterGraph(run2, 18) as ClusterGraph;
 const sweChatGraph = getClusterGraph(sweChat, 245) as ClusterGraph;
 
+describe("concernHeight", () => {
+  const {
+    linePx: concernLinePx,
+    clearance: concernClearance,
+    pad: concernPad,
+  } = CLUSTER_GRAPH.concern;
+
+  it("is 0 for a phase with no concern", () => {
+    expect(concernHeight(null, 620)).toBe(0);
+  });
+
+  it("is one line and the clearance for a short sentence", () => {
+    expect(concernHeight("Edits the wrong file.", 620)).toBeCloseTo(
+      concernLinePx + concernClearance,
+    );
+  });
+
+  it("is three lines and the clearance for a sentence three times the text width", () => {
+    // The text width is the box's width less the padding on both sides: 116 - 16 = 100 px.
+    // 45 characters at 6.6 px each is 297 px, so three lines.
+    const width = 100 + 2 * concernPad;
+    expect(concernHeight("a".repeat(45), width)).toBeCloseTo(
+      3 * concernLinePx + concernClearance,
+    );
+  });
+});
+
+describe("openHeaderHeight", () => {
+  const { top, linePx, notes, gap } = CLUSTER_GRAPH.header;
+  const plain = { summary: "Read cli.py.", returns: 0, loops: 0, concerns: [] };
+
+  it("fits a one-line summary with no notes, so no empty band is left", () => {
+    expect(openHeaderHeight(plain, 644)).toBeCloseTo(top + linePx + gap);
+  });
+
+  it("adds the notes row for a box with a return or a concern", () => {
+    expect(openHeaderHeight({ ...plain, returns: 1 }, 644)).toBeCloseTo(
+      top + linePx + notes + gap,
+    );
+    expect(
+      openHeaderHeight({ ...plain, concerns: ["Edits the wrong file."] }, 644),
+    ).toBeCloseTo(top + linePx + notes + gap);
+  });
+
+  it("gives a summary too long for one line two lines, never more", () => {
+    const long = { ...plain, summary: "a".repeat(400) };
+    expect(openHeaderHeight(long, 264)).toBeCloseTo(top + 2 * linePx + gap);
+  });
+});
+
 describe("getOpenBox", () => {
   const cluster = run2Graph.clusters[0];
   const box = getOpenBox(cluster, run2Graph);
@@ -46,37 +98,38 @@ describe("getOpenBox", () => {
   });
 
   it("grows the box to fit its phase boxes", () => {
-    // 620 + 2 * 12 = 644, wider than the closed box's 264.
+    // 620 + 2 * 12 = 644, wider than the closed box's 264. The closed content is 128.4 px tall
+    // (openHeaderHeight: a two-line summary and the notes row, without the concern line), and
+    // phase 0's concern wraps to two lines (39.2 px, from concernHeight), so the height is 503.6.
     expect(box.width).toBe(644);
-    expect(box.height).toBe(448);
+    expect(box.height).toBeCloseTo(503.6);
   });
 
   it("stacks the phase boxes under the closed content, with a gap", () => {
-    expect(box.phaseBoxes[0]).toEqual({
-      phase: 0,
-      x: 12,
-      y: 112,
-      width: 620,
-      height: 220,
-    });
-    expect(box.phaseBoxes[1]).toEqual({
-      phase: 3,
-      x: 12,
-      y: 344,
-      width: 620,
-      height: 92,
-    });
+    // Phase 0's sentence takes 39.2 px, so its box is 259.2 px tall.
+    const [first, second] = box.phaseBoxes;
+    expect(first.phase).toBe(0);
+    expect(first.x).toBe(12);
+    expect(first.y).toBeCloseTo(128.4);
+    expect(first.width).toBe(620);
+    expect(first.height).toBeCloseTo(259.2);
+    expect(second.phase).toBe(3);
+    expect(second.x).toBe(12);
+    expect(second.y).toBeCloseTo(399.6);
+    expect(second.width).toBe(620);
+    expect(second.height).toBe(92);
   });
 
   it("places each step in a grid in run order, 4 per row", () => {
-    // Step 15 is the first step of phase 3.
+    // Step 15 is the first step of phase 3, which has no concern: its heading row is 28 px.
     const step15 = box.steps.find((step) => step.index === 15)!;
     expect(step15.x).toBe(24);
-    expect(step15.y).toBe(372);
-    // Step 6 is the sixth step of phase 0: column 1, row 1.
+    expect(step15.y).toBeCloseTo(427.6);
+    // Step 6 is the sixth step of phase 0: column 1, row 1. Phase 0's concern lines sit
+    // under its heading, so its steps start 39.2 px lower than the heading's bottom.
     const step6 = box.steps.find((step) => step.index === 6)!;
     expect(step6.x).toBe(176);
-    expect(step6.y).toBe(204);
+    expect(step6.y).toBeCloseTo(259.6);
   });
 
   it("gives one position for every step in the cluster", () => {

@@ -7,6 +7,7 @@ import {
 } from "@tabler/icons-react";
 import { getStepTitle, stepNumber } from "./aens";
 import type { Flag, OutcomeSummary } from "./api";
+import type { Finding } from "./findings";
 import { flagEntryId, flagLabelInText } from "./flags";
 import { StatusLine } from "./StatusLine";
 import {
@@ -37,10 +38,11 @@ const STATE_MESSAGES: Partial<Record<FlagNavigationState, string>> = {
 };
 
 interface FlagNavigationProps {
-  previous: Flag | undefined;
-  next: Flag | undefined;
+  // The merged flags before and after the centre (findings.ts, #62).
+  previous: Finding | undefined;
+  next: Finding | undefined;
   state: FlagNavigationState;
-  onSelect: (flag: Flag) => void;
+  onSelect: (finding: Finding) => void;
   // The run's starting point (StartHere), in the same row, so it adds no row of its own
   // when the outcome arrives after the run (§4 CLS).
   children?: ReactNode;
@@ -59,7 +61,7 @@ export function FlagNavigation({
   // a keyboard user's focus stays on Next flag after jumping to the last finding instead of
   // dropping to the page (§1 focus). Without any, both are plainly disabled.
   const navigable = state === "navigable";
-  function disabledProps(target: Flag | undefined) {
+  function disabledProps(target: Finding | undefined) {
     if (target) return {};
     return navigable
       ? { "data-disabled": true, "aria-disabled": true }
@@ -175,6 +177,9 @@ export function StepFlags({
               <Anchor
                 href={`#${flagEntryId(flag.id)}`}
                 size="sm"
+                // Always underlined, so a link never reads as one of the coloured severity
+                // marks near it (unslop, #62).
+                underline="always"
                 mih={TARGET_SIZE}
                 style={{ display: "inline-flex", alignItems: "center" }}
                 fw={selected?.id === flag.id ? WEIGHT.strong : undefined}
