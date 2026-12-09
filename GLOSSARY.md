@@ -143,17 +143,17 @@ _Avoid_: Thumb, cursor, handle
 The two panels under the timeline on the run screen (not on the graph page): the run's steps counted by result, and its AENs counted by kind. Where the centre step sits in the run is on its card ("Step 62 of 155").
 _Avoid_: Run summary, stats, dashboard
 
-**Provenance graph**:
-The graph page's view of a run (`/runs/<id>/graph`, reached with the run screen's "Graph" button): one node per AEN, left to right in run order, in one lane per file the run works on, plus a Run lane for the task and the steps that touch no file. Selecting a node makes it the centre AEN, which the address keeps as `?step=N` on both pages.
-_Avoid_: Flow chart, DAG, tree
+**Cluster graph**:
+The graph page's view of a run (`/runs/<id>/graph`, reached with the run screen's "Graph" button): one box per cluster, left to right in run order, from the phases the AI finds, with the task as a node left of the first box. Opening a box shows its phases and their steps. Selecting a step makes it the centre AEN, which the address keeps as `?step=N` on both pages. Formerly the provenance graph (one lane per file), replaced in #59.
+_Avoid_: Provenance graph, flow chart, DAG, tree
 
-**Lane**:
-A row of the provenance graph: one per file the run works on, in the order the run first touches them, and the Run lane on top for the task and the steps that touch no file. The lane names stay in a column on the left.
-_Avoid_: Row, track, swimlane (in the UI)
+**Arrow**:
+A line between two boxes of the cluster graph, for each move from one cluster to another between consecutive phases. Its style tells the move apart: a first visit (normal), a return (into a cluster already visited), or a loop (dashed). Thicker when the move was passed more often.
+_Avoid_: Edge, link, dependency (in the UI)
 
-**File link**:
-An arrow in the provenance graph from the step that last changed a file (an applied edit, or a created file) to a later step that works on that file. It shows which change a step builds on.
-_Avoid_: Dependency, data flow, edge (in the UI)
+**Track**:
+One of several arrows between the same two boxes, either direction, drawn side by side along one route, like the lanes of a two-lane road.
+_Avoid_: Lane (that was a file's row in the retired provenance graph)
 
 **Run sidebar**:
 The panel left of the run screen and the graph page that lists every imported run, newest first, and marks the open one. Choosing a run opens it in place, on the same page. Its toggle sits at the far left of the navbar; closed, the sidebar takes no room. The run library has none, since it lists the runs itself.

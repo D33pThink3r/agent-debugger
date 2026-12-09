@@ -1,83 +1,102 @@
 import {
-  createContext,
-  use,
   useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
-  type FocusEvent,
-  type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from "react";
-import { Box, Group, Text } from "@mantine/core";
-import { clamp, useElementSize } from "@mantine/hooks";
+import { Box, Button, Group, Text } from "@mantine/core";
+import { useElementSize } from "@mantine/hooks";
+import { IconRefresh } from "@tabler/icons-react";
 import {
   ControlButton,
   Controls,
-  getBezierPath,
-  Handle,
-  Position,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
   useReactFlowStoreApi,
   useViewportStore,
-  type Edge,
-  type EdgeProps,
-  type Node,
-  type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { getAenTitle, type Aen } from "./aens";
+import type { Aen } from "./aens";
+import type { RunPhases } from "./api";
+import {
+  getClusterGraph,
+  type ArrowStyle,
+  type ClusterGraph,
+} from "./clusters";
+import {
+  getClusterFlow,
+  type ClusterFlowEdge,
+  type ClusterFlowNode,
+} from "./clusterFlow";
+import {
+  assembleLayout,
+  expandPositions,
+  getArrowShape,
+  getArrowWidth,
+  interpolatePositions,
+  layoutOverview,
+  type BasePositions,
+  type ClusterLayout,
+  type ExpandedPositions,
+  type Rect,
+} from "./clusterLayout";
+import {
+  getClusterFitZoom,
+  getClusterViewCentre,
+  getNodeRect,
+  getPanExtent,
+} from "./clusterView";
+import {
+  ClusterArrowView,
+  ClusterBoxView,
+  PhaseBoxView,
+  StepLineView,
+} from "./ClusterNodes";
+import clusterClasses from "./ClusterNodes.module.css";
+import { ErrorMessage } from "./ErrorMessage";
 import GraphFilters, { FilterMenu, MatchCount } from "./GraphFilters";
-import { LaneBand, LaneLabels } from "./GraphLanes";
 import GraphMinimap from "./GraphMinimap";
 import {
   getAvailableChips,
   getDimmed,
-  getLaneStepCounts,
-  isEdgeDimmed,
-  isEdgeOutsideLane,
-  isOutsideLane,
+  isHighlightOn,
   NO_HIGHLIGHT,
   type Highlight,
 } from "./graphHighlight";
+import { toScreen } from "./graphShapes";
 import {
-  getArrowhead,
-  getFitZoom,
-  getNodeX,
-  getNodeY,
-  getRunWidth,
-  getViewCentre,
-  getViewExtent,
-  toScreen,
-  type ViewBounds,
-} from "./graphShapes";
+  AenNodeView,
+  createSpotlight,
+  GraphContext,
+  type GraphState,
+} from "./GraphNodes";
+import { useLoginState } from "./loginStore";
 import { useMotion } from "./hooks";
 import type { HoverStore } from "./hoverStore";
-import { getProvenance, type AenFile, type Provenance } from "./provenance";
+import PhasesPanel from "./PhasesPanel";
+import { isSearchRunning } from "./phasesView";
 import { getRunStats } from "./runStats";
-import { createStore, useStoreSelector, type Store } from "./store";
-import { KINDS } from "./stepKinds";
-import { getResult, RESULT_STYLES } from "./stepResults";
+import { StatusLine } from "./StatusLine";
 import {
-  CARD_BORDER,
-  CARD_ICON,
+  CLUSTER_GRAPH,
   GRAPH,
-  HAIRLINE_INK,
-  MUTED_COLOR,
+  MUTED_ICON,
   NAV_ICON,
+  ROW_BUTTON,
+  SECONDARY_BUTTON,
   TOUCH_TARGET_SIZE,
-  WEIGHT,
 } from "./theme";
+import { usePhases } from "./usePhases";
 import classes from "./RunGraph.module.css";
 
 interface RunGraphProps {
   aens: Aen[];
+  runId: number; // the run's id, for its phases (usePhases)
   centre: number; // the centre AEN's index, shared with the cards and the timeline
   hover: HoverStore; // the AEN under the pointer, here or on the timeline
   onSelect: (index: number) => void;
@@ -93,429 +112,35 @@ interface RunGraphProps {
   compact: { start: ReactNode; notice: ReactNode } | null;
 }
 
-interface AenNodeData extends Record<string, unknown> {
-  aen: Aen;
-  index: number;
-  label: string; // what screen readers hear
-  lane: number;
-  chipDimmed: boolean; // left out by the chips (#51); a highlighted lane is in the spotlight
-}
-
-type AenNode = Node<AenNodeData, "aen">;
-
-// "Comes next", or a file link.
-type EdgeVariant = "order" | "link";
-
-interface ProvenanceEdgeData extends Record<string, unknown> {
-  variant: EdgeVariant;
-  routed: boolean; // a link that skips a column, drawn through the gaps between nodes
-  current: boolean; // a link to or from the centre AEN
-  chipDimmed: boolean; // either end is left out by the chips (#51)
-  lanes: [number, number]; // the lanes of its two ends
-}
-
-type ProvenanceEdge = Edge<ProvenanceEdgeData, "provenance">;
-
-// The centre AEN, the hovered one and the highlighted lane (#51), which change on every
-// step, on every move of the pointer over the timeline and over the lane names. Each node
-// and edge reads only whether it is one of them, so a change re-renders only what it
-// touches, not the whole run (§4 browser performance: a run of hundreds of steps lagged on
-// every hover).
-interface Spotlight {
-  centre: number;
-  hovered: number | null;
-  lane: number | null;
-}
-
-type SpotlightStore = Store<Spotlight>;
-
-function createSpotlight(initial: Spotlight): SpotlightStore {
-  return createStore(
-    initial,
-    (a, b) =>
-      a.centre === b.centre && a.hovered === b.hovered && a.lane === b.lane,
-  );
-}
-
-// Whether the spotlight is on this node or edge in some way. A yes or no, so it re-renders
-// only when the answer changes.
-function useSpotlightIs(
-  store: SpotlightStore,
-  test: (spotlight: Spotlight) => boolean,
-): boolean {
-  return useStoreSelector(store, test);
-}
-
-// What every node needs but no node owns: the centre, the hovered AEN and the highlighted
-// lane (spotlight), and what a node can do to them. Everything but the spotlight stays the same object, so a new
-// step doesn't re-render every node through it.
-interface GraphState {
-  spotlight: SpotlightStore;
-  total: number;
-  onSelect: (index: number) => void;
-  onHover: (index: number | null) => void;
-  onOpenFull: () => void;
-  centreNodeRef: RefObject<HTMLButtonElement | null>;
-  // Pans to the centre AEN if it is out of view, such as when Tab lands on it.
-  revealCentre: () => void;
-  // Set by a key press on a node, so the next centre node takes the focus; a click on the
-  // timeline doesn't move the focus into the graph.
-  focusNext: RefObject<boolean>;
-}
-
-const GraphContext = createContext<GraphState | null>(null);
-
-function useGraph(): GraphState {
-  const graph = use(GraphContext);
-  if (graph === null) throw new Error("A graph node needs its GraphCanvas");
-  return graph;
-}
-
-// The top of an AEN's node: the top of its lane.
-function getAenY(provenance: Provenance, index: number): number {
-  return getNodeY(provenance.laneOf[index]);
-}
-
-// The bottom of the last lane and the room under it, in the graph's px.
-function getLanesBottom(provenance: Provenance): number {
-  return getNodeY(provenance.lanes.length - 1) + GRAPH.nodeHeight + GRAPH.top;
-}
-
-// The keys that move the centre from a node (§1 keyboard), as the timeline's playhead does.
-function getKeyTarget(
-  key: string,
-  index: number,
-  total: number,
-): number | null {
-  if (key === "ArrowLeft") return index - 1;
-  if (key === "ArrowRight") return index + 1;
-  if (key === "Home") return 0;
-  if (key === "End") return total - 1;
-  return null;
-}
-
-function describeFile(file: AenFile, label: string): string {
-  return `${file.access === "change" ? "changes" : "uses"} ${label}`;
-}
-
-// One sentence per node, so the graph reads without seeing it: the step, its kind and
-// result, its file, and the steps whose changes it builds on (§1 semantics).
-function getNodeLabel(
-  aens: Aen[],
-  provenance: Provenance,
-  index: number,
-): string {
-  const aen = aens[index];
-  const parts = [getAenTitle(aen), KINDS[aen.kind].label];
-  const result = getResult(aen);
-  if (result !== null) parts.push(RESULT_STYLES[result].label);
-  const file = provenance.files[index];
-  if (file !== null) {
-    const lane = provenance.lanes[provenance.laneOf[index]];
-    parts.push(describeFile(file, lane.label));
-  }
-  const builtOn = provenance.links
-    .filter((link) => link.to === index)
-    .map((link) => getAenTitle(aens[link.from]));
-  if (builtOn.length > 0) parts.push(`builds on ${builtOn.join(", ")}`);
-  return parts.join(", ");
-}
-
-// A browser scrolls a focused element into view inside React Flow's own boxes, which only
-// the graph's pan should move. This puts them back, from the node up to the frame.
-function undoFocusScroll(event: FocusEvent<HTMLElement>) {
-  let element: HTMLElement | null = event.currentTarget;
-  while (element && !element.classList.contains(classes.graph)) {
-    element.scrollTop = 0;
-    element.scrollLeft = 0;
-    element = element.parentElement;
-  }
-}
-
-function AenNodeView({ data }: NodeProps<AenNode>) {
-  const graph = useGraph();
-  const ref = useRef<HTMLButtonElement>(null);
-  const { aen, index, label } = data;
-  const isCentre = useSpotlightIs(
-    graph.spotlight,
-    (spotlight) => spotlight.centre === index,
-  );
-  // The pointer is over this AEN, on the timeline or here.
-  const isHovered = useSpotlightIs(
-    graph.spotlight,
-    (spotlight) => spotlight.hovered === index && spotlight.centre !== index,
-  );
-  const outsideLane = useSpotlightIs(graph.spotlight, (spotlight) =>
-    isOutsideLane(spotlight.lane, data.lane),
-  );
-  const dimmed = data.chipDimmed || outsideLane;
-
-  useEffect(() => {
-    if (!isCentre || !graph.focusNext.current) return;
-    graph.focusNext.current = false;
-    // The graph pans to the node itself; a browser scroll would shift the canvas.
-    ref.current?.focus({ preventScroll: true });
-  }, [isCentre, graph]);
-
-  useEffect(() => {
-    if (isCentre) graph.centreNodeRef.current = ref.current;
-  }, [isCentre, graph]);
-
-  const { icon: KindIcon, label: kindLabel } = KINDS[aen.kind];
-  const result = getResult(aen);
-  const style = result === null ? null : RESULT_STYLES[result];
-  const ResultIcon = style?.icon ?? null;
-
-  function onKeyDown(event: KeyboardEvent) {
-    const target = getKeyTarget(event.key, index, graph.total);
-    if (target === null) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const next = clamp(target, 0, graph.total - 1);
-    if (next === graph.spotlight.get().centre) return;
-    graph.focusNext.current = true;
-    graph.onSelect(next);
-  }
-
-  return (
-    <>
-      <Handle
-        type="target"
-        id="in"
-        position={Position.Left}
-        isConnectable={false}
-        className={classes.handle}
-      />
-      <Handle
-        type="target"
-        id="top-in"
-        position={Position.Top}
-        isConnectable={false}
-        className={classes.handle}
-      />
-      {/* A result is the border's colour with its icon, as on the cards, or the word
-          Unknown: colour is never the only cue (§1). A click (or Enter or Space) makes the
-          node the centre AEN; on the centre AEN it opens its Full content. */}
-      <button
-        ref={ref}
-        type="button"
-        className={`${classes.node} nodrag`}
-        data-centre={isCentre || undefined}
-        data-hovered={isHovered || undefined}
-        data-dimmed={dimmed || undefined}
-        aria-current={isCentre ? "step" : undefined}
-        aria-label={label}
-        tabIndex={isCentre ? 0 : -1}
-        onClick={() => (isCentre ? graph.onOpenFull() : graph.onSelect(index))}
-        onKeyDown={onKeyDown}
-        onFocus={(event) => {
-          undoFocusScroll(event);
-          graph.revealCentre();
-        }}
-        onMouseEnter={() => graph.onHover(index)}
-        onMouseLeave={() => graph.onHover(null)}
-        style={
-          {
-            "--node-width": `${GRAPH.nodeWidth}px`,
-            "--node-height": `${GRAPH.nodeHeight}px`,
-            "--node-color": style?.color ?? HAIRLINE_INK,
-            "--node-border": `${style?.color ? CARD_BORDER.result : CARD_BORDER.neutral}px`,
-          } as CSSProperties
-        }
-      >
-        <Group component="span" gap="xxs" wrap="nowrap" justify="space-between">
-          <Text span size="md" fw={WEIGHT.medium} truncate>
-            {getAenTitle(aen)}
-          </Text>
-          {ResultIcon && (
-            <ResultIcon
-              {...CARD_ICON}
-              color={style?.color ?? undefined}
-              aria-hidden
-            />
-          )}
-          {/* 12 px, so a three-digit step's title still fits beside it. */}
-          {result === "unknown" && (
-            <Text span size="xs" c="dimmed" aria-hidden>
-              {RESULT_STYLES.unknown.label}
-            </Text>
-          )}
-        </Group>
-        <Group component="span" gap="xxs" wrap="nowrap">
-          <KindIcon {...CARD_ICON} color={MUTED_COLOR} aria-hidden />
-          <Text span size="sm" c="dimmed" truncate>
-            {kindLabel}
-          </Text>
-        </Group>
-      </button>
-      <Handle
-        type="source"
-        id="out"
-        position={Position.Right}
-        isConnectable={false}
-        className={classes.handle}
-      />
-    </>
-  );
-}
-
-// A polyline through the given points, with each corner rounded.
-function getRoundedPath(points: [number, number][], radius: number): string {
-  let path = `M ${points[0][0]} ${points[0][1]}`;
-  for (let i = 1; i < points.length - 1; i++) {
-    const [px, py] = points[i - 1];
-    const [x, y] = points[i];
-    const [nx, ny] = points[i + 1];
-    const into = Math.hypot(x - px, y - py);
-    const out = Math.hypot(nx - x, ny - y);
-    const r = Math.min(radius, into / 2, out / 2);
-    if (r === 0) continue;
-    const before = [x - ((x - px) / into) * r, y - ((y - py) / into) * r];
-    const after = [x + ((nx - x) / out) * r, y + ((ny - y) / out) * r];
-    path += ` L ${before[0]} ${before[1]} Q ${x} ${y} ${after[0]} ${after[1]}`;
-  }
-  const [lx, ly] = points[points.length - 1];
-  return `${path} L ${lx} ${ly}`;
-}
-
-// "Comes next" is a faint curve; a file link is darker, with an arrow at the step that
-// builds on the change. A link to the next column is a curve too. A longer one is routed
-// through the empty room: down or up the gap after its source's column, along the gap
-// above its target's lane, then into the target from above, so it never runs through a
-// node or a lane name.
-function ProvenanceEdgeView({
-  sourceX,
-  sourceY,
-  targetX,
-  targetY,
-  sourcePosition,
-  targetPosition,
-  data,
-}: EdgeProps<ProvenanceEdge>) {
-  const graph = useGraph();
-  const outsideLane = useSpotlightIs(
-    graph.spotlight,
-    (spotlight) =>
-      data !== undefined && isEdgeOutsideLane(spotlight.lane, data.lanes),
-  );
-  if (data === undefined) return null;
-  const dimmed = data.chipDimmed || outsideLane;
-  const arrowLength = GRAPH.arrow;
-  const isLink = data.variant === "link";
-  let path: string;
-  let arrow: string;
-  if (data.routed) {
-    const channelX = sourceX + GRAPH.columnGap / 2;
-    const gapY = targetY - (GRAPH.laneHeight - GRAPH.nodeHeight) / 2;
-    path = getRoundedPath(
-      [
-        [sourceX, sourceY],
-        [channelX, sourceY],
-        [channelX, gapY],
-        [targetX, gapY],
-        [targetX, targetY - arrowLength],
-      ],
-      GRAPH.cornerRadius,
-    );
-    arrow = getArrowhead(targetX, targetY, "down");
-  } else {
-    [path] = getBezierPath({
-      sourceX,
-      sourceY,
-      sourcePosition,
-      targetX: isLink ? targetX - arrowLength : targetX,
-      targetY,
-      targetPosition,
-    });
-    arrow = getArrowhead(targetX, targetY, "right");
-  }
-  return (
-    <>
-      <path
-        d={path}
-        className={classes.edge}
-        data-variant={data.variant}
-        data-current={data.current || undefined}
-        data-dimmed={dimmed || undefined}
-      />
-      {isLink && (
-        <path
-          d={arrow}
-          className={classes.arrow}
-          data-current={data.current || undefined}
-          data-dimmed={dimmed || undefined}
-        />
-      )}
-    </>
-  );
-}
-
-const NODE_TYPES = { aen: AenNodeView };
-const EDGE_TYPES = { provenance: ProvenanceEdgeView };
-
-function getEdges(
-  provenance: Provenance,
-  centre: number,
-  chipDimmed: boolean[],
-): ProvenanceEdge[] {
-  const { laneOf, links } = provenance;
-  const linked = new Set(links.map((link) => `${link.from}-${link.to}`));
-  const edges: ProvenanceEdge[] = [];
-
-  for (let i = 1; i < laneOf.length; i++) {
-    if (linked.has(`${i - 1}-${i}`)) continue; // the link says more than "comes next"
-    edges.push({
-      id: `order-${i}`,
-      type: "provenance",
-      source: String(i - 1),
-      target: String(i),
-      sourceHandle: "out",
-      targetHandle: "in",
-      data: {
-        variant: "order",
-        routed: false,
-        current: false,
-        chipDimmed: isEdgeDimmed(chipDimmed, i - 1, i),
-        lanes: [laneOf[i - 1], laneOf[i]],
-      },
-    });
-  }
-
-  for (const { from, to } of links) {
-    const routed = to - from > 1;
-    const current = from === centre || to === centre;
-    edges.push({
-      id: `link-${from}-${to}`,
-      type: "provenance",
-      source: String(from),
-      target: String(to),
-      sourceHandle: "out",
-      targetHandle: routed ? "top-in" : "in",
-      // The centre's links are drawn over the others, so their colour isn't hidden.
-      zIndex: current ? 1 : 0,
-      data: {
-        variant: "link",
-        routed,
-        current,
-        chipDimmed: isEdgeDimmed(chipDimmed, from, to),
-        lanes: [laneOf[from], laneOf[to]],
-      },
-    });
-  }
-  return edges;
-}
+const NODE_TYPES = {
+  aen: AenNodeView,
+  cluster: ClusterBoxView,
+  phase: PhaseBoxView,
+};
+const EDGE_TYPES = {
+  clusterArrow: ClusterArrowView,
+  stepLine: StepLineView,
+};
 
 type GraphCanvasProps = Omit<
   RunGraphProps,
-  "aside" | "asideToggle" | "compact"
+  "aside" | "asideToggle" | "compact" | "runId"
 > & {
-  provenance: Provenance;
-  chipDimmed: boolean[]; // the AENs the chips leave out, without a lane's highlight
+  graph: ClusterGraph;
+  chipDimmed: boolean[]; // the AENs the chips leave out
+  highlightOn: boolean; // a chip is on (#51)
   compact: boolean; // the compact page (#47): one Fit button, and a zoom readout
 };
 
-// The graph itself: React Flow in its frame, with the lane names, the zoom buttons and the
-// minimap.
+// The positions on screen: the target of the open boxes, or the way to it, kept with the graph
+// they are for.
+interface Shown {
+  graph: ClusterGraph;
+  positions: ExpandedPositions;
+}
+
+// The graph itself: React Flow in its frame, with the cluster boxes, the zoom buttons and the
+// map. The boxes open and close by a click or Escape; the view stays where it is while they do.
 function GraphCanvas({
   aens,
   centre,
@@ -524,14 +149,16 @@ function GraphCanvas({
   onOpenFull,
   centreNodeRef,
   minHeight,
-  provenance,
+  graph,
   chipDimmed,
+  highlightOn,
   compact,
 }: GraphCanvasProps) {
   const { ref, width, height } = useElementSize<HTMLDivElement>();
-  const { wide, narrow, narrowBelow } = GRAPH.laneLabelWidth;
-  const gutter = width < narrowBelow ? narrow : wide;
-  const { setCenter, getViewport } = useReactFlow<AenNode, ProvenanceEdge>();
+  const { setCenter, getViewport } = useReactFlow<
+    ClusterFlowNode,
+    ClusterFlowEdge
+  >();
   const motion = useMotion();
   const [ready, setReady] = useState(false);
   // Whether the first view has been set; after it, the zoom is the user's.
@@ -539,162 +166,172 @@ function GraphCanvas({
   // Set with the first view, so the compact page's zoom readout can start from it.
   const [viewShown, setViewShown] = useState(false);
   const focusNext = useRef(false);
-  // The lane whose name is under the pointer or focused (#51); the pointer wins.
-  const [hoveredLane, setHoveredLane] = useState<number | null>(null);
-  const [focusedLane, setFocusedLane] = useState<number | null>(null);
-  const highlightedLane = hoveredLane ?? focusedLane;
 
-  // Every AEN's dimming, for the map: the chips' part with the lane's added, as each node
-  // adds it from the spotlight.
-  const dimmed = useMemo(
+  // The open boxes (#59). A new graph starts with none open: reset during render, so the
+  // layout never runs with the boxes of the last graph.
+  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const [openFor, setOpenFor] = useState(graph);
+  if (openFor !== graph) {
+    setOpenFor(graph);
+    setOpen(new Set());
+  }
+
+  // The base positions: every box closed, laid out once per graph (#59). Kept with their graph,
+  // so the base of another graph is never used. Opening and closing never run ELK again.
+  const [base, setBase] = useState<{
+    graph: ClusterGraph;
+    positions: BasePositions;
+  } | null>(null);
+  const basePositions =
+    base !== null && base.graph === graph ? base.positions : null;
+  // The graph whose layout failed, kept like the base, so another graph's failure is not shown.
+  // Try again clears it and bumps `attempt`, which runs the layout once more.
+  const [failed, setFailed] = useState<ClusterGraph | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const layoutFailed = failed !== null && failed === graph;
+  useEffect(() => {
+    let cancelled = false;
+    layoutOverview(graph).then(
+      (positions) => {
+        if (!cancelled) setBase({ graph, positions });
+      },
+      () => {
+        if (!cancelled) setFailed(graph);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [graph, attempt]);
+  function retryLayout() {
+    setFailed(null);
+    setAttempt((n) => n + 1);
+  }
+
+  // Where the picture should be for the open boxes now.
+  const target = useMemo<ExpandedPositions | null>(
     () =>
-      chipDimmed.map(
-        (dimmedByChips, index) =>
-          dimmedByChips ||
-          isOutsideLane(highlightedLane, provenance.laneOf[index]),
-      ),
-    [highlightedLane, chipDimmed, provenance.laneOf],
-  );
-  const labels = useMemo(
-    () => aens.map((_, index) => getNodeLabel(aens, provenance, index)),
-    [aens, provenance],
-  );
-  const stepCounts = useMemo(
-    () => getLaneStepCounts(aens, provenance.laneOf, provenance.lanes.length),
-    [aens, provenance],
+      basePositions === null
+        ? null
+        : expandPositions(basePositions, graph, open),
+    [basePositions, graph, open],
   );
 
-  const nodes = useMemo<AenNode[]>(
+  // What is drawn: the target, or the way to it. A toggle that comes mid-glide starts from
+  // where the picture is at that moment. The ref is read by the tween, the state re-renders.
+  const [shown, setShown] = useState<Shown | null>(null);
+  const shownNow = useRef<Shown | null>(null);
+  useEffect(() => {
+    if (target === null) return;
+    const put = (positions: ExpandedPositions) => {
+      const next = { graph, positions };
+      shownNow.current = next;
+      setShown(next);
+    };
+    const from = shownNow.current;
+    // Set at once under reduced motion, for the first layout and for a new graph.
+    if (motion.duration === 0 || from === null || from.graph !== graph) {
+      put(target);
+      return;
+    }
+    // An ease-out cubic over CLUSTER_GRAPH.openMs, from the picture as it is now.
+    const start = performance.now();
+    let frame = 0;
+    const step = () => {
+      const t = Math.min(1, (performance.now() - start) / CLUSTER_GRAPH.openMs);
+      put(interpolatePositions(from.positions, target, 1 - (1 - t) ** 3));
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target, graph, motion.duration]);
+
+  // The picture as drawn. The arrows are routed again on every frame of the glide.
+  const layout = useMemo<ClusterLayout | null>(
     () =>
-      aens.map((aen, index) => ({
-        id: String(index),
-        type: "aen",
-        position: {
-          x: getNodeX(index),
-          y: getAenY(provenance, index),
-        },
-        width: GRAPH.nodeWidth,
-        height: GRAPH.nodeHeight,
-        data: {
-          aen,
-          index,
-          // Screen readers hear what the chips leave out; a lane's highlight lasts only
-          // while the focus is on its name, away from the nodes.
-          label: chipDimmed[index]
-            ? `${labels[index]}, doesn't match the highlight`
-            : labels[index],
-          lane: provenance.laneOf[index],
-          chipDimmed: chipDimmed[index],
-        },
-      })),
-    [aens, provenance, labels, chipDimmed],
-  );
-  const edges = useMemo(
-    () => getEdges(provenance, centre, chipDimmed),
-    [provenance, centre, chipDimmed],
-  );
-  // The frame and the run's size, which the view's centre (getViewCentre), the fit and the
-  // drag limit (getViewExtent) all work from.
-  const bounds = useMemo<ViewBounds>(
-    () => ({
-      frame: { width, height },
-      gutter,
-      pad: GRAPH.columnGap,
-      runWidth: getRunWidth(aens.length),
-      runHeight: getLanesBottom(provenance),
-    }),
-    [width, height, gutter, aens.length, provenance],
+      shown !== null && shown.graph === graph
+        ? assembleLayout(shown.positions, graph)
+        : null,
+    [shown, graph],
   );
 
-  // Puts the centre AEN in the middle of the view at the given zoom (getViewCentre).
+  // Opens or closes a box, as a click on it does. The rest of the picture moves to make room,
+  // so nothing needs remembering here.
+  function toggle(cluster: number) {
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(cluster)) next.delete(cluster);
+      else next.add(cluster);
+      return next;
+    });
+  }
+
+  // The rect of the centre AEN's node: a step, a box or the task.
+  const centreRect = useMemo<Rect | null>(
+    () => (layout === null ? null : getNodeRect(layout, graph, centre)),
+    [layout, graph, centre],
+  );
+
+  // Puts the centre AEN in the middle of the view at the given zoom.
   const showCentre = useCallback(
     (zoom: number, duration: number) => {
-      const { x, y } = getViewCentre({
-        ...bounds,
+      if (layout === null || centreRect === null) return;
+      const { x, y } = getClusterViewCentre(
+        layout.bounds,
+        { width, height },
         zoom,
-        node: {
-          left: getNodeX(centre),
-          top: getAenY(provenance, centre),
-          width: GRAPH.nodeWidth,
-          height: GRAPH.nodeHeight,
-        },
-      });
+        centreRect,
+      );
       void setCenter(x, y, { zoom, duration });
     },
-    [bounds, centre, provenance, setCenter],
+    [layout, centreRect, width, height, setCenter],
   );
 
-  // The first view and the fit button: the whole run if it fits at GRAPH.minFitZoom, else the
-  // centre AEN at that zoom.
+  // The first view and the fit button: the whole picture if it fits, else the centre AEN at
+  // the fit's zoom.
   const showFit = useCallback(
     (duration: number) => {
-      const zoom = getFitZoom(
-        {
-          width: bounds.runWidth + 2 * bounds.pad,
-          height: bounds.runHeight,
-        },
-        {
-          width: bounds.frame.width - bounds.gutter,
-          height: bounds.frame.height,
-        },
-      );
+      if (layout === null) return;
+      const zoom = getClusterFitZoom(layout.bounds, { width, height });
       showCentre(zoom, duration);
     },
-    [bounds, showCentre],
+    [layout, width, height, showCentre],
   );
 
   // Pans to the centre AEN only when it is out of view or near a side, at the zoom the
   // user chose, so a clicked node stays under the pointer.
   const revealCentre = useCallback(() => {
-    if (!ready || width === 0 || height === 0) return;
+    if (!ready || centreRect === null || width === 0 || height === 0) return;
     const viewport = getViewport();
     const { zoom } = viewport;
     const { x: left, y: top } = toScreen(viewport, {
-      x: getNodeX(centre),
-      y: getAenY(provenance, centre),
+      x: centreRect.x,
+      y: centreRect.y,
     });
     const margin = GRAPH.viewMargin;
     const inView =
-      left >= gutter + margin &&
-      left + GRAPH.nodeWidth * zoom <= width - margin &&
-      // Up and down the lanes are centred and the top one sits near the edge, so the
-      // node only has to be whole.
+      left >= margin &&
+      left + centreRect.width * zoom <= width - margin &&
       top >= 0 &&
-      top + GRAPH.nodeHeight * zoom <= height;
+      top + centreRect.height * zoom <= height;
     if (!inView) showCentre(zoom, motion.duration);
   }, [
     ready,
+    centreRect,
     width,
     height,
     getViewport,
-    centre,
-    provenance,
-    gutter,
     showCentre,
     motion.duration,
   ]);
 
-  // The centre AEN stays in view wherever it moves from: the timeline, a card's arrow, a
-  // key or a click (#15: the graph and the timeline stay in sync). The first view appears
-  // in place; later pans glide, unless motion is reduced (useMotion).
-  useEffect(() => {
-    if (!ready || width === 0 || height === 0) return;
-    if (viewSet.current) {
-      revealCentre();
-      return;
-    }
-    viewSet.current = true;
-    showFit(0);
-    setViewShown(true);
-  }, [ready, width, height, revealCentre, showFit]);
-
   const [spotlight] = useState(() =>
-    createSpotlight({ centre, hovered: hover.get(), lane: highlightedLane }),
+    createSpotlight({ centre, hovered: hover.get() }),
   );
   // Before paint, so the ring moves in the same frame as the card and the timeline.
   useLayoutEffect(() => {
-    spotlight.set({ centre, hovered: hover.get(), lane: highlightedLane });
-  }, [spotlight, centre, hover, highlightedLane]);
+    spotlight.set({ centre, hovered: hover.get() });
+  }, [spotlight, centre, hover]);
   // The hovered AEN goes straight to the nodes, without re-rendering the canvas.
   useEffect(
     () =>
@@ -707,10 +344,33 @@ function GraphCanvas({
   // The latest handlers, called through stable wrappers: the page passes new ones on
   // every render, and revealCentre changes with the centre, but the nodes mustn't re-render
   // for that.
-  const handlers = useRef({ onSelect, onOpenFull, revealCentre });
-  useLayoutEffect(() => {
-    handlers.current = { onSelect, onOpenFull, revealCentre };
+  const handlers = useRef({
+    onSelect,
+    onOpenFull,
+    revealCentre,
+    showFit,
+    toggle,
   });
+  useLayoutEffect(() => {
+    handlers.current = { onSelect, onOpenFull, revealCentre, showFit, toggle };
+  });
+
+  // The centre AEN stays in view wherever it moves from: the timeline, a card's arrow, a
+  // key or a click (#15: the graph and the timeline stay in sync). The first view appears
+  // in place, once the layout is there; later pans glide, unless motion is reduced
+  // (useMotion). The effect runs when the centre changes, not on each frame of a glide, so
+  // a box opening or closing doesn't move the view.
+  const hasLayout = layout !== null;
+  useEffect(() => {
+    if (!ready || !hasLayout || width === 0 || height === 0) return;
+    if (!viewSet.current) {
+      viewSet.current = true;
+      handlers.current.showFit(0);
+      setViewShown(true);
+      return;
+    }
+    handlers.current.revealCentre();
+  }, [ready, hasLayout, width, height, centre]);
 
   const state = useMemo<GraphState>(
     () => ({
@@ -722,8 +382,18 @@ function GraphCanvas({
       centreNodeRef,
       revealCentre: () => handlers.current.revealCentre(),
       focusNext,
+      clusterOf: graph.clusterOf,
+      onToggle: (cluster) => handlers.current.toggle(cluster),
     }),
-    [spotlight, aens.length, centreNodeRef, hover],
+    [spotlight, aens.length, centreNodeRef, hover, graph],
+  );
+
+  const flow = useMemo<{ nodes: ClusterFlowNode[]; edges: ClusterFlowEdge[] }>(
+    () =>
+      layout === null
+        ? { nodes: [], edges: [] }
+        : getClusterFlow(layout, graph, aens, chipDimmed, highlightOn),
+    [layout, graph, aens, chipDimmed, highlightOn],
   );
 
   // The Fit button, in both zoom boxes: the compact page's box has no other button.
@@ -736,14 +406,13 @@ function GraphCanvas({
       <FitIcon />
     </ControlButton>
   );
-
   return (
     <GraphContext value={state}>
       <Box
         ref={ref}
         className={classes.graph}
         role="group"
-        aria-label="Provenance graph"
+        aria-label="Cluster graph"
         style={{
           "--graph-min-height": `${minHeight}px`,
           "--graph-centre-ring": `${GRAPH.centreRing}px`,
@@ -752,33 +421,23 @@ function GraphCanvas({
           "--graph-touch-control-size": `${TOUCH_TARGET_SIZE}px`,
           "--graph-touch-icon-size": `${NAV_ICON.size}px`,
           "--graph-dimmed-opacity": GRAPH.dimmedOpacity,
-          "--graph-layer-band": GRAPH.layers.band,
-          "--graph-layer-lane-names": GRAPH.layers.laneNames,
           "--graph-layer-panels": GRAPH.layers.panels,
         }}
       >
-        {/* Before React Flow, so the lane names come before the nodes in the tab order, as
-            they sit left of them. Outside React Flow's own layer, so they also stay over
-            it; the zoom buttons below move out with them to stay on top. */}
-        <LaneLabels
-          lanes={provenance.lanes}
-          stepCounts={stepCounts}
-          width={gutter}
-          centreLane={provenance.laneOf[centre]}
-          highlight={{
-            highlighted: highlightedLane,
-            onHover: setHoveredLane,
-            onFocus: setFocusedLane,
-          }}
-          onEscape={() => centreNodeRef.current?.focus({ preventScroll: true })}
-        />
+        {/* Always in the page, so screen readers hear when the layout is ready (§1 live
+            updates). */}
+        <Box className={classes.laying}>
+          <StatusLine>
+            {layout === null && !layoutFailed ? "Laying out the graph …" : null}
+          </StatusLine>
+        </Box>
         {/* Pinned to the frame's edges, so React Flow has a height to measure also where
             the frame's own height comes only from its min-height (a phone's column). React
             Flow sets its own position inline, so it can't be pinned itself. */}
         <div className={classes.fill}>
-          <ReactFlow<AenNode, ProvenanceEdge>
-            nodes={nodes}
-            edges={edges}
+          <ReactFlow<ClusterFlowNode, ClusterFlowEdge>
+            nodes={flow.nodes}
+            edges={flow.edges}
             nodeTypes={NODE_TYPES}
             edgeTypes={EDGE_TYPES}
             onInit={() => setReady(true)}
@@ -789,25 +448,30 @@ function GraphCanvas({
             edgesFocusable={false}
             elementsSelectable={false}
             deleteKeyCode={null}
-            // A wheel or trackpad scrolls the page, also over the graph, so the page never
-            // gets stuck under the pointer; the graph moves by dragging, and zooms with a
-            // pinch or the buttons, never by surprise (decision 9).
-            zoomOnScroll={false}
+            // Demir asked for wheel zoom inside the graph: the wheel zooms it, and the page
+            // doesn't scroll while it does (preventScrolling). Dragging pans it; the wheel
+            // doesn't pan (panOnScroll is off).
+            zoomOnScroll
             panOnScroll={false}
-            preventScrolling={false}
+            preventScrolling
             zoomOnDoubleClick={false}
             minZoom={GRAPH.minZoom}
             maxZoom={GRAPH.maxZoom}
-            // The zoom buttons sit in a row at the bottom of the lane names' column,
-            // where they never cover a node; React Flow's credit moves to the top.
+            // The zoom buttons sit in a row at the bottom left, where they never cover a
+            // box; React Flow's credit moves to the top.
             attributionPosition="top-right"
             // Every node stays drawn, also out of view: culling would unmount the focused
             // node while the graph pans to it, and the keyboard focus would be lost (§1).
             // A node is one small button, and React Flow re-renders only the nodes that
             // change, so a run of hundreds of steps stays light (§4).
           >
-            {highlightedLane !== null && <LaneBand lane={highlightedLane} />}
-            <ViewExtent bounds={bounds} />
+            {layout !== null && (
+              <ViewExtent
+                bounds={layout.bounds}
+                width={width}
+                height={height}
+              />
+            )}
           </ReactFlow>
         </div>
         {/* React Flow's fit button runs its own fit, down to GRAPH.minZoom, before calling
@@ -828,14 +492,15 @@ function GraphCanvas({
         {compact && <ZoomReadout armed={viewShown} />}
         {/* The map (#51). To remove it, see GraphMinimap.tsx. The compact page has no room
             for it (#47). */}
-        {!compact && width >= GRAPH.minimapFrom && (
-          <GraphMinimap
-            aens={aens}
-            laneOf={provenance.laneOf}
-            laneCount={provenance.lanes.length}
-            dimmed={dimmed}
-            frame={{ width, height, gutter }}
-          />
+        {!compact && width >= GRAPH.minimapFrom && <GraphMinimap />}
+        {/* Over the frame, the buttons and the map too: with no picture, Try again is the only
+            thing to do. */}
+        {layoutFailed && (
+          <Box className={classes.failed}>
+            <ErrorMessage onRetry={retryLayout}>
+              The graph couldn't be laid out.
+            </ErrorMessage>
+          </Box>
         )}
       </Box>
     </GraphContext>
@@ -851,19 +516,29 @@ function FitIcon() {
   );
 }
 
-// Dragging stops at the run's edges, the same edges getViewCentre keeps to, so the view
-// never shows empty room (decision 9). The limit depends on the zoom, since the lane names
-// cover a fixed width on screen, so it is set here, where only this reads the zoom: the
-// canvas doesn't re-render on every step of a pinch (§4).
-function ViewExtent({ bounds }: { bounds: ViewBounds }) {
-  const store = useReactFlowStoreApi<AenNode, ProvenanceEdge>();
+// The view may pan well past the picture's edges, so a picture can leave the screen and be
+// brought back (#59). The limit depends on the zoom, so it is set here, where only this reads
+// the zoom: the canvas doesn't re-render on every step of a pinch (§4). It follows the picture
+// as it glides; the frame's room keeps it loose enough for that.
+function ViewExtent({
+  bounds,
+  width,
+  height,
+}: {
+  bounds: Rect;
+  width: number;
+  height: number;
+}) {
+  const store = useReactFlowStoreApi<ClusterFlowNode, ClusterFlowEdge>();
   const zoom = useViewportStore((state) => state.transform[2]);
   useEffect(() => {
-    if (bounds.frame.width === 0 || bounds.frame.height === 0) return;
+    if (width === 0 || height === 0) return;
     store.optionsStore
       .getState()
-      .setTranslateExtent(getViewExtent({ ...bounds, zoom }));
-  }, [store, zoom, bounds]);
+      .setTranslateExtent(
+        getPanExtent(bounds, { width, height }, zoom, CLUSTER_GRAPH.panArea),
+      );
+  }, [store, zoom, bounds, width, height]);
   return null;
 }
 
@@ -921,12 +596,25 @@ function ZoomReadout({ armed }: { armed: boolean }) {
   );
 }
 
-// One sample of each line, so the legend reads like the graph (§2: label every mark).
-function LegendLine({ variant }: { variant: EdgeVariant }) {
+// The three arrows of the graph, each with its words (§2: label every mark).
+const LEGEND_ARROWS: { style: ArrowStyle; label: string }[] = [
+  { style: "normal", label: "First visit" },
+  { style: "return", label: "Return" },
+  { style: "loop", label: "Loop" },
+];
+
+// One sample arrow, drawn as ClusterArrowView draws one: its style's ink, and a loop dashed.
+function LegendArrow({ style }: { style: ArrowStyle }) {
   const { width, height } = GRAPH.legendLine;
   const middle = height / 2;
-  const end = width - 1;
-  const lineEnd = variant === "link" ? end - GRAPH.arrow : end;
+  const lineWidth = getArrowWidth(1);
+  const { line, head } = getArrowShape(
+    [
+      { x: 1, y: middle },
+      { x: width - 1, y: middle },
+    ],
+    lineWidth,
+  );
   return (
     <svg
       width={width}
@@ -935,43 +623,84 @@ function LegendLine({ variant }: { variant: EdgeVariant }) {
       className={classes.legendLine}
     >
       <path
-        d={`M 1 ${middle} L ${lineEnd} ${middle}`}
-        className={classes.edge}
-        data-variant={variant}
+        d={line}
+        className={clusterClasses.arrowLine}
+        data-style={style}
+        strokeWidth={lineWidth}
+        style={
+          style === "loop"
+            ? { strokeDasharray: `${3 * lineWidth} ${2 * lineWidth}` }
+            : undefined
+        }
       />
-      {variant === "link" && (
-        <path
-          d={getArrowhead(end, middle, "right")}
-          className={classes.arrow}
-        />
-      )}
+      <polygon
+        points={head}
+        className={clusterClasses.arrowHead}
+        data-style={style}
+      />
     </svg>
   );
 }
 
-// The provenance graph (#15). Each AEN is a node: left to right in run order, one lane per
-// file it works on. A faint line joins each AEN to the next; a darker arrow runs from the
-// step that last changed a file to each later step that works on that file, so an error
-// can be followed back to the change it builds on. Selecting a node makes it the centre
-// AEN, so the card beside the graph (aside) and the timeline follow. The legend spans the
-// graph and the card, so their tops line up, and the card's toggle at its right end stays
-// in one place whether the card is open or not. On the compact page (#47) there is no card:
-// the row holds the page's start button and the Filter button, and the legend sits in the
-// Filter panel.
+// What the arrows mean, and that a thicker one is passed more often (the width is the count).
+function Legend() {
+  return (
+    <Group gap="md" wrap="wrap" className={classes.legend}>
+      {LEGEND_ARROWS.map(({ style, label }) => (
+        <Group key={style} gap="xs" wrap="nowrap">
+          <LegendArrow style={style} />
+          <Text size="xs" c="dimmed">
+            {label}
+          </Text>
+        </Group>
+      ))}
+      <Text size="xs" c="dimmed">
+        Thicker: passed more often
+      </Text>
+    </Group>
+  );
+}
+
+// The cluster graph (#59): the run's phases, grouped into boxes, drawn as a page of its own.
+// Each step is a node; a box holds its phases and their steps when it is open. The centre AEN
+// sits beside the graph (aside) and the timeline follow it. The legend spans the graph and the
+// card, so their tops line up, and the card's toggle at its right end stays in one place. On
+// the compact page (#47) there is no card: the row holds the page's start button, the Filter
+// button and the phases' "Find again" button, and the legend sits in the Filter panel. Until
+// the run has phases, the graph's place shows the search, a wait, a stop, a log in, or an error.
 export default function RunGraph({
   aside,
   asideToggle,
   compact,
+  runId,
   ...props
 }: RunGraphProps) {
   const { aens } = props;
-  const provenance = useMemo(() => getProvenance(aens), [aens]);
+  const phases = usePhases(runId);
+  const login = useLoginState();
+  const view = phases.view;
+
+  // The graph is built only when the phases change, not on each poll: the key holds the
+  // phases themselves, so an unchanged answer keeps the same graph.
+  const phasesKey = phases.answer?.phases
+    ? JSON.stringify([phases.answer.phases, phases.answer.clusters])
+    : null;
+  const graph = useMemo(() => {
+    if (phasesKey === null) return null;
+    const [phaseList, clusters] = JSON.parse(phasesKey) as [
+      RunPhases["phases"],
+      RunPhases["clusters"],
+    ];
+    return getClusterGraph({ phases: phaseList, clusters }, aens.length);
+  }, [phasesKey, aens.length]);
+
   // The chips that are on (#51). The run page opens a new graph for each run, so they
   // start off for every run.
   const [highlight, setHighlight] = useState<Highlight>(NO_HIGHLIGHT);
+  const highlightOn = isHighlightOn(highlight);
   const chipDimmed = useMemo(
-    () => getDimmed(aens, provenance.laneOf, highlight, null),
-    [aens, provenance.laneOf, highlight],
+    () => getDimmed(aens, highlight),
+    [aens, highlight],
   );
   const stats = useMemo(() => getRunStats(aens), [aens]);
   const available = useMemo(
@@ -980,6 +709,22 @@ export default function RunGraph({
   );
   // While a chip is on the task is dimmed, so every bright AEN is a step.
   const matching = chipDimmed.filter((dimmed) => !dimmed).length;
+
+  // The phases' line for the page: a rerun's progress or failure, empty otherwise.
+  const status = view.kind === "done" ? view.status : null;
+  // Only a logged-in visitor can start a search, so only then the button is offered.
+  const findAgain =
+    login === "logged-in" && view.kind === "done" ? (
+      <Button
+        {...SECONDARY_BUTTON}
+        {...(compact !== null ? ROW_BUTTON : {})}
+        leftSection={<IconRefresh {...MUTED_ICON} aria-hidden />}
+        disabled={isSearchRunning(phases.answer)}
+        onClick={phases.findAgain}
+      >
+        Find phases again
+      </Button>
+    ) : null;
 
   return (
     <Box
@@ -997,8 +742,10 @@ export default function RunGraph({
               onChange={setHighlight}
               matching={matching}
               total={stats.steps}
-              legend={<Legend provenance={provenance} />}
+              legend={<Legend />}
             />
+            {findAgain}
+            <StatusLine>{status}</StatusLine>
           </Group>
           {compact.notice}
         </>
@@ -1013,52 +760,46 @@ export default function RunGraph({
               highlight={highlight}
               onChange={setHighlight}
             />
-            <Legend provenance={provenance} />
+            <Legend />
             <MatchCount
               highlight={highlight}
               matching={matching}
               total={stats.steps}
             />
+            {findAgain}
+            <StatusLine>{status}</StatusLine>
           </Group>
           <Box ml="auto">{asideToggle}</Box>
         </Group>
       )}
       <Box className={classes.body}>
-        <ReactFlowProvider>
-          <GraphCanvas
-            {...props}
-            compact={compact !== null}
-            provenance={provenance}
-            chipDimmed={chipDimmed}
+        {graph !== null && view.kind === "done" ? (
+          <ReactFlowProvider>
+            <GraphCanvas
+              {...props}
+              graph={graph}
+              chipDimmed={chipDimmed}
+              highlightOn={highlightOn}
+              compact={compact !== null}
+            />
+          </ReactFlowProvider>
+        ) : (
+          <PhasesPanel
+            // A done view without a graph can't happen: the phases come with their clusters.
+            // It is shown as the failure the phases view gives for that case.
+            view={
+              view.kind === "done"
+                ? { kind: "failed", text: "No phases were found" }
+                : view
+            }
+            minHeight={props.minHeight}
+            onCancel={phases.cancel}
+            onShowProgress={phases.showProgress}
+            onRetry={phases.retry}
           />
-        </ReactFlowProvider>
+        )}
         {!compact && aside}
       </Box>
     </Box>
-  );
-}
-
-function Legend({ provenance }: { provenance: Provenance }) {
-  return (
-    <Group gap="md" wrap="wrap" className={classes.legend}>
-      <Group gap="xs" wrap="nowrap">
-        <LegendLine variant="order" />
-        <Text size="xs" c="dimmed">
-          Next step
-        </Text>
-      </Group>
-      <Group gap="xs" wrap="nowrap">
-        <LegendLine variant="link" />
-        <Text size="xs" c="dimmed">
-          Works on the file an earlier step changed
-        </Text>
-      </Group>
-      {provenance.links.length === 0 && (
-        <Text size="xs" c="dimmed">
-          No step builds on another step's change to a file, so only the order
-          is drawn
-        </Text>
-      )}
-    </Group>
   );
 }

@@ -45,13 +45,13 @@
   border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
   border-radius: var(--mantine-radius-lg);
   overflow: hidden;
-  /* The lane names and the zoom buttons sit outside React Flow's layer; this keeps their
-     z-index inside the frame. */
+  /* The zoom buttons sit outside React Flow's layer; this keeps their z-index inside the
+     frame. */
   isolation: isolate;
-  /* The keyboard focus in the graph, on a node and on a lane's name: the coral mark of
-     where to look, as thick as the app's other coral marks (§1: the focus stays visible). */
-  --graph-focus: var(--mosaic-underline-thickness) solid
-    var(--mantine-color-coral-8);
+  /* The keyboard focus in the graph, on a node or a box: a 2 px dashed line in the text
+     colour, so it differs from the solid centre ring by shape, not only by place (§1: the
+     focus stays visible). */
+  --graph-focus: 2px dashed var(--mantine-color-text);
   /* React Flow's own colours, in the app's tokens. */
   --xy-background-color: var(--mantine-color-body);
   --xy-controls-button-background-color: var(--mosaic-color-surface);
@@ -70,7 +70,7 @@
 }
 
 /* Wraps, so the zoom level gets a row of its own under the buttons and the box stays as
-   narrow as the three buttons, inside the lane names' column. */
+   narrow as the three buttons (zoom in, zoom out, fit). */
 .graph :global(.react-flow__controls) {
   flex-wrap: wrap;
   width: calc(3 * var(--graph-control-size));
@@ -177,30 +177,40 @@
   pointer-events: auto;
 }
 
-/* The centre AEN: a coral ring, the playhead's colour, and a thicker one than any result's
-   border, so it reads by its shape too (§1: colour alone is never enough). */
+/* The centre AEN: a 3 px ring in the text colour with a 2 px gap of the page behind it, and
+   thicker than any result's border, so it reads by its shape too (§1: colour alone is never
+   enough). Text ink, not coral, since coral next to a green or red border looks muddy (§2
+   consistency). */
 .node[data-centre] {
-  box-shadow: 0 0 0 var(--graph-centre-ring) var(--mantine-color-coral-8);
+  box-shadow:
+    0 0 0 2px var(--mantine-color-body),
+    0 0 0 calc(2px + var(--graph-centre-ring)) var(--mantine-color-text);
 }
 
-/* Only the centre node takes the focus, so the focus outline sits flush on its ring: the
-   ring grows from 3 to 5 px instead of a second ring appearing (§1: the focus stays
-   visible). */
+/* Only the centre node takes the focus. The dashed focus outline sits 8 px outside the
+   node's border, well past the ring (2 to 5 px), so the two differ by shape and place (§1:
+   the focus stays visible). */
 .node:focus-visible {
   outline: var(--graph-focus);
-  outline-offset: var(--graph-centre-ring);
+  outline-offset: 8px;
 }
 
-/* The AEN under the pointer, here or on the timeline: the hover tint and a dimmed ring,
-   which the coral centre ring outranks (§2 visual hierarchy). */
+/* The AEN under the pointer, here or on the timeline: the hover tint and a thin dimmed ring,
+   1.5 px at 40 % text ink with the same 2 px gap. The centre ring outranks it, so a centre
+   node never gets this ring (§2 visual hierarchy). */
 .node[data-hovered] {
   background-color: var(--mosaic-color-hover);
-  box-shadow: 0 0 0 2px var(--mantine-color-dimmed);
 }
 
-/* A step the chips or a highlighted lane leave out (#51): its words, icons and border fade,
+.node[data-hovered]:not([data-centre]) {
+  box-shadow:
+    0 0 0 2px var(--mantine-color-body),
+    0 0 0 3.5px color-mix(in srgb, var(--mantine-color-text) 40%, transparent);
+}
+
+/* A step the chips leave out (#51): its words, icons and border fade,
    deliberately under 3:1, but it stays in its place. The node's own opacity stays whole, so
-   the coral centre ring, the hover ring and the focus outline don't fade with it. */
+   the centre ring, the hover ring and the focus outline don't fade with it. */
 .node[data-dimmed] > * {
   opacity: var(--graph-dimmed-opacity);
 }
@@ -219,35 +229,25 @@
   pointer-events: none;
 }
 
-/* --graph-edge-width is GRAPH.edgeWidth, set on the layout in RunGraph.tsx. */
-.edge {
-  fill: none;
-  stroke-width: var(--graph-edge-width);
+/* The layout is still being worked out: its status line sits in the frame's top left corner,
+   over the nodes, so the frame doesn't move. */
+.laying {
+  position: absolute;
+  top: var(--mantine-spacing-xs);
+  left: var(--mantine-spacing-xs);
+  z-index: var(--graph-layer-panels);
+  pointer-events: none;
 }
 
-.edge[data-variant="order"] {
-  stroke: var(--mosaic-color-faint);
-}
-
-.edge[data-variant="link"] {
-  stroke: var(--mantine-color-dimmed);
-}
-
-.edge[data-current] {
-  stroke: var(--mantine-color-coral-8);
-  stroke-width: 2;
-}
-
-.arrow {
-  fill: var(--mantine-color-dimmed);
-}
-
-.arrow[data-current] {
-  fill: var(--mantine-color-coral-8);
-}
-
-/* A line with a dimmed end (#51). */
-.edge[data-dimmed],
-.arrow[data-dimmed] {
-  opacity: var(--graph-dimmed-opacity);
+/* The layout failed: the frame's place shows the error and Try again, over the empty picture
+   and the buttons (the same layer), so nothing else in the frame is in the way. */
+.failed {
+  position: absolute;
+  inset: 0;
+  z-index: var(--graph-layer-panels);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--mantine-spacing-md);
+  background: var(--mantine-color-body);
 }

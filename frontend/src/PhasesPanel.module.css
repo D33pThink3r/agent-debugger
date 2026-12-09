@@ -1,0 +1,25 @@
+/* The place the graph takes while the phases are found: the graph's own frame, so the page
+   keeps its shape when they arrive (§4 CLS). It takes the same flex share and min-width as
+   the graph's frame (RunGraph.module.css), so the step card stays where the graph's card will
+   be and the row doesn't leave an empty strip (§4 CLS). */
+.frame {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--phases-min-height);
+  padding: var(--mantine-spacing-md);
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-lg);
+}
+
+/* The still stand-in for the spinner under reduced motion (§1 motion). */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mantine-color-dimmed);
+}

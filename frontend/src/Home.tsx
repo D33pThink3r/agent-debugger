@@ -89,12 +89,9 @@ export default function Home() {
             the timeline's playhead, whose strip shows every step's result. Each
             step says what the agent did and how it ended.
           </Feature>
-          <Feature
-            title="Trace a file in the provenance graph"
-            drawing={<GraphDrawing />}
-          >
-            The provenance graph links each step to the earlier change to the
-            file it uses, so an error leads back to the edit it builds on.
+          <Feature title="See a run as its phases" drawing={<GraphDrawing />}>
+            The boxes show what the agent was doing, and the arrows show where
+            it came back and where it went in circles.
           </Feature>
           <Feature
             title="Find the failing step"

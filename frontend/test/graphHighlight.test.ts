@@ -4,8 +4,6 @@ import type { Step, StepKind, StepResult } from "../src/api";
 import {
   getAvailableChips,
   getDimmed,
-  getLaneStepCounts,
-  isEdgeDimmed,
   NO_HIGHLIGHT,
 } from "../src/graphHighlight";
 import { getRunStats } from "../src/runStats";
@@ -45,12 +43,9 @@ describe("getRunStats", () => {
   });
 });
 
-// Every AEN in the run's lane: the lanes play no part.
-const ONE_LANE = RUN.map(() => 0);
-
 describe("getDimmed", () => {
-  it("dims nothing while no chip is on and no lane is highlighted", () => {
-    expect(getDimmed(RUN, ONE_LANE, NO_HIGHLIGHT, null)).toEqual([
+  it("dims nothing while no chip is on", () => {
+    expect(getDimmed(RUN, NO_HIGHLIGHT)).toEqual([
       false,
       false,
       false,
@@ -61,13 +56,7 @@ describe("getDimmed", () => {
 
   it("dims the task and every step that isn't one of the chosen kinds", () => {
     const highlight = { kinds: ["edit" as const], results: [] };
-    expect(getDimmed(RUN, ONE_LANE, highlight, null)).toEqual([
-      true,
-      false,
-      true,
-      true,
-      false,
-    ]);
+    expect(getDimmed(RUN, highlight)).toEqual([true, false, true, true, false]);
   });
 
   it("combines chips in one group with OR", () => {
@@ -75,7 +64,7 @@ describe("getDimmed", () => {
       kinds: [],
       results: ["error" as const, "unknown" as const],
     };
-    expect(getDimmed(RUN, ONE_LANE, highlight, null)).toEqual([
+    expect(getDimmed(RUN, highlight)).toEqual([
       true,
       true,
       false,
@@ -90,47 +79,7 @@ describe("getDimmed", () => {
       kinds: ["command" as const],
       results: ["error" as const],
     };
-    expect(getDimmed(RUN, ONE_LANE, highlight, null)).toEqual([
-      true,
-      true,
-      false,
-      true,
-      true,
-    ]);
-  });
-
-  // The task and the commands in the run's lane, the edits in a file's lane.
-  const LANES = [0, 1, 0, 0, 1];
-
-  it("dims the other lanes while a lane is highlighted", () => {
-    expect(getDimmed(RUN, LANES, NO_HIGHLIGHT, 1)).toEqual([
-      true,
-      false,
-      true,
-      true,
-      false,
-    ]);
-  });
-
-  it("keeps only the lane's matching steps bright with chips on", () => {
-    const highlight = { kinds: [], results: ["error" as const] };
-    expect(getDimmed(RUN, LANES, highlight, 1)).toEqual([
-      true,
-      true,
-      true,
-      true,
-      false,
-    ]);
-  });
-});
-
-describe("isEdgeDimmed", () => {
-  const dimmed = [true, false, false, true];
-
-  it("keeps a line bright only when both of its ends are", () => {
-    expect(isEdgeDimmed(dimmed, 1, 2)).toBe(false);
-    expect(isEdgeDimmed(dimmed, 0, 1)).toBe(true);
-    expect(isEdgeDimmed(dimmed, 2, 3)).toBe(true);
+    expect(getDimmed(RUN, highlight)).toEqual([true, true, false, true, true]);
   });
 });
 
@@ -171,11 +120,5 @@ describe("getAvailableChips", () => {
     // Edit on: Command still adds steps, so it stays available.
     const highlight = { kinds: ["edit" as const], results: [] };
     expect(getAvailableChips(RUN, highlight).kinds.command).toBe(true);
-  });
-});
-
-describe("getLaneStepCounts", () => {
-  it("counts each lane's steps, without the task", () => {
-    expect(getLaneStepCounts(RUN, [0, 1, 0, 2, 1], 3)).toEqual([1, 2, 1]);
   });
 });

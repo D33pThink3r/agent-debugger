@@ -100,46 +100,51 @@
   overflow: visible;
 }
 
-.laneName {
-  dominant-baseline: central;
-  font-family: var(--mantine-font-family-monospace);
-  font-size: var(--mantine-font-size-sm);
-  fill: var(--mantine-color-dimmed);
-}
-
-/* A node's corners are the graph's (Mantine's md radius). */
-.node {
+/* The task's box: a neutral surface with the hairline, as the task's segment on the timeline. */
+.taskBox {
   fill: var(--mosaic-color-surface);
+  stroke: var(--mosaic-color-hairline);
+  stroke-width: 1px;
   rx: var(--mantine-radius-md);
 }
 
-/* The centre AEN's coral ring, outside its result border, as in the graph, but thinner and
-   with a gap (MINI_GRAPH.ring, set on the drawing in HomeDrawings.tsx). */
-.centreRing {
-  fill: none;
-  stroke: var(--mantine-color-coral-8);
-  stroke-width: var(--mini-graph-ring);
-  rx: calc(var(--mantine-radius-md) + var(--mini-graph-ring-offset));
+/* A cluster's box: the app's coral wash and border (ClusterNodes.module.css .box). */
+.clusterBox {
+  fill: var(--mantine-color-coral-0);
+  stroke: var(--mantine-color-coral-3);
+  stroke-width: 1.5px;
+  rx: var(--mantine-radius-lg);
 }
 
-.nodeLabel {
+.boxLabel {
   dominant-baseline: central;
   text-anchor: middle;
-  font-size: var(--mantine-font-size-sm);
+  font-size: var(--mantine-font-size-xs);
   fill: var(--mantine-color-text);
 }
 
-/* The edges' colours, as in the graph (RunGraph.module.css .edge); their width is
-   GRAPH.edgeWidth, set in HomeDrawings.tsx. */
-.orderEdge {
+/* An arrow's ink, as in the cluster graph (ClusterNodes.module.css): a first visit in the
+   muted ink, a return and a loop in the text ink, and a loop dashed as well (§1). Its width
+   is GRAPH.edgeWidth, set in HomeDrawings.tsx. */
+.arrowEdge {
   fill: none;
-  stroke: var(--mosaic-color-faint);
+  stroke: var(--mantine-color-dimmed);
 }
 
-.linkEdge {
-  stroke: var(--mantine-color-dimmed);
+.arrowEdge[data-style="return"],
+.arrowEdge[data-style="loop"] {
+  stroke: var(--mantine-color-text);
+}
+
+.arrowEdge[data-style="loop"] {
+  stroke-dasharray: 3 2;
 }
 
 .arrowHead {
   fill: var(--mantine-color-dimmed);
+}
+
+.arrowHead[data-style="return"],
+.arrowHead[data-style="loop"] {
+  fill: var(--mantine-color-text);
 }

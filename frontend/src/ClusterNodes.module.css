@@ -1,0 +1,218 @@
+/* The cluster graph's boxes, phase boxes and arrows (#59). The sizes come from CLUSTER_GRAPH
+   in theme.ts, set inline by ClusterNodes.tsx. */
+
+/* A cluster box: a coral wash with a coral hairline border, the app's own colour (§2
+   consistency). It is not a result colour, so it doesn't clash with the green and red node
+   borders inside it. The border is 1.5 px, and --cluster-border holds it, so the focus outline
+   below can sit past it. */
+.box {
+  --cluster-border: 1.5px;
+  /* React Flow turns pointer events off on nodes it sees as static (nothing to select or
+     drag); a click on the coral area opens or closes the box, so the box takes them back. */
+  pointer-events: auto;
+  position: relative;
+  box-sizing: border-box;
+  border: var(--cluster-border) solid var(--mantine-color-coral-3);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--mantine-color-coral-0);
+  color: var(--mantine-color-text);
+  /* A click anywhere on the box's coral area opens or closes it (#59), so it points as a whole. */
+  cursor: pointer;
+}
+
+/* An open box's coral area is clickable too: its hover wash goes to coral-1, as a closed
+   hovered box does, so it reads as clickable. Its phase boxes are other nodes, so hovering one
+   does not hover the box. */
+.box[data-open]:hover {
+  background-color: var(--mantine-color-coral-1);
+}
+
+/* The centre box: a 3 px ring in the text colour with a 2 px gap of the page behind it. The
+   ring is a shape, so it reads without colour (§1: colour is never the only cue). Text ink,
+   not coral, since coral next to the coral box is muddy (§2 consistency). */
+.box[data-centre] {
+  box-shadow:
+    0 0 0 2px var(--mantine-color-body),
+    0 0 0 calc(2px + var(--graph-centre-ring)) var(--mantine-color-text);
+}
+
+/* The box under the pointer, here or on the timeline: a thin dimmed version of the centre
+   ring, 1.5 px at 40 % text ink with the same 2 px gap (§2 visual hierarchy). The centre
+   ring outranks it, so a centre box never gets this ring. A closed box only, since an open
+   one's steps show it. */
+/* A hovered box keeps its colour: the wash one step darker (coral-1), not the neutral hover
+   tint, so the box still reads as coral. The hover reads as the darker shade plus the ring
+   (§2 consistency; §1 colour is never the only cue, the ring is the shape). */
+.box[data-hovered] {
+  background-color: var(--mantine-color-coral-1);
+}
+
+.box[data-hovered]:not([data-centre]) {
+  box-shadow:
+    0 0 0 2px var(--mantine-color-body),
+    0 0 0 3.5px color-mix(in srgb, var(--mantine-color-text) 40%, transparent);
+}
+
+/* A concern is a double border, a shape as well as a line (§1: colour is never the only
+   cue). Its ink is the text colour, since a concern isn't a result (§2 consistency). At 3 px
+   the two lines and their gap read as one double border, not two 1 px lines (unslop: quiet
+   chrome); the 3 px centre ring keeps the strongest mark. */
+.box[data-concern] {
+  --cluster-border: 3px;
+  border: var(--cluster-border) double var(--mantine-color-text);
+}
+
+/* Left out by a chip (#51): the border and the words fade, deliberately
+   under 3:1, and the box stays in its place. The ring and the focus stay whole. */
+.box[data-dimmed] {
+  border-color: color-mix(
+    in srgb,
+    var(--mantine-color-text) calc(var(--graph-dimmed-opacity) * 100%),
+    transparent
+  );
+}
+
+.box[data-dimmed] .boxContent {
+  opacity: var(--graph-dimmed-opacity);
+}
+
+/* The whole box when closed, its header when open (the height is set inline). The button
+   takes the keyboard's one tab stop when it is the centre (§1 keyboard). Its padding keeps
+   the words off the border, and the rows are small enough to fit the box's height. */
+.boxButton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: var(--mantine-spacing-xxs) var(--mantine-spacing-xs);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  /* React Flow turns pointer events off on nodes; the button handles its own clicks and
+     hover. */
+  pointer-events: auto;
+}
+
+.boxContent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+  min-width: 0;
+}
+
+/* The focus outline: a dashed text-colour line, 8 px outside the box's border, so it sits
+   well past the centre ring (2 to 5 px) and differs from it by shape, dashed against solid
+   (§1: the focus stays visible). The button sits inside the border, so the offset adds the
+   border. */
+.boxButton:focus-visible {
+  outline: var(--graph-focus);
+  outline-offset: calc(8px + var(--cluster-border));
+}
+
+/* A phase box: a region inside an open box, its heading on top (§2 Gestalt: enclosed). It takes
+   no pointer, so the box under it gets the press; only its badge takes one, for its tooltip.
+   Its surface is the page canvas, so the white step nodes lift off it and their result
+   borders still read on it (§1 contrast; §2 visual hierarchy: the nodes are the top layer). */
+.phase {
+  box-sizing: border-box;
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-color-body);
+  pointer-events: none;
+  cursor: default;
+}
+
+.phaseHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xxs);
+  padding: 0 var(--mantine-spacing-xs);
+  color: var(--mantine-color-text);
+}
+
+.phaseBadge {
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+
+/* An arrow's ink: a normal move in the muted ink, a return and a loop in the text ink (§1:
+   the loop is also dashed, and the words say what it is). */
+.arrowLine,
+.arrowHead {
+  --arrow-ink: var(--mantine-color-dimmed);
+}
+
+.arrowLine[data-style="return"],
+.arrowHead[data-style="return"],
+.arrowLine[data-style="loop"],
+.arrowHead[data-style="loop"] {
+  --arrow-ink: var(--mantine-color-text);
+}
+
+.arrowLine {
+  fill: none;
+  stroke: var(--arrow-ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.arrowHead {
+  fill: var(--arrow-ink);
+}
+
+/* The wider line that takes the pointer for the arrow's tooltip. It is see-through, so the
+   arrow alone shows. */
+.arrowHit {
+  fill: none;
+  stroke: transparent;
+  pointer-events: stroke;
+}
+
+/* A tooltip's look, as Mantine's: a dark box with white 12 px text. Long ones wrap inside
+   320 px instead of running off the frame, with a small line height (unslop: quiet chrome). */
+.arrowTooltip {
+  position: absolute;
+  max-width: 320px;
+  padding: var(--mantine-spacing-xxs) var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--mantine-color-black);
+  color: var(--mantine-color-white);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.3;
+  white-space: normal;
+  pointer-events: none;
+}
+
+/* A dimmed arrow (#51): its line and head fade, the way a node's words do. */
+.arrowLine[data-dimmed],
+.arrowHead[data-dimmed] {
+  opacity: var(--graph-dimmed-opacity);
+}
+
+/* The line between two steps: the old "comes next" line's look (RunGraph.module.css). */
+.stepLine {
+  fill: none;
+  stroke: var(--mosaic-color-faint);
+  stroke-width: var(--graph-edge-width);
+}
+
+.stepLine[data-dimmed] {
+  opacity: var(--graph-dimmed-opacity);
+}
+
+/* The hover transitions ease over the hover duration, and none under reduced motion (§1). */
+@media (prefers-reduced-motion: no-preference) {
+  .box {
+    transition:
+      background-color var(--mosaic-hover-duration) var(--mosaic-easing),
+      box-shadow var(--mosaic-hover-duration) var(--mosaic-easing);
+  }
+}
