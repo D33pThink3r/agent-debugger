@@ -246,6 +246,10 @@ _Avoid_: Status (alone), state
 A run that is still being written, shown step by step as its steps arrive.
 _Avoid_: Streaming run
 
+**Reverted edit**:
+A failure flag on two applied edits to the same file, where the later one put back the lines the earlier one replaced. Compared by text, not line numbers, and only when the log shows both edits' old lines. It says what was recorded, not why the agent did it.
+_Avoid_: Undo, rollback, the agent changed its mind
+
 **Failure flag**:
 A detector's finding that a step or a group of steps looks like a failure, with its evidence and the user's confirmation or rejection.
 _Avoid_: Alert, error, warning

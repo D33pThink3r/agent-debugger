@@ -8,6 +8,7 @@ const DETECTOR_LABELS: Record<string, string> = {
   rejected_edits: "Rejected edits",
   error_cascade: "Error cascade",
   path_not_found: "Path not found",
+  reverted_edit: "Reverted edit", // #25
 };
 
 export function flagLabel(flag: Flag) {

@@ -12,6 +12,7 @@ from collections.abc import Callable
 from typing import Literal, NamedTuple
 
 import cascade
+import file_views
 from files import CREATE, FILE_HEADER, QUOTES
 from result import SYNTAX_ERROR
 
@@ -447,11 +448,51 @@ def detect_paths_not_found(steps: list[dict], task: str = "") -> list[Finding]:
     return findings
 
 
+REVERTED_EDIT = "reverted_edit"
+
+
+def same_text(a: list[str], b: list[str]) -> bool:
+    """Whether two runs of lines read the same: trailing spaces don't count, indentation does,
+    because it changes Python code (#25 decision 3)."""
+    return [line.rstrip() for line in a] == [line.rstrip() for line in b]
+
+
+def detect_reverted_edits(steps: list[dict]) -> list[Finding]:
+    """Flag an applied edit B that puts back the lines an earlier applied edit A replaced, in
+    the same file: B replaced A's new lines with A's old lines (#25 decision 1). Text, not
+    line numbers, so edits in between may move them. Both edits' old lines must be known
+    from the outputs; when the log doesn't show them, there is no flag. A revert of a revert
+    is a flag of its own."""
+    edits = file_views.applied_edits(steps)
+    findings: list[Finding] = []
+    for j, b in enumerate(edits):
+        if b.old_lines is None:
+            continue
+        # The latest earlier edit B undoes, so a revert of a revert pairs with the revert.
+        for a in reversed(edits[:j]):
+            if a.path != b.path or a.old_lines is None:
+                continue
+            if same_text(a.old_lines, a.new_lines):
+                continue  # A changed nothing, so there is nothing to put back
+            if same_text(b.old_lines, a.new_lines) and same_text(b.new_lines, a.old_lines):
+                findings.append(
+                    Finding(
+                        REVERTED_EDIT,
+                        [a.position, b.position],
+                        f"Step {b.position + 1} put back the lines Step {a.position + 1} "
+                        f"replaced in {b.path}",
+                    )
+                )
+                break
+    return findings
+
+
 DETECTORS: list[Detector] = [
     detect_error_streaks,
     detect_rejected_edits,
     detect_error_cascades,
     detect_paths_not_found,
+    detect_reverted_edits,
 ]
 
 
