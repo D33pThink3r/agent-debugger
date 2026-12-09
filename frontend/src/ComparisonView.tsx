@@ -253,6 +253,20 @@ export function ComparisonView({
     let frame = 0;
     let frames = 0;
     let lastOff: number | null = null;
+    // A touch, the wheel or a key while it settles hands the scroll back to the visitor, so a
+    // jump never pulls against a finger on a phone (§2 user control): it stops where it is.
+    let interrupted = false;
+    const interrupt = () => {
+      interrupted = true;
+    };
+    const INTERRUPTS = ["touchstart", "wheel", "keydown"] as const;
+    for (const type of INTERRUPTS) {
+      window.addEventListener(type, interrupt, { passive: true });
+    }
+    const finish = (row: HTMLElement | null | undefined) => {
+      row?.focus({ preventScroll: true });
+      setFocusPending(false);
+    };
     const settle = () => {
       frames += 1;
       const row = listRef.current?.querySelector<HTMLElement>("[data-landing]");
@@ -260,25 +274,28 @@ export function ComparisonView({
       if (row && headerBottom !== undefined) {
         const off = row.getBoundingClientRect().top - (headerBottom + rowGap);
         const settled =
+          interrupted ||
           Math.abs(off) <= 1 ||
           (lastOff !== null && Math.abs(off - lastOff) <= 1) ||
           frames >= JUMP_FRAMES;
-        if (settled) {
-          row.focus({ preventScroll: true });
-          setFocusPending(false);
-          return;
-        }
+        if (settled) return finish(row);
         lastOff = off;
         // The list's own scroll stops, so it doesn't pull back to where its guess was.
         virtualizer.cancelScroll();
         window.scrollBy({ top: off });
-      } else if (frames >= JUMP_FRAMES) {
-        return;
+      } else if (interrupted || frames >= JUMP_FRAMES) {
+        // The row never came: the jump ends without a focus, so the next one can start.
+        return finish(null);
       }
       frame = window.requestAnimationFrame(settle);
     };
     frame = window.requestAnimationFrame(settle);
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      for (const type of INTERRUPTS) {
+        window.removeEventListener(type, interrupt);
+      }
+    };
     // One measuring loop per jump: the rows it draws on the way don't start it again.
   }, [focusPending]);
 
