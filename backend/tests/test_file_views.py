@@ -46,6 +46,10 @@ def test_parse_file_views_reads_the_header_and_numbered_lines():
         "sudo -u bob rm app.py",
         "env FOO=1 rm app.py",
         "cat <<EOF > app.py\nprint(1)\nEOF",
+        "black app.py",
+        "ruff check --fix app.py",
+        "python -m isort app.py",
+        "dos2unix app.py",
     ],
 )
 def test_commands_that_change_the_named_file(command: str):
@@ -68,6 +72,8 @@ def test_every_seen_file_with_the_name_and_names_without_a_dot():
         "sed -i 's/a/b/' *.py",
         "find . -name '*.py' | xargs sed -i 's/a/b/'",
         "find . -name '*.py' | xargs -n 1 sed -i 's/a/b/'",
+        "black .",
+        "python3 -m black src",
     ],
 )
 def test_commands_that_may_change_every_file(command: str):

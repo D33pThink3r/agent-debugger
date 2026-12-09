@@ -246,10 +246,6 @@ _Avoid_: Status (alone), state
 A run that is still being written, shown step by step as its steps arrive.
 _Avoid_: Streaming run
 
-**Reverted edit**:
-A failure flag on two applied edits to the same file, where the later one put back the lines the earlier one replaced. Compared by text, not line numbers, and only when the log shows both edits' old lines. It says what was recorded, not why the agent did it.
-_Avoid_: Undo, rollback, the agent changed its mind
-
 **Failure flag**:
 A detector's finding that a step or a group of steps looks like a failure, with its evidence and the user's confirmation or rejection.
 _Avoid_: Alert, error, warning
@@ -265,6 +261,10 @@ _Avoid_: Error chain (for the flag), repeated error
 **Path not found**:
 A failure flag for a path a step's command named (a file it opened or ran, a folder it changed to or searched) that the tool then reported doesn't exist, when the run had no sign of it before: no earlier output or the task named it, no listing of its folder printed its name, and no earlier step made it (create, a `>` redirect, touch, mkdir, cp or mv). One flag per path, with every step that tried it, quoting the tool's error line; paths tried in exactly the same steps share a flag, and a run with more than three such paths gets one flag for all of them. It reports what was recorded: the run had no sign of the path, and the tool couldn't find it.
 _Avoid_: Made up, hallucinated, invented, guessed (they claim to know why the agent wrote the path)
+
+**Reverted edit**:
+A failure flag on two applied edits to the same file, where the later one put back the lines the earlier one replaced, at the place those lines had moved to, and only when the log shows both edits' old lines. It says what was recorded, not why the agent did it.
+_Avoid_: Undo, rollback, the agent changed its mind
 
 **Key error line**:
 The line of a failed step's output that names its error: pytest's last FAILED or ERROR line, a traceback's last exception line (also after pytest's E), or a "not found" line. Its identity is what it says failed: quoted names, HTTP status, URL, path, test, and the function that raised it. The error cascade detector compares these.

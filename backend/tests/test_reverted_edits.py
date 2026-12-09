@@ -2,7 +2,8 @@
 
 import pytest
 
-from file_views import applied_edits
+import db
+from conftest import client
 from flags import Finding, find_flags
 from parse import get_kind
 from result import SYNTAX_ERROR, get_result
@@ -182,11 +183,90 @@ def test_edits_on_different_files_are_not_paired():
     assert reverted(run) == []
 
 
-def test_applied_edits_replays_an_edit_that_printed_no_view():
+def test_a_revert_found_on_replayed_lines():
+    # The first edit prints no view, so its lines are replayed: "b" moves to line 3.
     run = steps(
         (f"open {PATH}", view(["a", "b", "c"])),
         (edit("1:1", ["x", "y"]), "File updated. Please review the changes."),
         (edit("3:3", ["B"]), "File updated. Please review the changes."),
+        (edit("3:3", ["b"]), "File updated. Please review the changes."),
     )
-    # After the first edit, "b" moved from line 2 to line 3.
-    assert [e.old_lines for e in applied_edits(run)] == [["a"], ["b"]]
+    assert [f.step_positions for f in reverted(run)] == [[2, 3]]
+
+
+def test_the_same_text_put_back_elsewhere_is_not_a_revert():
+    # Step 3 writes "pass" back in another function, not where step 2 wrote "return x".
+    run = steps(
+        (f"open {PATH}", view(["def f():", "    pass", "def g():", "    return x"])),
+        (edit("2:2", ["    return x"]), "File updated. Please review the changes."),
+        (edit("4:4", ["    pass"]), "File updated. Please review the changes."),
+    )
+    assert reverted(run) == []
+
+
+def test_adding_a_line_and_deleting_it_later_is_a_revert():
+    # SWE-agent adds a line by replacing one: "a" becomes "a", "b". Later "b" is removed.
+    run = steps(
+        (f"open {PATH}", view(["a", "c"])),
+        (edit("1:1", ["a", "b"]), applied(["a", "b", "c"])),
+        (edit("2:2", []), applied(["a", "c"])),
+    )
+    assert [f.step_positions for f in reverted(run)] == [[1, 2]]
+
+
+def test_an_edit_over_the_lines_in_between_ends_the_pair():
+    # Step 3 rewrites the lines step 2 wrote, so step 4 puts back step 3's lines, not 2's.
+    run = steps(
+        (f"open {PATH}", view(["x = 1"])),
+        (edit("1:1", ["x = 2"]), applied(["x = 2"])),
+        (edit("1:1", ["x = 3"]), applied(["x = 3"])),
+        (edit("1:1", ["x = 1"]), applied(["x = 1"])),
+    )
+    assert reverted(run) == []
+
+
+@pytest.mark.parametrize("formatter", ["black app.py", "black .", "python -m isort app.py"])
+def test_a_formatter_in_between_makes_the_lines_unknown(formatter: str):
+    run = steps(
+        (f"open {PATH}", view(["x = 1"])),
+        (edit("1:1", ["x = 2"]), "File updated. Please review the changes."),
+        (formatter, ""),
+        (edit("1:1", ["x = 1"]), "File updated. Please review the changes."),
+    )
+    assert reverted(run) == []
+
+
+def test_a_new_view_doesnt_join_replayed_lines():
+    # Step 2 printed no view, so line 3 is replayed; step 3 prints only line 1. The old line
+    # 3 of step 4 is then unknown, as the panel (#16) would show it.
+    run = steps(
+        (f"open {PATH}", view(["a", "b", "c"])),
+        (edit("3:3", ["C"]), "File updated. Please review the changes."),
+        (f"goto 1 {PATH}", view(["a"], total=3)),
+        (edit("3:3", ["c"]), "File updated. Please review the changes."),
+    )
+    assert reverted(run) == []
+
+
+def test_the_flags_api_saves_the_flag_with_both_steps(monkeypatch):
+    run = steps(
+        (f"open {PATH}", view(["x = 1"])),
+        (edit("1:1", ["x = 2"]), applied(["x = 2"])),
+        (edit("1:1", ["x = 1"]), applied(["x = 1"])),
+    )
+    saved: list[Finding] = []
+    monkeypatch.setattr(db, "get_run", lambda run_id: {"steps": run})
+    monkeypatch.setattr(db, "save_flags", lambda run_id, findings: saved.extend(findings))
+    monkeypatch.setattr(
+        db,
+        "list_flags",
+        lambda run_id: [
+            {"id": i + 1, **f._asdict(), "verdict": None} for i, f in enumerate(saved)
+        ],
+    )
+
+    response = client.get("/api/runs/7/flags")
+    assert response.status_code == 200
+    [flag] = [f for f in response.json() if f["detector"] == "reverted_edit"]
+    assert flag["step_positions"] == [1, 2]
+    assert flag["summary"] == f"Step 3 put back the lines Step 2 replaced in {PATH}"

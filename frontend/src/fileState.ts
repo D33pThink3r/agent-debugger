@@ -77,7 +77,25 @@ const SIMPLE_COMMANDS = /;|&&|\|\||\||\n/; // where one command ends and the nex
 const WRAPPERS = new Set(["sudo", "xargs", "env", "time", "nohup"]);
 const CHANGES_NAMED = new Set(["mv", "cp", "rm", "touch", "truncate", "tee"]);
 const IN_PLACE = new Set(["sed", "perl"]); // only with -i, -pi, -Ei or --in-place
-const KNOWN_PROGRAMS = new Set([...CHANGES_NAMED, ...IN_PLACE, "git", "patch"]);
+// Formatters rewrite the files they name, or every file when given a folder or ".".
+const FORMATTERS = new Set([
+  "black",
+  "isort",
+  "autopep8",
+  "yapf",
+  "autoflake",
+  "ruff",
+  "dos2unix",
+  "prettier",
+]);
+const KNOWN_PROGRAMS = new Set([
+  ...CHANGES_NAMED,
+  ...IN_PLACE,
+  ...FORMATTERS,
+  "git",
+  "patch",
+]);
+const PYTHONS = new Set(["python", "python3"]); // python -m black runs black
 // A variable set for one command: FOO=1 sed -i …
 const ASSIGNMENT = /^\w+=/;
 // A heredoc's body is text, not commands: from <<EOF to the line with EOF alone.
@@ -133,11 +151,16 @@ function simpleCommandEvents(text: string, seen: Set<string>): FileEvent[] {
     words = at === -1 ? [""] : words.slice(at);
   }
   if (words.length === 0) return [];
-  const program = cleanToken(words[0]);
-  const args = words.slice(1);
+  let program = cleanToken(words[0]);
+  let args = words.slice(1);
+  if (PYTHONS.has(program) && args.length > 1 && args[0] === "-m") {
+    program = args[1];
+    args = args.slice(2);
+  }
   const named = [...new Set(args.flatMap((arg) => matchPaths(arg, seen)))];
 
-  if (program === "patch") return all;
+  if (program === "patch" || (FORMATTERS.has(program) && named.length === 0))
+    return all;
   const [sub, next] = args;
   const gitCheckout =
     program === "git" && (sub === "checkout" || sub === "restore");
@@ -149,6 +172,7 @@ function simpleCommandEvents(text: string, seen: Set<string>): FileEvent[] {
 
   const changes =
     CHANGES_NAMED.has(program) ||
+    FORMATTERS.has(program) ||
     (IN_PLACE.has(program) && args.some((arg) => IN_PLACE_FLAG.test(arg))) ||
     gitCheckout;
   // The files come from a glob or from the previous command, so any file may change.
