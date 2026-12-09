@@ -70,57 +70,8 @@ export function getAvailableChips(
   };
 }
 
-// Whether an AEN in `lane` is left out while `highlighted` is the lane whose name is under
-// the pointer or focused (null: none is).
-export function isOutsideLane(
-  highlighted: number | null,
-  lane: number,
-): boolean {
-  return highlighted !== null && lane !== highlighted;
-}
-
-// Whether a line is left out while `highlighted` is the highlighted lane: it stays bright
-// only while both of its ends, in `lanes`, are in that lane.
-export function isEdgeOutsideLane(
-  highlighted: number | null,
-  lanes: [number, number],
-): boolean {
-  return lanes.some((lane) => isOutsideLane(highlighted, lane));
-}
-
-// Which AENs the graph dims: those the chips don't match, and while a lane is highlighted,
-// those in the other lanes. Dimmed, never hidden, so the columns still show time and the
-// file links stay whole.
-export function getDimmed(
-  aens: Aen[],
-  laneOf: number[],
-  highlight: Highlight,
-  lane: number | null,
-): boolean[] {
-  return aens.map(
-    (aen, index) =>
-      !matches(aen, highlight) || isOutsideLane(lane, laneOf[index]),
-  );
-}
-
-// A line, a file link or "comes next", stays bright only when both of its ends do.
-export function isEdgeDimmed(
-  dimmed: boolean[],
-  from: number,
-  to: number,
-): boolean {
-  return dimmed[from] || dimmed[to];
-}
-
-// How many steps each lane holds, for its name's accessible name ("memset.py, 4 steps").
-export function getLaneStepCounts(
-  aens: Aen[],
-  laneOf: number[],
-  laneCount: number,
-): number[] {
-  const counts = new Array<number>(laneCount).fill(0);
-  aens.forEach((aen, index) => {
-    if (!isTask(aen)) counts[laneOf[index]] += 1;
-  });
-  return counts;
+// Which AENs the graph dims: those the chips don't match. Dimmed, never hidden, so the
+// clusters and arrows keep their places.
+export function getDimmed(aens: Aen[], highlight: Highlight): boolean[] {
+  return aens.map((aen) => !matches(aen, highlight));
 }

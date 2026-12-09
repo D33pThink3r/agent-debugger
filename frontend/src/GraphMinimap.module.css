@@ -1,12 +1,18 @@
-/* In the graph's bottom right corner, over React Flow's layer, at the height of the zoom
-   buttons in the bottom left (--graph-layer-panels). Open, it is a hairline box like theirs
-   (§2 consistency); folded, only its button shows. Its padding is the small step, so the
-   box stays close around a map of only a few lanes. */
-.map {
-  position: absolute;
+/* React Flow's panel in the graph's bottom right corner, at the height of the zoom buttons in
+   the bottom left (--graph-layer-panels). The panel's own margin and bottom and right are
+   replaced by the small step, so the box stays in the corner where the map is. */
+.panel:global(.react-flow__panel.bottom.right) {
   right: var(--mantine-spacing-xs);
   bottom: var(--mantine-spacing-xs);
+  margin: 0;
   z-index: var(--graph-layer-panels);
+}
+
+/* Open, the box is a hairline box like the zoom buttons' (§2 consistency); folded, only its
+   button shows. Its padding is the small step, so the box stays close around the map. The
+   map's own colours are set here, as React Flow's CSS variables: no background, a coral
+   frame for the part in view (the mask), as thick as the app's other coral marks. */
+.map {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -17,6 +23,10 @@
   border: var(--mosaic-border-width) solid transparent;
   border-radius: var(--mantine-radius-md);
   pointer-events: none;
+  --xy-minimap-background-color: transparent;
+  --xy-minimap-mask-background-color: transparent;
+  --xy-minimap-mask-stroke-color: var(--mantine-color-coral-8);
+  --xy-minimap-mask-stroke-width: var(--mosaic-underline-thickness);
 }
 
 .map > * {
@@ -28,27 +38,27 @@
   background-color: var(--mosaic-color-surface);
 }
 
-.svg {
-  display: block;
-  cursor: pointer;
-  touch-action: none;
+/* React Flow's minimap sits in the flow in the box, not over it on its own. */
+.map :global(.react-flow__minimap) {
+  position: static;
+  margin: 0;
 }
 
-/* Every other lane's row a shade darker, so the rows read apart. */
-.row {
-  fill: transparent;
+/* A step or box the chips leave out. The opacity is GRAPH.dimmedOpacity, set on .map. */
+.dimmed {
+  opacity: var(--minimap-dimmed-opacity);
 }
 
-.row:nth-child(even) {
-  fill: var(--mosaic-color-hover);
+/* A phase or a step on a box: not drawn on the map, since the open box is one solid block of its
+   kind's colour (#59). */
+.inBox {
+  display: none;
 }
 
-/* The part of the run in view, in the coral mark of where you are, as thick as the app's
-   other coral marks. */
-.view {
-  fill: none;
-  stroke: var(--mantine-color-coral-8);
-  stroke-width: var(--mosaic-underline-thickness);
+/* An open box is drawn at 60 % fill, so the map reads it as open and lets the grid behind show
+   through (§2 visual hierarchy: a closed box stays the solid mark; unslop: quiet chrome). */
+.openBox {
+  fill-opacity: 0.6;
 }
 
 .toggle {

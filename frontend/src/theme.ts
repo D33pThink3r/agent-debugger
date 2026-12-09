@@ -8,6 +8,7 @@ import {
   type CSSVariablesResolver,
 } from "@mantine/core";
 import type { CSSProperties } from "react";
+import type { PhaseKind } from "./api";
 
 const coral: MantineColorsTuple = [
   "#fbf1ed",
@@ -444,23 +445,14 @@ export const TIMELINE = {
   // an edge than this, the name lines up with the edge instead of centring.
   nameRoom: 32,
 } as const;
-// The graph's map (#51), in GRAPH.minimap; its width also sets GRAPH.minimapFrom.
-const MINIMAP_WIDTH = 320;
-// The provenance graph (#15), in px. One column per AEN, left to right in run order
-// (§3: position is the most precise channel, so it shows time), and one lane per file.
+// The run's step graph (#59), in px: the size of a step node and the links' corners and
+// arrowheads. The boxes and their arrows take their sizes from CLUSTER_GRAPH.
 export const GRAPH = {
   // Small enough that more of a run fits the graph page, still with a 16 px title over a
   // 14 px kind line. 140 px fits a three-digit step's title beside a 12 px "Unknown".
   nodeWidth: 140,
   nodeHeight: 52, // two lines: the title, then the kind
-  columnGap: 28, // between two nodes in a lane, room for the links between them
-  laneHeight: 100, // a node and the gap above it, where links run along to their target
   cornerRadius: 6, // the corners of a link routed through the gaps
-  // The column of lane names on the left, which the graph slides under: narrower in a
-  // graph narrower than narrowBelow (a phone), so the steps keep most of the width, but
-  // wide enough for the row of three zoom buttons at its bottom.
-  laneLabelWidth: { wide: 120, narrow: 100, narrowBelow: 480 },
-  top: 40, // the gap above the first lane
   arrow: 7, // the arrowhead's length
   edgeWidth: 1.5, // a line between two nodes, in the graph, its legend and the homepage's
   // The Kind and Result labels in the Filter panel share one width, as wide as "Result", the
@@ -469,7 +461,7 @@ export const GRAPH = {
   chipLabelWidth: "6ch",
   // The least height of the graph on the compact page, in px: the graph otherwise fills the
   // screen under its row (#56), and a short screen or a phone held upright still leaves it
-  // about two lanes with their names.
+  // room for two closed boxes (CLUSTER_GRAPH.boxHeight) one above the other.
   compactMinHeight: 280,
   // How long the zoom readout stays after the last zoom change on the compact page, in ms
   // (#47). Under reduced motion it still waits this long, but drops out without a fade.
@@ -491,36 +483,72 @@ export const GRAPH = {
   // (or is cut at the top or bottom), else it stays put, so a clicked node stays under
   // the pointer.
   viewMargin: 32,
-  centreRing: 3, // the coral ring around the centre AEN, thicker than any result border
+  centreRing: 3, // the ring around the centre AEN, in text ink, thicker than any result border
   controlSize: 28, // a zoom button, on the 4 px grid and over TARGET_SIZE
   legendLine: { width: 28, height: 12 }, // a line's sample in the legend
-  // A step the chips or a highlighted lane leave out (#51): dimmed, never hidden, so the
-  // columns still show time. Deliberately under 3:1; the centre's coral ring stays whole.
+  // A step or box the chips leave out (#51): dimmed, never hidden, so the left-to-right order
+  // still shows time. Deliberately under 3:1; the centre's ring stays whole.
   dimmedOpacity: 0.25,
-  // The map in the bottom right corner (#51): a row per lane, as tall as rowHeight while
-  // the rows fit maxHeight, else shorter down to minRowHeight. Shown only in a graph at
-  // least minimapFrom wide, twice the map: the map's width again is left for the lane
-  // names' column (laneLabelWidth) with the zoom buttons in it at the bottom left, and
-  // room between, so the map never reaches them. A
-  // step's tick leaves tickInset px of its row free above and below, so neighbouring rows
-  // read apart, and is at least minTick px wide; the box of the part in view is at least
-  // minView px each way, so it never vanishes zoomed far in.
-  minimap: {
-    width: MINIMAP_WIDTH,
-    rowHeight: 12,
-    minRowHeight: 4,
-    maxHeight: 120,
-    tickInset: 1,
-    minTick: 1,
-    minView: 2,
-  },
-  minimapFrom: 2 * MINIMAP_WIDTH,
-  // What sits over what in the graph's frame, in CSS as --graph-layer-*: the highlighted
-  // lane's band behind React Flow's pane (1) and its nodes and edges (4); the lane names
-  // over React Flow's layer; and the map at the height of React Flow's panels (its zoom
-  // buttons, 5), above the lane names.
-  layers: { band: 0, laneNames: 1, panels: 5 },
+  // The map in the bottom right corner (#59): a small picture of the whole graph. Each box is
+  // in its phase kind's colour, an open box is one solid block without its phases and steps,
+  // and the task (in no box) is in hairline ink; a coral box marks the part in view. 200 by
+  // 140 px covers little of the graph in a frame about 420 px tall.
+  minimap: { width: 200, height: 140 },
+  // The map shows only in a graph at least this wide: its 200 px, and the zoom buttons' box
+  // at the bottom left (about 100 px), with room between so the map never reaches them.
+  minimapFrom: 480,
+  // The zoom buttons' layer in the graph's frame, in CSS as --graph-layer-panels: over React
+  // Flow's layer, with the map and the status line.
+  layers: { panels: 5 },
 } as const;
+// The cluster graph (#59), in px: a run's boxes of phases and steps, laid out left to right.
+// Each value is used by clusterLayout.ts; the look is tuned later (#64).
+export const CLUSTER_GRAPH = {
+  // A closed cluster box: its width and height.
+  boxWidth: 264,
+  boxHeight: 128,
+  // How long opening or closing a box takes, in ms: the picture glides to its new place over
+  // this time, and at once under reduced motion (useMotion, §1 motion).
+  openMs: 250,
+  // The space inside a cluster box and inside a phase box, on every side.
+  pad: 12,
+  // An open cluster box keeps its closed content (the first 112 px) at its top. It fits a
+  // two-line summary plus the counts row, which the browser makes taller than the sum of the
+  // parts; a one-line summary leaves a small empty band, accepted.
+  header: 112,
+  // A phase box's heading line, above its steps.
+  phaseHeader: 28,
+  // The gap between two phase boxes stacked in one cluster box.
+  phaseGap: 12,
+  // How many steps sit in one row of a phase box's grid.
+  columns: 4,
+  // The gap between two step nodes in that grid.
+  stepGap: 12,
+  // ELK's spacing: between boxes side by side (node), and between two layers of boxes (layer).
+  spacing: { node: 48, layer: 72 },
+  // An arrow's width, in px: it grows with the number of passes from min up to max. perRoot
+  // is how fast it grows, and gap is the space between two arrows that share a route, like the
+  // two tracks of a road.
+  arrow: { min: 2, max: 10, perRoot: 2, gap: 4 },
+  // An arrowhead: its length is the longer of least and length times the arrow's width; its
+  // half width is the larger of least times 0.6 and halfWidth times the width.
+  head: { length: 3, halfWidth: 2, least: 8 },
+  // The view may pan over an area 1.5 times the graph, never less than the graph plus a frame
+  // on every side, so the graph can leave the screen and come back (#59). Used by getPanExtent.
+  panArea: 1.5,
+} as const;
+// The minimap's colour for each phase kind (#59): the only place colour shows a kind, since
+// the map has no room for words; the graph's boxes show the kind's icon and word (§1). No
+// green or red, which mean results; each at least 3:1 on the surface (§1 graphics contrast).
+export const PHASE_KIND_INK: Record<PhaseKind, string> = {
+  explore: "#1D4ED8",
+  reproduce: "#7C3AED",
+  change: "#B45309",
+  verify: "#0F766E",
+  wrap_up: "#475569",
+  other: "#78716C",
+  unclear: "#78716C",
+};
 // The run sidebar (#14): its width in px, wide enough for most run names in monospace, and
 // its toggle in the navbar, far over TARGET_SIZE. Below the breakpoint (a phone) the open
 // sidebar covers the page instead. On the compact graph page (#56) it covers the page at any

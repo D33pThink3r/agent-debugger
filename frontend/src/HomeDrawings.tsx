@@ -9,7 +9,6 @@ import {
   FAILING_OUTPUT,
   FAILING_STEP,
   getSampleStep,
-  SAMPLE_FILE,
   SAMPLE_RESULTS,
   type SampleStep,
 } from "./homeSample";
@@ -125,132 +124,117 @@ export function CardBandDrawing() {
   );
 }
 
-// The provenance graph (#15) around the failing step: one lane per file under the Run
-// lane, one column per AEN, a faint line for "comes next" and an arrow from the edit to
-// the command that runs its file. The failing step is the centre AEN, with the coral ring.
-// Each lane's name sits above the lane's first node, where no edge runs, instead of in a
-// column on the left, so the drawing stays narrow and its text readable on a phone.
-const MINI_GRAPH = {
+// A picture of the cluster graph (#59) on the Home page: the task, then four cluster boxes
+// left to right (Explore, Change, Verify, Wrap up), a forward arrow between neighbours, a
+// return arc under the row back to Explore, and a dashed loop arc above it. The sizes are
+// in the viewBox's px, which the SVG scales to its column.
+const CLUSTER_DRAWING = {
   width: 344,
   height: 144,
-  inset: 8, // room for the centre ring at the left
-  column: 88, // from one AEN to the next
-  node: { width: 64, height: 32 },
-  lanes: [48, 120], // the Run lane's centre, then the file's
-  laneNameRise: 32, // from a lane's centre up to its name
-  curve: 24, // how far a "comes next" line that changes lanes runs straight out of a node
-  // The centre ring: thinner than the graph's (GRAPH.centreRing), because the node is under
-  // half its size, and a gap of the surface from the result border, because the coral and
-  // red flush together read as one heavy band at this size.
-  ring: { width: 2, gap: 2 },
+  middle: 72, // the row's centre line
+  task: { left: 6, width: 36, height: 32 },
+  box: { left: 66, width: 56, height: 56, step: 72 }, // step: from one box's left to the next's
+  arc: 28, // how far a return or loop arc dips below or rises above the boxes' edges
 } as const;
 
-const LANE_NAMES = ["Run", SAMPLE_FILE] as const;
+const PHASE_WORDS = ["Explore", "Change", "Verify", "Wrap up"] as const;
 
-// The steps around the failing one, each in its lane: a message touches no file, so it is in
-// the Run lane; every other step of the sample works on its file.
-const CENTRE = 2; // the failing step's index in NODES
-const NODES = [-2, -1, 0, 1].map((offset) => {
-  const step = getSampleStep(FAILING_STEP + offset);
-  return { step, lane: step.kind === "message" ? 0 : 1 };
-});
-
-// From the node's edge to the centre ring's path: half the result border, the gap, and half
-// the ring, since both strokes are centred on their paths.
-const RING_OFFSET =
-  CARD_BORDER.result / 2 + MINI_GRAPH.ring.gap + MINI_GRAPH.ring.width / 2;
+// The box's left, its centre and its top and bottom edges, in the viewBox's px.
+const boxLeft = (i: number) =>
+  CLUSTER_DRAWING.box.left + i * CLUSTER_DRAWING.box.step;
+const boxCentre = (i: number) => boxLeft(i) + CLUSTER_DRAWING.box.width / 2;
+const boxTop = CLUSTER_DRAWING.middle - CLUSTER_DRAWING.box.height / 2;
+const boxBottom = CLUSTER_DRAWING.middle + CLUSTER_DRAWING.box.height / 2;
 
 export function GraphDrawing() {
-  const { node } = MINI_GRAPH;
-  const left = (i: number) => MINI_GRAPH.inset + i * MINI_GRAPH.column;
-  const right = (i: number) => left(i) + node.width;
-  const middle = (i: number) => MINI_GRAPH.lanes[NODES[i].lane];
-  const top = (i: number) => middle(i) - node.height / 2;
-  return (
-    <svg
-      className={classes.graph}
-      viewBox={`0 0 ${MINI_GRAPH.width} ${MINI_GRAPH.height}`}
-      focusable="false"
-      style={
-        {
-          "--mini-graph-ring": `${MINI_GRAPH.ring.width}px`,
-          "--mini-graph-ring-offset": `${RING_OFFSET}px`,
-        } as CSSProperties
-      }
-    >
-      {LANE_NAMES.map((name, lane) => (
-        <text
-          key={name}
-          className={classes.laneName}
-          x={left(NODES.findIndex((n) => n.lane === lane))}
-          y={MINI_GRAPH.lanes[lane] - MINI_GRAPH.laneNameRise}
-        >
-          {name}
-        </text>
-      ))}
-      {/* "Comes next": the message to the edit, and the failing step to the next. */}
-      <path
-        className={classes.orderEdge}
-        strokeWidth={GRAPH.edgeWidth}
-        d={`M ${right(0)} ${middle(0)} C ${right(0) + MINI_GRAPH.curve} ${middle(0)}, ${left(1) - MINI_GRAPH.curve} ${middle(1)}, ${left(1)} ${middle(1)}`}
-      />
+  const { width, height, middle, task, box, arc } = CLUSTER_DRAWING;
+  // A forward arrow along the row, from one box's right side to the next's left, its head
+  // stopping at the next's edge.
+  const forward = (fromX: number, toX: number) => (
+    <>
       <line
-        className={classes.orderEdge}
+        className={classes.arrowEdge}
         strokeWidth={GRAPH.edgeWidth}
-        x1={right(CENTRE)}
-        x2={left(CENTRE + 1)}
-        y1={middle(CENTRE)}
-        y2={middle(CENTRE + 1)}
-      />
-      {/* The file link: the failing step runs the file the edit before it changed. The
-          line stops where the arrowhead starts, as in the graph. */}
-      <line
-        className={classes.linkEdge}
-        strokeWidth={GRAPH.edgeWidth}
-        x1={right(CENTRE - 1)}
-        x2={left(CENTRE) - GRAPH.arrow}
-        y1={middle(CENTRE - 1)}
-        y2={middle(CENTRE)}
+        x1={fromX}
+        x2={toX - GRAPH.arrow}
+        y1={middle}
+        y2={middle}
       />
       <path
         className={classes.arrowHead}
-        d={getArrowhead(left(CENTRE), middle(CENTRE), "right")}
+        d={getArrowhead(toX, middle, "right")}
       />
-      {NODES.map(({ step }, i) => {
-        const { number, result } = step;
-        return (
-          <g key={number}>
-            {i === CENTRE && (
-              <rect
-                className={classes.centreRing}
-                x={left(i) - RING_OFFSET}
-                y={top(i) - RING_OFFSET}
-                width={node.width + 2 * RING_OFFSET}
-                height={node.height + 2 * RING_OFFSET}
-              />
-            )}
-            <rect
-              className={classes.node}
-              x={left(i)}
-              y={top(i)}
-              width={node.width}
-              height={node.height}
-              style={{
-                stroke: getResultInk(result),
-                strokeWidth: CARD_BORDER.result,
-              }}
-            />
-            <text
-              className={classes.nodeLabel}
-              x={left(i) + node.width / 2}
-              y={middle(i)}
-              fontWeight={WEIGHT.medium}
-            >
-              Step {number}
-            </text>
-          </g>
-        );
-      })}
+    </>
+  );
+  // The return: a solid arc under the row, from Verify back to Explore. Its head points up
+  // at Explore's bottom edge, so the head is the "down" head turned round.
+  const returnFrom = boxCentre(2);
+  const returnTo = boxCentre(0);
+  // The loop: a dashed arc above the row, from Verify back to Change, its head pointing down
+  // at Change's top edge.
+  const loopFrom = boxCentre(2);
+  const loopTo = boxCentre(1);
+  return (
+    <svg
+      className={classes.graph}
+      viewBox={`0 0 ${width} ${height}`}
+      focusable="false"
+    >
+      <rect
+        className={classes.taskBox}
+        x={task.left}
+        y={middle - task.height / 2}
+        width={task.width}
+        height={task.height}
+      />
+      <text
+        className={classes.boxLabel}
+        x={task.left + task.width / 2}
+        y={middle}
+      >
+        Task
+      </text>
+      {forward(task.left + task.width, boxLeft(0))}
+      {PHASE_WORDS.map((word, i) => (
+        <g key={word}>
+          <rect
+            className={classes.clusterBox}
+            x={boxLeft(i)}
+            y={boxTop}
+            width={box.width}
+            height={box.height}
+          />
+          <text className={classes.boxLabel} x={boxCentre(i)} y={middle}>
+            {word}
+          </text>
+        </g>
+      ))}
+      {PHASE_WORDS.slice(1).map((_, i) => (
+        <g key={i}>{forward(boxLeft(i) + box.width, boxLeft(i + 1))}</g>
+      ))}
+      <path
+        className={classes.arrowEdge}
+        data-style="return"
+        strokeWidth={GRAPH.edgeWidth}
+        d={`M ${returnFrom} ${boxBottom} C ${returnFrom} ${boxBottom + arc}, ${returnTo} ${boxBottom + arc}, ${returnTo} ${boxBottom + GRAPH.arrow}`}
+      />
+      <path
+        className={classes.arrowHead}
+        data-style="return"
+        transform={`rotate(180 ${returnTo} ${boxBottom})`}
+        d={getArrowhead(returnTo, boxBottom, "down")}
+      />
+      <path
+        className={classes.arrowEdge}
+        data-style="loop"
+        strokeWidth={GRAPH.edgeWidth}
+        d={`M ${loopFrom} ${boxTop} C ${loopFrom} ${boxTop - arc}, ${loopTo} ${boxTop - arc}, ${loopTo} ${boxTop - GRAPH.arrow}`}
+      />
+      <path
+        className={classes.arrowHead}
+        data-style="loop"
+        d={getArrowhead(loopTo, boxTop, "down")}
+      />
     </svg>
   );
 }

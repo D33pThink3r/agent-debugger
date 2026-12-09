@@ -140,7 +140,7 @@ export function RunView({ run, route }: RunViewProps) {
   // (§4 CLS). The compact graph page (#47) is the graph route on a narrow or a sideways phone.
   const { compact, upright } = useCompactGraph();
   const compactGraph = route === "graph" && compact;
-  // Memoised, so the graph's provenance, which parses every step's output, is worked out
+  // Memoised, so the cluster graph's AENs, which parse every step's output, are worked out
   // once per run and not on every move of the centre (§4 INP).
   const aens = useMemo(() => getAens(run), [run]);
   const [centre, setCentre, jumpToStep] = useStepParam(aens.length);
@@ -448,6 +448,7 @@ export function RunView({ run, route }: RunViewProps) {
               >
                 <RunGraph
                   aens={aens}
+                  runId={run.id}
                   centre={centre}
                   hover={hover}
                   onSelect={selectStep}

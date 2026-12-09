@@ -56,12 +56,7 @@ const STATS = getRunStats(RUN);
 // which chips can be turned on and says how many steps match.
 function Page() {
   const [highlight, setHighlight] = useState<Highlight>(NO_HIGHLIGHT);
-  const dimmed = getDimmed(
-    RUN,
-    RUN.map(() => 0),
-    highlight,
-    null,
-  );
+  const dimmed = getDimmed(RUN, highlight);
   return (
     <MantineProvider theme={theme} cssVariablesResolver={resolver}>
       <GraphFilters
@@ -148,12 +143,7 @@ it("puts the chips in a Kind and a Result group", () => {
 // the panel's transition off, so its chips are in the DOM as soon as it opens.
 function FilterMenuPage() {
   const [highlight, setHighlight] = useState<Highlight>(NO_HIGHLIGHT);
-  const dimmed = getDimmed(
-    RUN,
-    RUN.map(() => 0),
-    highlight,
-    null,
-  );
+  const dimmed = getDimmed(RUN, highlight);
   return (
     <MantineProvider theme={theme} cssVariablesResolver={resolver} env="test">
       <FilterMenu

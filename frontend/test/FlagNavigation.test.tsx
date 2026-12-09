@@ -501,10 +501,14 @@ it.each([
   [0, 1],
 ])("maps outcome position %s to Step %s", async (position, step) => {
   const reason = "This step wrote the change that reached the final patch";
-  fetchOutcome.mockResolvedValueOnce(
-    Response.json({
-      summary: { start_step: position, start_reason: reason },
-    }),
+  // The graph page also asks for the run's phases, so the reply is routed by URL: a one-off
+  // reply would go to whichever request came first.
+  fetchOutcome.mockImplementation(async (url) =>
+    Response.json(
+      String(url).endsWith("/outcome")
+        ? { summary: { start_step: position, start_reason: reason } }
+        : { summary: null },
+    ),
   );
   openRun("/runs/7/graph");
   const button = await screen.findByRole("button", {

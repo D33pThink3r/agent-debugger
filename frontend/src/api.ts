@@ -459,3 +459,77 @@ export function setFlagVerdict(
     body: JSON.stringify({ verdict }),
   });
 }
+
+// The kind of work a phase does, as the AI model names it (KINDS in backend/phases.py).
+export type PhaseKind =
+  | "explore"
+  | "reproduce"
+  | "change"
+  | "verify"
+  | "wrap_up"
+  | "other"
+  | "unclear";
+
+// A stretch of consecutive steps that together do one kind of work.
+export interface Phase {
+  kind: PhaseKind;
+  // Step numbers count from 1 and equal the AEN index (AEN 0 is the task).
+  first_step: number;
+  last_step: number;
+  summary: string; // what the phase did, in a sentence
+  files: string[]; // the files the phase touched
+  // The AI model's one sentence on why this phase may be where the run went wrong, or null.
+  concern: string | null;
+  returns_to: number | null; // a phase index from 0: the earlier phase this one goes back to
+  // True when this return is a loop: nothing useful changed since the phase it returns to, so the
+  // agent goes in circles.
+  loop: boolean;
+  loop_reason: string | null; // why it looks like a loop; null if loop is false
+}
+
+// A return from one phase to an earlier one. phase and returns_to are phase indexes from 0.
+export interface PhaseReturn {
+  phase: number; // the phase index, from 0, that goes back
+  returns_to: number; // the earlier phase index, from 0, it goes back to
+  loop: boolean;
+  loop_reason: string | null;
+}
+
+// The state of a phase search: none has run yet (null), it is running, it is done, or it failed.
+export type PhaseSearchStatus = "running" | "done" | "failed";
+
+// The phases of a run and the state of its search (GET and POST /api/runs/{id}/phases).
+export interface RunPhases {
+  status: PhaseSearchStatus | null; // null when no phase search has run for this run
+  // null unless running: reading (the model has written nothing yet) or writing (its answer has
+  // reached step progress).
+  answer_state: "reading" | "writing" | null;
+  progress: number; // the highest step the answer has reached while writing
+  step_count: number; // how many steps the run has
+  model: string | null; // the model that ran the search
+  error: string | null; // what went wrong, when the search failed
+  error_status: number | null; // the HTTP status behind the error, when there is one
+  started_at: string | null; // ISO 8601 with time zone
+  finished_at: string | null; // ISO 8601 with time zone
+  // The last phases found, whatever the status, so a rerun or a failed rerun still has them;
+  // null if none were ever found. In step order.
+  phases: Phase[] | null;
+  // Computed from phases; null when phases is null. A cluster is a phase with every phase that
+  // returns to it, as phase indexes from 0, sorted, ordered by their first phase.
+  clusters: number[][] | null;
+  // Computed from phases; null when phases is null.
+  returns: PhaseReturn[] | null;
+  loops: PhaseReturn[] | null;
+}
+
+// The phases of a run and the state of its search. Reading needs no login.
+export function getRunPhases(id: number): Promise<RunPhases> {
+  return request<RunPhases>(`/api/runs/${id}/phases`);
+}
+
+// Start a phase search for a run. Needs a login: a 401 is isNotLoggedIn. Answers 202 when a
+// search starts, and 200 with the running one if one already runs. 503 means Swiss AI isn't
+// configured.
+export function startRunPhases(id: number): Promise<RunPhases> {
+  return request<RunPhases>(`/api/runs/${id}/phases`, { method: "POST" });
+}
