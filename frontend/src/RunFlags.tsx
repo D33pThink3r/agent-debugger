@@ -40,13 +40,14 @@ import {
   type useRunFlags,
 } from "./flags";
 import { Figure } from "./Figure";
+import { StepButton } from "./StepButton";
 import { foldedProps, PANEL_ICONS, PanelToggle } from "./PanelToggle";
 
 import { useReturnState } from "./loginReturn";
 import { useLoginState } from "./loginStore";
 import { ROUTES } from "./routes";
 import { BACKEND_DOWN_HINT, LOG_IN, plural } from "./text";
-import { ICON, TABULAR, WEIGHT, WRAP } from "./theme";
+import { ICON, WEIGHT, WRAP } from "./theme";
 import classes from "./RunFlags.module.css";
 
 // Keep API order for the top-level flags, with streaks under the finding that covers them.
@@ -275,22 +276,14 @@ function FlagRow({
           <Text id={evidenceId} size="sm" c="dimmed">
             Evidence
           </Text>
-          {flag.step_positions.map((position) => {
-            const index = stepNumber(position);
-            const current = index === centre;
-            return (
-              <Button
-                key={position}
-                size="xs"
-                variant={current ? "filled" : "default"}
-                aria-current={current ? "step" : undefined}
-                style={TABULAR}
-                onClick={() => onSelectStep(index)}
-              >
-                Step {index}
-              </Button>
-            );
-          })}
+          {flag.step_positions.map((position) => (
+            <StepButton
+              key={position}
+              aen={stepNumber(position)}
+              centre={centre}
+              onSelectStep={onSelectStep}
+            />
+          ))}
         </Group>
 
         <VerdictControls flag={flag} summaryId={summaryId} onSaved={onSaved} />
