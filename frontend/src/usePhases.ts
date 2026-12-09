@@ -27,8 +27,9 @@ export interface PhasesState {
   answer: RunPhases | null; // the last answer
   cancel: () => void; // stop waiting (the search keeps running on the server; see issue #59's note)
   showProgress: () => void; // after cancel: wait again (POST, which answers the running search)
-  retry: () => void; // after a failure: POST again
-  findAgain: () => void; // logged in: start a new search (POST), or the first one without autoStart
+  retry: () => void; // after a failed search: POST again; after a failed GET: GET again
+  findAgain: () => void; // logged in, phases shown: start a new search (POST)
+  start: () => void; // the visitor said "Find phases" (#64): the first search may start
 }
 
 // What the hook holds for one run. It is replaced when the run changes, so a run's phases never
@@ -38,25 +39,25 @@ interface Snapshot {
   answer: RunPhases | null;
   requestError: string | null;
   stopped: boolean; // the person pressed Cancel while waiting
+  confirmed: boolean; // the visitor said "Find phases" (#64)
 }
 
-function freshSnapshot(runId: number): Snapshot {
-  return { runId, answer: null, requestError: null, stopped: false };
+function freshSnapshot(runId: number, confirmed: boolean): Snapshot {
+  return { runId, answer: null, requestError: null, stopped: false, confirmed };
 }
 
-// The phases of a run: the GET on mount, the search started once when logged in, and polling
-// while a search runs. With autoStart false, a search starts only when the person asks
-// (findAgain): the comparison (#63) has a button for it, so opening two runs doesn't use up the
-// AI's rate limit.
-export function usePhases(
-  runId: number,
-  { autoStart = true }: { autoStart?: boolean } = {},
-): PhasesState {
+// The phases of a run: the GET on mount, the search started once when logged in and the visitor
+// said "Find phases" (#64), and polling while a search runs. confirmedOnOpen: the page was opened
+// after the visitor already said it, by the run screen's "Graph" button.
+export function usePhases(runId: number, confirmedOnOpen = false): PhasesState {
   const login = useLoginState();
-  const [saved, setSaved] = useState(() => freshSnapshot(runId));
+  const [saved, setSaved] = useState(() =>
+    freshSnapshot(runId, confirmedOnOpen),
+  );
   // Until the new run's first answer, the state of the previous run is not shown.
-  const snapshot = saved.runId === runId ? saved : freshSnapshot(runId);
-  const { answer, requestError, stopped } = snapshot;
+  const snapshot =
+    saved.runId === runId ? saved : freshSnapshot(runId, confirmedOnOpen);
+  const { answer, requestError, stopped, confirmed } = snapshot;
   // Bumped when the run changes or the component unmounts, so an answer to an earlier request
   // is dropped.
   const epoch = useRef(0);
@@ -66,11 +67,13 @@ export function usePhases(
   const patch = useCallback(
     (run: number, change: Partial<Omit<Snapshot, "runId">>) => {
       setSaved((current) => ({
-        ...(current.runId === run ? current : freshSnapshot(run)),
+        ...(current.runId === run
+          ? current
+          : freshSnapshot(run, confirmedOnOpen)),
         ...change,
       }));
     },
-    [],
+    [confirmedOnOpen],
   );
 
   // Sends the GET (search false) or the POST (search true) for this run.
@@ -107,12 +110,12 @@ export function usePhases(
     };
   }, [runId, send]);
 
-  // Start the search once, when logged in and no search has run for this run.
+  // Start the search once, when logged in, the visitor said "Find phases" and no search has run
+  // for this run. start() only sets confirmed, so starting stays this one code path.
   useEffect(() => {
     if (
-      !autoStart ||
       !shouldStartSearch(
-        { answer, requestError, login, stopped },
+        { answer, requestError, login, stopped, confirmed },
         started.current,
       )
     ) {
@@ -120,7 +123,7 @@ export function usePhases(
     }
     started.current = true;
     send(true);
-  }, [autoStart, answer, requestError, login, stopped, send]);
+  }, [answer, requestError, login, stopped, confirmed, send]);
 
   // Poll with a timeout after each answer, while the search runs and the person waits.
   useEffect(() => {
@@ -133,12 +136,18 @@ export function usePhases(
     patch(runId, { stopped: true });
   }, [runId, patch]);
 
-  // A visitor who isn't logged in can't POST, so a retry reads the phases instead. The start
-  // effect still POSTs after that GET, if it finds no phases stored and the visitor is logged in.
+  // Try again after a failed search POSTs at once: the click is the visitor's yes (#64). After
+  // a failed GET, or logged out, it reads the phases again; the start effect then POSTs only
+  // if the visitor already said "Find phases", and otherwise the page asks.
+  const searchFailed = answer?.status === "failed";
   const retry = useCallback(() => {
     patch(runId, { requestError: null, stopped: false });
-    send(login === "logged-in");
-  }, [runId, login, patch, send]);
+    send(login === "logged-in" && (searchFailed || confirmed));
+  }, [runId, login, searchFailed, confirmed, patch, send]);
+
+  const start = useCallback(() => {
+    patch(runId, { confirmed: true });
+  }, [runId, patch]);
 
   // Only offered when logged in, so it POSTs.
   const findAgain = useCallback(() => {
@@ -151,6 +160,12 @@ export function usePhases(
     send(true);
   }, [runId, patch, send]);
 
-  const view = getPhasesView({ answer, requestError, login, stopped });
-  return { view, answer, cancel, showProgress, retry, findAgain };
+  const view = getPhasesView({
+    answer,
+    requestError,
+    login,
+    stopped,
+    confirmed,
+  });
+  return { view, answer, cancel, showProgress, retry, findAgain, start };
 }

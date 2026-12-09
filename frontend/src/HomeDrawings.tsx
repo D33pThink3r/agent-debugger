@@ -11,7 +11,7 @@ import {
 import { getKeyLines } from "./aenDetails";
 import type { PairMatch, StepResult } from "./api";
 import { PHASE_KIND_LABELS } from "./clusters";
-import { getRunName } from "./comparison";
+import { describeOnlyIn, getRunName } from "./comparison";
 import { CODE_PROPS, OutputLine } from "./CodeLines";
 import { getArrowhead } from "./graphShapes";
 import {
@@ -25,6 +25,7 @@ import {
 } from "./homeSample";
 import { PHASE_ICONS } from "./phaseKinds";
 import { ResultLabel } from "./ResultLabel";
+import { RunResultLabel } from "./RunTableParts";
 import { KINDS } from "./stepKinds";
 import { DIVERGE_HERE } from "./text";
 import { getResultInk, RESULT_STYLES } from "./stepResults";
@@ -280,13 +281,14 @@ export function FailingStepDrawing() {
   );
 }
 
-// A phase card in the comparison drawing: its kind (icon and word), its steps and its file, as
-// the comparison's phase cards show them.
+// A phase card in the comparison drawing: its kind (icon and word) and its steps, as the
+// comparison's phase cards show them, then its file in place of the card's summary, since the
+// file is what lets two phases share a row.
 function MiniPhase({ phase }: { phase: SamplePhase }) {
   const Kind = PHASE_ICONS[phase.kind];
   return (
     <div className={classes.phase}>
-      <span className={classes.kind} style={{ fontWeight: WEIGHT.strong }}>
+      <span className={classes.phaseKind} style={{ fontWeight: WEIGHT.medium }}>
         <Kind {...ICON} />
         {PHASE_KIND_LABELS[phase.kind]}
       </span>
@@ -302,8 +304,8 @@ function MiniPhase({ phase }: { phase: SamplePhase }) {
 const MINI_MARKS: Record<PairMatch, { icon: TablerIcon; word: string }> = {
   same: { icon: IconEqual, word: "Same" },
   different: { icon: IconEqualNot, word: "Differs" },
-  only_a: { icon: IconArrowLeft, word: `Only in ${getRunName(0)}` },
-  only_b: { icon: IconArrowRight, word: `Only in ${getRunName(1)}` },
+  only_a: { icon: IconArrowLeft, word: describeOnlyIn(0) },
+  only_b: { icon: IconArrowRight, word: describeOnlyIn(1) },
 };
 
 // A picture of the comparison (#63): the sample run as Run A beside a failed run of its task
@@ -313,9 +315,15 @@ export function ComparisonDrawing() {
   return (
     <div className={classes.comparison}>
       <div className={classes.compareRow}>
-        <span className={classes.runName}>{getRunName(0)} · Solved</span>
+        <span className={classes.runName}>
+          {getRunName(0)}
+          <RunResultLabel solved quiet />
+        </span>
         <span />
-        <span className={classes.runName}>{getRunName(1)} · Failed</span>
+        <span className={classes.runName}>
+          {getRunName(1)}
+          <RunResultLabel solved={false} quiet />
+        </span>
       </div>
       {COMPARED_PHASE_ROWS.map((row, i) => {
         const { icon: Mark, word } = MINI_MARKS[row.match];
@@ -327,7 +335,10 @@ export function ComparisonDrawing() {
             data-divergence={diverges || undefined}
           >
             {diverges && (
-              <span className={classes.divergeHere}>
+              <span
+                className={classes.divergeHere}
+                style={{ fontWeight: WEIGHT.strong }}
+              >
                 <IconArrowsSplit2 {...ICON} />
                 {DIVERGE_HERE}
               </span>
@@ -337,6 +348,7 @@ export function ComparisonDrawing() {
               <span
                 className={classes.compareMark}
                 data-same={!diverges || undefined}
+                style={{ fontWeight: WEIGHT.medium }}
               >
                 <Mark {...NAV_ICON} />
                 {word}

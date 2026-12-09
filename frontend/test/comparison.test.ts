@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PairMatch, Phase, StepPair } from "../src/api";
 import {
   arrangeForPicking,
-  describeMissingStep,
+  describeMissing,
   describePair,
   describePhaseSteps,
   describeSelection,
@@ -44,8 +44,8 @@ describe("phase rows (#63)", () => {
   });
 
   it("says no phase matches across from a phase only one run has", () => {
-    expect(describeMissingStep(0, "phase")).toBe("No matching phase in Run A");
-    expect(describeMissingStep(1)).toBe("No matching step in Run B");
+    expect(describeMissing(0, "phase")).toBe("No matching phase in Run A");
+    expect(describeMissing(1)).toBe("No matching step in Run B");
   });
 
   it("names the steps a phase covers", () => {

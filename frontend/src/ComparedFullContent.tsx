@@ -7,7 +7,7 @@ import {
   RUN_SIDES,
   type RunSide,
 } from "./comparison";
-import { DivergeHere, MissingStep } from "./ComparisonParts";
+import { DivergeHere, MissingItem } from "./ComparisonParts";
 import { getEditDiff } from "./editDiff";
 import {
   FullContentPopup,
@@ -49,7 +49,7 @@ function ComparedSide({
             {getFullContentTitle(step, run.steps.length)}
           </Text>
         ) : (
-          <MissingStep side={side} />
+          <MissingItem side={side} />
         )}
       </Group>
       {slots.map((slot) => (

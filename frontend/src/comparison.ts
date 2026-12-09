@@ -1,7 +1,7 @@
 // The comparison of two runs (#20): the backend aligns their steps (GET /api/runs/compare,
 // #19); these are the words the comparison and the run library show for it.
 import { getStepTitle } from "./aens";
-import type { Phase, StepPair } from "./api";
+import type { PairMatch, Phase, StepPair } from "./api";
 import { describeSteps } from "./clusters";
 import { CHOOSE, lowerFirst, NO_OTHER_RUN, plural } from "./text";
 
@@ -22,8 +22,15 @@ export function getRunName(side: RunSide): string {
 interface Pair {
   a: number | null;
   b: number | null;
-  match: StepPair["match"];
+  match: PairMatch;
 }
+
+// What a comparison's row holds: steps (#20) or phases (#63).
+export type ComparedItem = "step" | "phase";
+
+// Moves a run's side of the step rows to its step (a step number, from 1), as choosing a phase
+// or an analysis's off-track link does (#63). False when that run has no such step.
+export type ChooseStep = (side: RunSide, step: number) => boolean;
 
 // A pair's step or phase on one side, as its index in that run, or null where that run has
 // none.
@@ -64,9 +71,9 @@ export function describePair(
 
 // "No matching step in Run A": across from a step only the other run has. "No matching phase
 // in Run A" with item "phase".
-export function describeMissingStep(
+export function describeMissing(
   side: RunSide,
-  item: "step" | "phase" = "step",
+  item: ComparedItem = "step",
 ): string {
   return `No matching ${item} in ${getRunName(side)}`;
 }

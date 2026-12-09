@@ -33,7 +33,7 @@ import {
   DivergenceLabel,
   EmptySlot,
   Mark,
-  MissingStep,
+  MissingItem,
 } from "./ComparisonParts";
 import {
   describePair,
@@ -42,6 +42,7 @@ import {
   getRunName,
   isDifference,
   RUN_SIDES,
+  type ChooseStep,
   type RunSide,
 } from "./comparison";
 import { useMotion } from "./hooks";
@@ -92,7 +93,7 @@ function Side({
     />
   ) : (
     <EmptySlot>
-      <MissingStep side={side} />
+      <MissingItem side={side} />
     </EmptySlot>
   );
 }
@@ -224,7 +225,8 @@ export function ComparisonView({
 
   // A jump ("Jump to divergence", or choosing a phase, #63) scrolls its row into view, then
   // moves the focus to it once it is rendered, so a keyboard continues from there (§1
-  // keyboard). A row "Differences only" hides shows all rows first, so the jump never fails.
+  // keyboard). If "Differences only" hides that row, all rows are shown first, so the jump
+  // never fails.
   const [jumpPending, setJumpPending] = useState(false);
   const [focusPending, setFocusPending] = useState(false);
   useEffect(() => {
@@ -255,10 +257,12 @@ export function ComparisonView({
 
   // Choosing a phase, or an analysis's off-track link: the row with that run's step. Phases
   // count steps from 1, positions from 0.
-  function jumpToStep(side: RunSide, firstStep: number) {
-    const index = findStepRow(pairs, side, firstStep - 1);
-    if (index !== -1) jumpTo(pairs[index]);
-  }
+  const jumpToStep: ChooseStep = (side, step) => {
+    const index = findStepRow(pairs, side, step - 1);
+    if (index === -1) return false;
+    jumpTo(pairs[index]);
+    return true;
+  };
 
   function getStep(pair: StepPair, side: RunSide): Step | null {
     const position = getPairPosition(pair, side);

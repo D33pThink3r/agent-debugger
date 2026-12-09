@@ -62,6 +62,12 @@ def make_pair(a: LabelledStep | None, b: LabelledStep | None, match: str) -> dic
     }
 
 
+def find_first_divergence(pairs: list[dict]) -> int | None:
+    """The index of the first pair whose match isn't "same", or None if there is none: the
+    first divergence of a step comparison or of a phase comparison."""
+    return next((i for i, p in enumerate(pairs) if p["match"] != "same"), None)
+
+
 def compare_steps(steps_a: list[dict], steps_b: list[dict]) -> dict:
     """Align the steps of two runs by their step labels (see GET /api/runs/compare).
 
@@ -97,10 +103,7 @@ def compare_steps(steps_a: list[dict], steps_b: list[dict]) -> dict:
                 match = "only_a" if step_a else "only_b"
             pairs.append(make_pair(step_a, step_b, match))
 
-    first_divergence = next(
-        (i for i, p in enumerate(pairs) if p["match"] != "same"), None
-    )
-    return {"pairs": pairs, "first_divergence": first_divergence}
+    return {"pairs": pairs, "first_divergence": find_first_divergence(pairs)}
 
 
 def phases_match(a: dict, b: dict) -> bool:
@@ -166,7 +169,4 @@ def compare_phases(phases_a: list[dict], phases_b: list[dict]) -> dict:
             pairs.append({"a": next_i, "b": next_j, "match": "same"})
         i, j = next_i + 1, next_j + 1
 
-    first_divergence = next(
-        (i for i, p in enumerate(pairs) if p["match"] != "same"), None
-    )
-    return {"pairs": pairs, "first_divergence": first_divergence}
+    return {"pairs": pairs, "first_divergence": find_first_divergence(pairs)}

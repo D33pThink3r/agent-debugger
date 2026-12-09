@@ -497,12 +497,14 @@ export const GRAPH = {
   // The centre AEN's card beside the graph, from sm: as wide as a card in the band of a
   // laptop screen, so the graph gets the rest.
   cardWidth: 360,
-  // How far the user can zoom out (a long run at a glance) and in. Zoomed out fully, a
-  // 52 px node is still 24 px tall, the least target (§1 targets).
-  minZoom: 0.47,
-  // The first view and the fit button fit the whole run, but no further out than this, so
-  // a node's title is still about 12 px and can be read without zooming in.
-  minFitZoom: 0.75,
+  // How far the user can zoom out (a long run at a glance) and in. 35 % (Demir, #64): a
+  // laptop's graph shows about 8 boxes across, and they still read as boxes. A 52 px
+  // step is then 18 px tall, under the 24 px target (§1 targets); WCAG 2.5.8 allows it
+  // because ← → and the timeline reach every step too (graph decision 9).
+  minZoom: 0.35,
+  // The first view and the fit button fit the whole run, but no further out than this; a
+  // longer run opens here with the centre AEN in view, and is panned or zoomed into.
+  minFitZoom: 0.35,
   maxZoom: 1.5,
   // The most the fit zooms in on a short run; more would make the nodes look oversized.
   // The user can still zoom in to maxZoom.

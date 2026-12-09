@@ -82,7 +82,8 @@ export function LoginPage() {
       );
       // Back to the field, so a screen reader reads the error the field points to.
       keyField.current?.focus();
-    } finally {
+      // Only after a failed login: after one that worked, the page never shows again
+      // before the navigation to returnPath lands (#64).
       setSending(false);
     }
   }
@@ -101,17 +102,18 @@ export function LoginPage() {
     void send(key);
   }
 
-  // Already logged in (a bookmark, the back button): straight to the homepage, as there is
-  // nothing to do here. replace keeps this page out of the history, so Back doesn't return
-  // to it. Not while a key is on its way: that login leads back to returnPath itself.
+  // Already logged in (a bookmark, the back button): back to the page the login link came
+  // from, or the run library, as there is nothing to do here. replace keeps this page out of
+  // the history, so Back doesn't return to it. Not while a key is on its way: that login
+  // leads back to returnPath itself.
   if (loginState === "logged-in" && !sending) {
-    return <Navigate to={ROUTES.home} replace />;
+    return <Navigate to={returnPath} replace />;
   }
 
   return (
     <Stack align="center" className={classes.page}>
       {/* Hidden until the first login check answers, so a visitor who is already logged
-          in never sees the form before going to the homepage. */}
+          in never sees the form before leaving it. */}
       <div
         className={classes.frame}
         data-checking={loginState === "checking" || undefined}

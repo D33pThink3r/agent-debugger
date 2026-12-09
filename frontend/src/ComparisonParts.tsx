@@ -12,8 +12,9 @@ import {
 } from "@tabler/icons-react";
 import type { PairMatch } from "./api";
 import {
-  describeMissingStep,
+  describeMissing,
   describeOnlyIn,
+  type ComparedItem,
   type RunSide,
 } from "./comparison";
 import { DIVERGE_HERE } from "./text";
@@ -46,16 +47,16 @@ export function DivergeHere({ className }: { className?: string }) {
 
 // "No matching step in Run A", across from a step only the other run has; "No matching phase
 // in Run A" with item "phase".
-export function MissingStep({
+export function MissingItem({
   side,
   item = "step",
 }: {
   side: RunSide;
-  item?: "step" | "phase";
+  item?: ComparedItem;
 }) {
   return (
     <Text size="sm" c="dimmed">
-      {describeMissingStep(side, item)}
+      {describeMissing(side, item)}
     </Text>
   );
 }

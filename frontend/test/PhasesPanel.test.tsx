@@ -12,6 +12,7 @@ function handlers() {
     onCancel: vi.fn(),
     onShowProgress: vi.fn(),
     onRetry: vi.fn(),
+    onStart: vi.fn(),
   };
 }
 
@@ -117,6 +118,18 @@ it("calls onShowProgress from the Show progress button when stopped", () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Show progress" }));
   expect(spies.onShowProgress).toHaveBeenCalledTimes(1);
+});
+
+it("shows the unstarted text with a Find phases button that calls onStart", () => {
+  const spies = renderPanel({
+    kind: "unstarted",
+    text: "This run has no phases yet",
+  });
+  expect(screen.getByRole("status").textContent).toBe(
+    "This run has no phases yet",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Find phases" }));
+  expect(spies.onStart).toHaveBeenCalledTimes(1);
 });
 
 it("calls onRetry from Try again when failed", () => {

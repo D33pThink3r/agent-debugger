@@ -8,9 +8,11 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
 import { Box, Button, Group, Text } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
 import { IconRefresh } from "@tabler/icons-react";
+import { useLocation, useNavigate } from "react-router";
 import {
   ControlButton,
   Controls,
@@ -80,9 +82,11 @@ import { useLoginState } from "./loginStore";
 import { useMotion, useRememberedOpen } from "./hooks";
 import type { HoverStore } from "./hoverStore";
 import PhasesPanel from "./PhasesPanel";
-import { isSearchRunning } from "./phasesView";
+import { hasFindPhasesNote, isSearchRunning } from "./phasesView";
+import { runRoutePath, withStep } from "./routes";
+import { FIND_PHASES_QUESTION } from "./text";
 import { getRunStats } from "./runStats";
-import { ConfirmFirst } from "./Popup";
+import { ConfirmFirst, ConfirmPopup } from "./Popup";
 import { StatusLine } from "./StatusLine";
 import {
   CLUSTER_GRAPH,
@@ -129,6 +133,9 @@ interface RunGraphProps {
   compact: { start: ReactNode; notice: ReactNode } | null;
   // Hears every answer of the graph's phases, so the analysis panel knows them (#62).
   onPhases?: (answer: RunPhases | null) => void;
+  // Where the desktop page wants "Find phases again": the flag row's right end, under "Steps"
+  // (#64). Null on the compact page, where it stays in the graph's row.
+  pageActionSlot?: HTMLElement | null;
 }
 
 const NODE_TYPES = {
@@ -143,7 +150,7 @@ const EDGE_TYPES = {
 
 type GraphCanvasProps = Omit<
   RunGraphProps,
-  "aside" | "asideToggle" | "compact" | "runId" | "onPhases"
+  "aside" | "asideToggle" | "compact" | "runId" | "onPhases" | "pageActionSlot"
 > & {
   graph: ClusterGraph;
   chipDimmed: boolean[]; // the AENs the chips leave out
@@ -761,12 +768,37 @@ export default function RunGraph({
   compact,
   runId,
   onPhases,
+  pageActionSlot,
   ...props
 }: RunGraphProps) {
-  const { aens } = props;
-  const phases = usePhases(runId);
+  const { aens, centre } = props;
+  const navigate = useNavigate();
+  const location = useLocation();
+  // The run screen's "Graph" button already asked (#64): it opens this page with
+  // state.findPhases, for the run it was on, so a run chosen in the sidebar later still asks.
+  const [findPhasesConfirmedFor, setFindPhasesConfirmedFor] = useState(() =>
+    hasFindPhasesNote(location.state) ? runId : null,
+  );
+  // Forgotten once another run shows, so coming back to that run asks again.
+  if (findPhasesConfirmedFor !== null && findPhasesConfirmedFor !== runId)
+    setFindPhasesConfirmedFor(null);
+  // Read once, then taken out of the history entry, so a reload asks again.
+  useEffect(() => {
+    if (!hasFindPhasesNote(location.state)) return;
+    void navigate(location.pathname + location.search, {
+      replace: true,
+      state: null,
+    });
+  }, [location, navigate]);
+  const phases = usePhases(runId, findPhasesConfirmedFor === runId);
   const login = useLoginState();
   const view = phases.view;
+  // "Show steps", Esc, × or a click outside: the run's steps page instead (#64). replace, so
+  // Back doesn't open the question again.
+  const showSteps = () =>
+    void navigate(withStep(runRoutePath("run", runId), centre), {
+      replace: true,
+    });
   // The page's analysis hears every answer of the phases (#62).
   useEffect(() => {
     onPhases?.(phases.answer);
@@ -871,7 +903,10 @@ export default function RunGraph({
               matching={matching}
               total={stats.steps}
             />
-            {findAgain}
+            {/* In the flag row under "Steps" when the page gives a place for it (#64). */}
+            {pageActionSlot
+              ? createPortal(findAgain, pageActionSlot)
+              : findAgain}
             <StatusLine>{status}</StatusLine>
           </Group>
           <Box ml="auto">{asideToggle}</Box>
@@ -901,8 +936,18 @@ export default function RunGraph({
             onCancel={phases.cancel}
             onShowProgress={phases.showProgress}
             onRetry={phases.retry}
+            onStart={phases.start}
           />
         )}
+        {/* Before a run's first phase search (#64): a search costs a minute or more of the AI
+            model, so it never starts by itself. Only logged in: the view is "logged-out"
+            otherwise. */}
+        <ConfirmPopup
+          {...FIND_PHASES_QUESTION}
+          opened={view.kind === "unstarted"}
+          onClose={showSteps}
+          onConfirm={phases.start}
+        />
         {!compact && aside}
       </Box>
     </Box>

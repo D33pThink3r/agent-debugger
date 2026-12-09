@@ -125,6 +125,20 @@ export const RUNS_NOT_LOADED = `The runs could not be loaded. ${BACKEND_DOWN_HIN
 export const LOADING_RUN = "Loading run …";
 export const RUN_NOT_LOADED = `The run could not be loaded. ${BACKEND_DOWN_HINT}`;
 
+// Before a run's first phase search (#64): the graph page's panel, and the question on the
+// graph page and behind the run screen's "Graph" button.
+export const NO_PHASES_YET = "This run has no phases yet";
+export const FIND_PHASES_COST =
+  "The AI model reads all its steps to find them, which takes a minute or more.";
+// The question, spread into ConfirmPopup or ConfirmFirst: "Show steps" is the safe choice,
+// first and focused.
+export const FIND_PHASES_QUESTION = {
+  title: "Find phases?",
+  children: `${NO_PHASES_YET}. ${FIND_PHASES_COST}`,
+  confirmLabel: "Find phases",
+  cancelLabel: "Show steps",
+} as const;
+
 // The backend's reason as a sentence: with a full stop, but never two.
 function asSentence(text: string): string {
   return text.endsWith(".") ? text : `${text}.`;

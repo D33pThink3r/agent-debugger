@@ -118,10 +118,8 @@ export default function Home() {
             wide
           >
             Put two runs of one task side by side. Their phases line up by kind
-            and by the files they work on, and the first row where the runs part
-            is marked, with each run's AI analysis above its phases. Choose a
-            phase to bring that run's steps to it: the steps line up below, step
-            by step.
+            and by the files they work on, and the first row where they part is
+            marked. Choose a phase to bring that run's steps to it.
           </Feature>
         </section>
       </Stack>

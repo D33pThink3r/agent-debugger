@@ -159,21 +159,39 @@
   min-width: 0;
 }
 
+/* The middle column is as wide as the comparison page's, and narrower on a phone, as there. */
 .compareRow {
+  --mark: var(--mosaic-comparison-mark);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 4rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--mark) minmax(0, 1fr);
   align-items: center;
   column-gap: var(--mantine-spacing-xs);
 }
 
+@media (min-width: $mantine-breakpoint-sm) {
+  .compareRow {
+    --mark: var(--mosaic-comparison-mark-wide);
+  }
+}
+
+/* The run's name, then its result's icon and word, as over the comparison's columns. */
 .runName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
   font-size: var(--mantine-font-size-sm);
   color: var(--mantine-color-dimmed);
 }
 
+/* Every row has the same inset, so the divergent row's cards line up with the others; only
+   the divergent row has the ring and wash. */
+.compareRowFrame {
+  padding: var(--mantine-spacing-xs);
+}
+
 /* The first divergence: the coral ring and wash of the comparison page. */
 .compareRowFrame[data-divergence] {
-  padding: var(--mantine-spacing-xs);
   border-radius: var(--mantine-radius-md);
   background-color: var(--mosaic-divergence-wash);
   outline: var(--mosaic-underline-thickness) solid var(--mosaic-divergence-ink);
@@ -185,10 +203,9 @@
 .divergeHere {
   display: inline-flex;
   align-items: center;
-  gap: var(--mantine-spacing-xxs);
+  gap: var(--mantine-spacing-xs);
   margin-bottom: var(--mantine-spacing-xs);
   font-size: var(--mantine-font-size-sm);
-  font-weight: 600;
   color: var(--mosaic-divergence-ink);
 }
 
@@ -201,6 +218,15 @@
   border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
   border-radius: var(--mantine-radius-md);
   background-color: var(--mosaic-color-surface);
+}
+
+/* The phase's kind, in the text colour as on the page's phase cards. */
+.phaseKind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-text);
 }
 
 .phaseSteps {
@@ -216,7 +242,6 @@
   align-items: center;
   gap: var(--mantine-spacing-xxs);
   font-size: var(--mantine-font-size-xs);
-  font-weight: 500;
   text-align: center;
 }
 
