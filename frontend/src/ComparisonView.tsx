@@ -1,5 +1,4 @@
 import {
-  type ReactNode,
   type Ref,
   useEffect,
   useLayoutEffect,
@@ -15,38 +14,40 @@ import {
   SimpleGrid,
   Stack,
   Text,
+  Title,
   useMantineTheme,
-  VisuallyHidden,
 } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
-import {
-  IconArrowLeft,
-  IconArrowRight,
-  IconEqual,
-  IconEqualNot,
-  type TablerIcon,
-} from "@tabler/icons-react";
 import {
   defaultRangeExtractor,
   useWindowVirtualizer,
 } from "@tanstack/react-virtual";
 import { AenCard } from "./AenCard";
 import { getTaskSummary } from "./aens";
-import type { Comparison, PairMatch, Run, Step, StepPair } from "./api";
+import type { Comparison, Run, Step, StepPair } from "./api";
 import { useLocation } from "react-router";
 import { ComparedFullContent } from "./ComparedFullContent";
-import { DivergeHere, DivergenceLabel, MissingStep } from "./ComparisonParts";
 import {
-  describeOnlyIn,
+  Columns,
+  DivergeHere,
+  DivergenceLabel,
+  EmptySlot,
+  Mark,
+  MissingItem,
+} from "./ComparisonParts";
+import {
   describePair,
+  findStepRow,
   getPairPosition,
   getRunName,
   isDifference,
   RUN_SIDES,
+  type ChooseStep,
   type RunSide,
 } from "./comparison";
 import { useMotion } from "./hooks";
 import { Panel } from "./RunOverview";
+import { PhaseComparisonSection } from "./PhaseComparison";
 import { OpenRunLink, RunMark, RunResultLine } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
 import { plural } from "./text";
@@ -54,7 +55,6 @@ import {
   ALIGN_START,
   COMPARISON,
   LIST_OVERSCAN,
-  NAV_ICON,
   SIDE_BY_SIDE,
   TABULAR,
   WEIGHT,
@@ -62,28 +62,12 @@ import {
 } from "./theme";
 import classes from "./ComparisonView.module.css";
 
-// Each pair's mark in the middle column: an icon and a word, so the difference never
-// depends on colour alone (§1). Pairs that differ are in the text colour, pairs that are
-// the same in the muted ink, so the differences stand out (§2 visual hierarchy).
-const MARKS: Record<PairMatch, { label: string; icon: TablerIcon }> = {
-  same: { label: "Same", icon: IconEqual },
-  different: { label: "Differs", icon: IconEqualNot },
-  only_a: { label: describeOnlyIn(0), icon: IconArrowLeft },
-  only_b: { label: describeOnlyIn(1), icon: IconArrowRight },
-};
-
 type PairFilter = "all" | "differences";
 
 const PAIR_FILTERS: { value: PairFilter; label: string }[] = [
   { value: "all", label: "All steps" },
   { value: "differences", label: "Differences only" },
 ];
-
-// The dashed outline of a step card with no step in it: across from a step only the other
-// run has, and where the steps will be before the runs are chosen.
-function EmptySlot({ children }: { children?: ReactNode }) {
-  return <div className={classes.emptySlot}>{children}</div>;
-}
 
 // One run's side of a row: its step's card, with the run page's "Full content" button,
 // which opens both runs' full content on this row; or the empty slot across from a step
@@ -109,28 +93,8 @@ function Side({
     />
   ) : (
     <EmptySlot>
-      <MissingStep side={side} />
+      <MissingItem side={side} />
     </EmptySlot>
-  );
-}
-
-// On a phone the middle column only has room for the icon: the word stays for screen readers.
-function Mark({ match }: { match: PairMatch }) {
-  const { label, icon: Icon } = MARKS[match];
-  return (
-    <Text
-      component="div"
-      size="sm"
-      fw={WEIGHT.medium}
-      c={match === "same" ? "dimmed" : undefined}
-      className={classes.mark}
-    >
-      <Icon {...NAV_ICON} aria-hidden />
-      <Text inherit visibleFrom="sm" aria-hidden>
-        {label}
-      </Text>
-      <VisuallyHidden>{label}</VisuallyHidden>
-    </Text>
   );
 }
 
@@ -145,36 +109,6 @@ function ColumnHeader({ run, side }: { run: Run; side: RunSide }) {
       </Group>
       <RunResultLine solved={run.solved} stepCount={run.steps.length} />
     </Stack>
-  );
-}
-
-// The comparison's three columns: Run A's, the middle one with each row's mark (empty over
-// the column headers), and Run B's. The column headers and every row share them, so the
-// columns line up all the way down. `header`: the column headers' row, with its line below.
-function Columns({
-  a,
-  mark,
-  b,
-  header = false,
-  minHeight,
-}: {
-  a: ReactNode;
-  mark?: ReactNode;
-  b: ReactNode;
-  header?: boolean;
-  minHeight?: number;
-}) {
-  return (
-    <div
-      className={
-        header ? `${classes.columns} ${classes.headerColumns}` : classes.columns
-      }
-      style={minHeight === undefined ? undefined : { minHeight }}
-    >
-      {a}
-      {mark ?? <span />}
-      {b}
-    </div>
   );
 }
 
@@ -233,6 +167,9 @@ export function ComparisonView({
   const [filter, setFilter] = useState<PairFilter>("all");
   const shown = filter === "all" ? pairs : pairs.filter(isDifference);
   const divergenceIndex = divergence === null ? -1 : shown.indexOf(divergence);
+  // The row the last jump landed on (jumpTo): it takes the focus.
+  const [landing, setLanding] = useState<StepPair | null>(null);
+  const landingIndex = landing === null ? -1 : shown.indexOf(landing);
   // Both runs' full content (#20): the row it shows, and the side whose card opened it, so
   // the focus returns to that card's "Full content" button when it closes. The row stays
   // through the popup's closing transition, then is forgotten, so a later filter doesn't
@@ -273,12 +210,12 @@ export function ComparisonView({
     scrollMargin,
     // Under the navbar and the column headers, with a row's gap above it.
     scrollPaddingStart: theme.other.headerHeight + header.height + rowGap,
-    // The divergence's row and the row whose full content is open stay rendered off screen
-    // too, so the focus a jump moved to the one isn't lost when it scrolls away, and the
-    // focus can return to the other's card when the popup closes (§1 keyboard).
+    // The divergence's row, the row a jump landed on and the row whose full content is open
+    // stay rendered off screen too, so the focus a jump moved there isn't lost when it
+    // scrolls away, and the focus can return to the card when the popup closes (§1 keyboard).
     rangeExtractor: (range) => {
       const indexes = defaultRangeExtractor(range);
-      const kept = [divergenceIndex, full?.index ?? -1].filter(
+      const kept = [divergenceIndex, landingIndex, full?.index ?? -1].filter(
         (index) =>
           index >= 0 && index < range.count && !indexes.includes(index),
       );
@@ -286,25 +223,46 @@ export function ComparisonView({
     },
   });
 
-  // "Jump to divergence" scrolls the row into view, then moves the focus to it once it is
-  // rendered, so a keyboard continues from there (§1 keyboard).
+  // A jump ("Jump to divergence", or choosing a phase, #63) scrolls its row into view, then
+  // moves the focus to it once it is rendered, so a keyboard continues from there (§1
+  // keyboard). If "Differences only" hides that row, all rows are shown first, so the jump
+  // never fails.
+  const [jumpPending, setJumpPending] = useState(false);
   const [focusPending, setFocusPending] = useState(false);
+  useEffect(() => {
+    if (!jumpPending || landingIndex === -1) return;
+    virtualizer.scrollToIndex(landingIndex, { align: "start" });
+    setJumpPending(false);
+    setFocusPending(true);
+  }, [jumpPending, landingIndex, virtualizer]);
   const items = virtualizer.getVirtualItems();
   useEffect(() => {
     if (!focusPending) return;
-    const row =
-      listRef.current?.querySelector<HTMLElement>("[data-divergence]");
+    const row = listRef.current?.querySelector<HTMLElement>("[data-landing]");
     if (row) {
       row.focus({ preventScroll: true });
       setFocusPending(false);
     }
   }, [focusPending, items]);
 
-  function jumpToDivergence() {
-    if (divergenceIndex === -1) return;
-    virtualizer.scrollToIndex(divergenceIndex, { align: "start" });
-    setFocusPending(true);
+  function jumpTo(pair: StepPair) {
+    if (filter === "differences" && !isDifference(pair)) setFilter("all");
+    setLanding(pair);
+    setJumpPending(true);
   }
+
+  function jumpToDivergence() {
+    if (divergence !== null) jumpTo(divergence);
+  }
+
+  // Choosing a phase, or an analysis's off-track link: the row with that run's step. Phases
+  // count steps from 1, positions from 0.
+  const jumpToStep: ChooseStep = (side, step) => {
+    const index = findStepRow(pairs, side, step - 1);
+    if (index === -1) return false;
+    jumpTo(pairs[index]);
+    return true;
+  };
 
   function getStep(pair: StepPair, side: RunSide): Step | null {
     const position = getPairPosition(pair, side);
@@ -369,7 +327,12 @@ export function ComparisonView({
           </Panel>
         </SimpleGrid>
 
+        <PhaseComparisonSection runs={runs} onChoose={jumpToStep} />
+
         <Stack gap="sm">
+          <Title order={2} fz="h3">
+            Steps
+          </Title>
           <SegmentedControl
             aria-label="Show rows"
             data={PAIR_FILTERS}
@@ -405,6 +368,7 @@ export function ComparisonView({
         {items.map((item) => {
           const pair = shown[item.index];
           const isDivergence = item.index === divergenceIndex;
+          const isLanding = item.index === landingIndex;
           const renderSide = (side: RunSide) => (
             <Side
               step={getStep(pair, side)}
@@ -421,9 +385,9 @@ export function ComparisonView({
             <li
               key={item.key}
               data-index={item.index}
-              data-divergence={isDivergence || undefined}
+              data-landing={isLanding || undefined}
               ref={virtualizer.measureElement}
-              tabIndex={isDivergence ? -1 : undefined}
+              tabIndex={isDivergence || isLanding ? -1 : undefined}
               aria-setsize={shown.length}
               aria-posinset={item.index + 1}
               className={classes.row}

@@ -1,5 +1,5 @@
 import type { AenKind } from "./aens";
-import type { StepResult } from "./api";
+import type { PairMatch, PhaseKind, StepResult } from "./api";
 
 // The homepage's one fixed sample run (#44), shared by its hero picture and its feature
 // drawings, so they all show the same run. It is not a real run, and the page says it is a
@@ -75,3 +75,37 @@ export const FAILING_OUTPUT = {
   ].join("\n"),
   exitCode: 1,
 };
+
+// A phase in the comparison drawing: its kind, its steps and the file it works on.
+export interface SamplePhase {
+  kind: PhaseKind;
+  first: number;
+  last: number;
+  file: string;
+}
+
+// The comparison drawing (#63): the sample run's first three phases as Run A, beside a failed
+// run of the same task as Run B, in the rows the phase comparison gives them. Both explore
+// parse.py and reproduce the bug; then Run A changes the parser while Run B changes cli.py, so
+// the third row is the first divergence.
+export const COMPARED_PHASE_ROWS: {
+  a: SamplePhase;
+  b: SamplePhase;
+  match: PairMatch;
+}[] = [
+  {
+    a: { kind: "explore", first: 1, last: 3, file: "parse.py" },
+    b: { kind: "explore", first: 1, last: 4, file: "parse.py" },
+    match: "same",
+  },
+  {
+    a: { kind: "reproduce", first: 4, last: 6, file: SAMPLE_FILE },
+    b: { kind: "reproduce", first: 5, last: 7, file: SAMPLE_FILE },
+    match: "same",
+  },
+  {
+    a: { kind: "change", first: 7, last: 12, file: "parse.py" },
+    b: { kind: "change", first: 8, last: 15, file: "cli.py" },
+    match: "different",
+  },
+];

@@ -1,0 +1,68 @@
+/* The phases section, its title, note and rows stacked with the comparison's row gap. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+
+/* One row per pair of phases. Few rows, so a plain list, not a virtual one. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* A phase: a card with the app's hairline border, as the step cards below it, so the two lists
+   read as one comparison (§2 consistency). It is a button: hover tints it, and keyboard focus
+   keeps Mantine's focus ring (UnstyledButton), so focus never relies on the tint (§1). */
+.phase {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: var(--mantine-spacing-md);
+  text-align: left;
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--mosaic-color-surface);
+  transition: background-color var(--mosaic-hover-duration) var(--mosaic-easing);
+}
+
+.phase:hover {
+  background-color: var(--mosaic-color-hover);
+}
+
+/* The card's lines, as spans (a button holds no blocks): stacked with the cards' small gap. */
+.phaseBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+}
+
+/* An icon beside its words: the kind and the phase's title, and "Go to step 5". */
+.phaseTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
+/* "Go to step 5": what choosing the card does, in the muted ink, so the coral stays the
+   divergence's (comparison decision 7). Hover brings it to the text colour. */
+.go {
+  color: var(--mantine-color-dimmed);
+  transition: color var(--mosaic-hover-duration) var(--mosaic-easing);
+}
+
+.phase:hover .go {
+  color: var(--mantine-color-text);
+}
+
+/* A run without phases: its prompt over its column, in the cards' hairline frame. The dashed
+   border is left to the empty slots across from a phase only the other run has. */
+.missing {
+  padding: var(--mantine-spacing-md);
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-lg);
+}

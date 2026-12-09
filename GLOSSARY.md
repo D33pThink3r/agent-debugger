@@ -81,8 +81,12 @@ A return where nothing useful changed since the earlier phase: the agent is goin
 _Avoid_: Cycle, retry, error cascade (that is a failure flag about repeated errors)
 
 **First divergence**:
-The first place where two aligned runs of the same task stop doing the same thing: the first pair of steps whose step labels differ, or a step only one of the runs has.
+The first place where two aligned runs of the same task stop doing the same thing: the first pair of steps whose step labels differ, or a step only one of the runs has. The **phase-level** first divergence is the same for their phases: the first pair of phases that don't match (see Matching phases), or a phase only one of the runs has.
 _Avoid_: Fork point, split, first difference
+
+**Matching phases**:
+Two phases, one from each of two runs of the same task, that count as doing the same work when their phases are aligned: the same kind, and at least one file both work on. Two paths name the same file when one ends with the other, whole parts only, since the model may write a path from the repo's root in one run and from the container's in the other (`/testbed/astropy/io/fits.py` and `astropy/io/fits.py`). When either names no files, the kind alone decides. Found by a rule, with no AI model asked, although the phases themselves come from one.
+_Avoid_: Same phase, equal phases
 
 **AEN (agent execution node)**:
 The on-screen card for one step, or any other piece of a run we need to show as its own unit: a message, function call, command, edit, agent output, or user input. The unit of display in the run and comparison views.

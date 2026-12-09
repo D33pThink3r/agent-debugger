@@ -13,17 +13,9 @@ import {
 import { Group, Text, Tooltip, VisuallyHidden } from "@mantine/core";
 import {
   IconArrowBackUp,
-  IconBug,
-  IconChecklist,
   IconChevronDown,
   IconChevronRight,
-  IconDots,
-  IconFlag3,
-  IconPencil,
-  IconQuestionMark,
   IconRepeat,
-  IconSearch,
-  type TablerIcon,
 } from "@tabler/icons-react";
 import {
   EdgeLabelRenderer,
@@ -33,7 +25,6 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { AiConcernBadge } from "./AiConcern";
-import type { PhaseKind } from "./api";
 import type {
   ClusterArrowEdge,
   ClusterBoxNode,
@@ -41,6 +32,7 @@ import type {
   StepLineEdge,
 } from "./clusterFlow";
 import { describeConcernPhases } from "./clusters";
+import { PHASE_ICONS } from "./phaseKinds";
 import {
   concernHeight,
   getArrowShape,
@@ -66,17 +58,6 @@ import {
 } from "./theme";
 import runClasses from "./RunGraph.module.css";
 import classes from "./ClusterNodes.module.css";
-
-// The icon of each phase kind. Each has its label beside it in the box (§2 icons).
-const PHASE_ICONS: Record<PhaseKind, TablerIcon> = {
-  explore: IconSearch,
-  reproduce: IconBug,
-  change: IconPencil,
-  verify: IconChecklist,
-  wrap_up: IconFlag3,
-  other: IconDots,
-  unclear: IconQuestionMark,
-};
 
 // The line height of the box's and the phase's text, so the four rows fit the box's height.
 const LINE = "1.3";
