@@ -77,11 +77,12 @@ import {
   type GraphState,
 } from "./GraphNodes";
 import { useLoginState } from "./loginStore";
-import { useMotion } from "./hooks";
+import { useMotion, useRememberedOpen } from "./hooks";
 import type { HoverStore } from "./hoverStore";
 import PhasesPanel from "./PhasesPanel";
 import { isSearchRunning } from "./phasesView";
 import { getRunStats } from "./runStats";
+import { ConfirmFirst } from "./Popup";
 import { StatusLine } from "./StatusLine";
 import {
   CLUSTER_GRAPH,
@@ -95,6 +96,14 @@ import {
 import { usePhases } from "./usePhases";
 import classes from "./RunGraph.module.css";
 
+// The button that starts a new phase search, and its confirmation (#62).
+const FIND_AGAIN = "Find phases again";
+// The room the open map takes at the frame's bottom: its height, its "Hide map" button, its
+// padding and border, and its distance from the edge.
+const MAP_ROOM = GRAPH.minimap.height + 56;
+// The least frame height left above the map for the picture; a lower frame keeps it all.
+const MIN_FRAME_ABOVE_MAP = 160;
+
 // A step a flag points at (#60), for the graph to open its box and pan to. The seq makes a
 // repeat of the same step a new jump. RunView imports it as a type, so RunGraph stays lazy.
 export type GraphJump = { index: number; seq: number };
@@ -103,8 +112,8 @@ interface RunGraphProps {
   aens: Aen[];
   runId: number; // the run's id, for its phases (usePhases)
   centre: number; // the centre AEN's index, shared with the cards and the timeline
-  // A step a flag points at (#60): its box opens if closed, and the view pans to the step.
-  // The seq makes a repeat of the same step a new jump.
+  // A step a flag or the analysis points at (#60, #62): its box opens if closed, and the view
+  // pans to the step. The seq makes a repeat of the same step a new jump.
   jump?: GraphJump | null;
   hover: HoverStore; // the AEN under the pointer, here or on the timeline
   onSelect: (index: number) => void;
@@ -118,6 +127,8 @@ interface RunGraphProps {
   // The compact page (#47), or null on the desktop page. Its row holds the start button and
   // the Filter button, and the notice sits under the row when the phone is held upright.
   compact: { start: ReactNode; notice: ReactNode } | null;
+  // Hears every answer of the graph's phases, so the analysis panel knows them (#62).
+  onPhases?: (answer: RunPhases | null) => void;
 }
 
 const NODE_TYPES = {
@@ -132,7 +143,7 @@ const EDGE_TYPES = {
 
 type GraphCanvasProps = Omit<
   RunGraphProps,
-  "aside" | "asideToggle" | "compact" | "runId"
+  "aside" | "asideToggle" | "compact" | "runId" | "onPhases"
 > & {
   graph: ClusterGraph;
   chipDimmed: boolean[]; // the AENs the chips leave out
@@ -307,14 +318,37 @@ function GraphCanvas({
   );
 
   // The first view and the fit button: the whole picture if it fits, else the centre AEN at
-  // the fit's zoom.
+  // the fit's zoom. While the map shows, the picture fits and centres in the frame above it,
+  // so the map in the bottom right corner covers no box (unslop, #62). A run is a row of
+  // boxes, wider than tall, so the room is taken from the height, not the width; a picture
+  // too tall for the room above the map keeps the whole frame, so its top isn't cut.
+  const { open: mapOpen } = useRememberedOpen("graphMap");
+  const mapRoom =
+    !compact &&
+    mapOpen &&
+    width >= GRAPH.minimapFrom &&
+    height - MAP_ROOM >= MIN_FRAME_ABOVE_MAP
+      ? MAP_ROOM
+      : 0;
   const showFit = useCallback(
     (duration: number) => {
-      if (layout === null) return;
-      const zoom = getClusterFitZoom(layout.bounds, { width, height });
-      showCentre(zoom, duration);
+      if (layout === null || centreRect === null) return;
+      const above = { width, height: height - mapRoom };
+      const aboveZoom = getClusterFitZoom(layout.bounds, above);
+      const room =
+        layout.bounds.height * aboveZoom <= above.height ? mapRoom : 0;
+      const frame = { width, height: height - room };
+      const zoom = getClusterFitZoom(layout.bounds, frame);
+      const { x, y } = getClusterViewCentre(
+        layout.bounds,
+        frame,
+        zoom,
+        centreRect,
+      );
+      // The frame's middle is room / 2 below the lower frame's.
+      void setCenter(x, y + room / 2 / zoom, { zoom, duration });
     },
-    [layout, width, height, showCentre],
+    [layout, centreRect, width, height, mapRoom, setCenter],
   );
 
   // Pans to the centre AEN only when it is out of view or near a side, at the zoom the
@@ -374,7 +408,7 @@ function GraphCanvas({
     handlers.current = { onSelect, onOpenFull, revealCentre, showFit, toggle };
   });
 
-  // A flag's step (#60) opens its box when it is closed, so the step has a node to pan to. It
+  // A flag's or the analysis's step (#60, #62) opens its box when it is closed, so the step has a node to pan to. It
   // is declared before the centre effect below, so it runs first in the same commit. The
   // reveal waits for the box and the glide (the effect after the centre effect).
   useEffect(() => {
@@ -726,12 +760,17 @@ export default function RunGraph({
   asideToggle,
   compact,
   runId,
+  onPhases,
   ...props
 }: RunGraphProps) {
   const { aens } = props;
   const phases = usePhases(runId);
   const login = useLoginState();
   const view = phases.view;
+  // The page's analysis hears every answer of the phases (#62).
+  useEffect(() => {
+    onPhases?.(phases.answer);
+  }, [phases.answer, onPhases]);
 
   // The graph is built only when the phases change, not on each poll: the key holds the
   // phases themselves, so an unchanged answer keeps the same graph.
@@ -765,18 +804,31 @@ export default function RunGraph({
 
   // The phases' line for the page: a rerun's progress or failure, empty otherwise.
   const status = view.kind === "done" ? view.status : null;
-  // Only a logged-in visitor can start a search, so only then the button is offered.
+  // Only a logged-in visitor can start a search, so only then the button is offered. It asks
+  // first (Demir, #62): a new search runs the AI model for a while and replaces the phases,
+  // their AI concerns and the verdicts given on them, which can't be brought back.
   const findAgain =
     login === "logged-in" && view.kind === "done" ? (
-      <Button
-        {...SECONDARY_BUTTON}
-        {...(compact !== null ? ROW_BUTTON : {})}
-        leftSection={<IconRefresh {...MUTED_ICON} aria-hidden />}
-        disabled={isSearchRunning(phases.answer)}
-        onClick={phases.findAgain}
+      <ConfirmFirst
+        trigger={(ask) => (
+          <Button
+            {...SECONDARY_BUTTON}
+            {...(compact !== null ? ROW_BUTTON : {})}
+            leftSection={<IconRefresh {...MUTED_ICON} aria-hidden />}
+            disabled={isSearchRunning(phases.answer)}
+            onClick={ask}
+          >
+            {FIND_AGAIN}
+          </Button>
+        )}
+        onConfirm={phases.findAgain}
+        title={`${FIND_AGAIN}?`}
+        confirmLabel={FIND_AGAIN}
       >
-        Find phases again
-      </Button>
+        The AI model reads all the run's steps again, which takes a minute or
+        more. The new phases replace the current ones, with their AI concerns
+        and any verdicts given on them.
+      </ConfirmFirst>
     ) : null;
 
   return (

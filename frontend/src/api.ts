@@ -135,6 +135,11 @@ export function isInvalidRequest(error: unknown): boolean {
   return hasStatus(error, STATUS.invalid);
 }
 
+// The run has no reference fix, so it can't be analysed (GET or POST /api/runs/{id}/analysis).
+export function isNoReference(error: unknown): boolean {
+  return hasStatus(error, STATUS.notFound);
+}
+
 // The backend's own words for an error, if it sent them.
 export function errorDetail(error: unknown): string | null {
   return error instanceof ApiError ? error.detail : null;
@@ -341,32 +346,6 @@ export function getRunOutcome(id: number): Promise<RunOutcome> {
   return request(`/api/runs/${id}/outcome`);
 }
 
-export function refreshRunOutcome(id: number): Promise<RunOutcome> {
-  return request(`/api/runs/${id}/refresh-outcome`, { method: "POST" });
-}
-
-interface ArtifactPage {
-  name: ReadableArtifact;
-  total_chars: number;
-  offset: number;
-  text: string;
-  partial: boolean;
-  truncated_at_source: boolean;
-}
-
-export function getArtifact(
-  id: number,
-  name: ReadableArtifact,
-  offset: number,
-  limit: number,
-  signal: AbortSignal,
-): Promise<ArtifactPage> {
-  return request(
-    `/api/runs/${id}/artifacts/${name}?${pageParams(offset, limit)}`,
-    { signal },
-  );
-}
-
 // How the two steps of a pair compare, by their step labels (backend/align.py).
 export type PairMatch = "same" | "different" | "only_a" | "only_b";
 
@@ -435,7 +414,7 @@ export type FlagVerdict = "confirmed" | "rejected";
 
 export interface Flag {
   id: number;
-  detector: string; // the detector's fixed id, such as "error_streak"
+  detector: string; // the detector's fixed id, such as "rejected_edits"
   step_positions: number[]; // the evidence steps' positions (Step.position, from 0)
   summary: string; // what looks wrong, in one sentence
   verdict: FlagVerdict | null; // null until the user confirms or rejects it
@@ -532,4 +511,48 @@ export function getRunPhases(id: number): Promise<RunPhases> {
 // configured.
 export function startRunPhases(id: number): Promise<RunPhases> {
   return request<RunPhases>(`/api/runs/${id}/phases`, { method: "POST" });
+}
+
+// One claim of an analysis: a sentence and the steps it rests on (numbers from 1, sorted).
+export interface AnalysisClaim {
+  text: string;
+  steps: number[];
+}
+
+// The AI's reading of why a run ended as it did (#61, GLOSSARY: Analysis).
+export interface Analysis {
+  off_track_phase: number | null; // phase index from 0 when it was made; null for a solved run
+  // The first and last step of that phase, stored with the analysis, so they still hold after
+  // the phases are found again. null for a solved run.
+  off_track_steps: [number, number] | null;
+  conclusion: string;
+  claims: AnalysisClaim[];
+  differently: string; // what the reference fix did that the run didn't
+  dropped_claims: number;
+}
+
+// The analysis of a run and the state of its latest request (GET and POST /api/runs/{id}/analysis).
+export interface RunAnalysis {
+  status: "running" | "done" | "failed" | null; // null when the run was never analysed
+  // null unless running: reading (nothing written yet) or writing (progress claims written).
+  answer_state: "reading" | "writing" | null;
+  progress: number;
+  model: string | null;
+  error: string | null;
+  error_status: number | null;
+  started_at: string | null; // ISO 8601 with time zone
+  finished_at: string | null;
+  analysis: Analysis | null; // the last one found, whatever the status
+}
+
+// The analysis of a run. Reading needs no login. A 404 with the detail
+// "No reference fix, so no analysis" means the run has nothing to compare with (isNoReference).
+export function getRunAnalysis(id: number): Promise<RunAnalysis> {
+  return request<RunAnalysis>(`/api/runs/${id}/analysis`);
+}
+
+// Start an analysis. Needs a login: a 401 is isNotLoggedIn. Answers 202 when it starts, 200
+// with the running one if one already runs. 409 when the run has no phases yet.
+export function startRunAnalysis(id: number): Promise<RunAnalysis> {
+  return request<RunAnalysis>(`/api/runs/${id}/analysis`, { method: "POST" });
 }

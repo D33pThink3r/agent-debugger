@@ -68,7 +68,7 @@ const rejectedEdits: Flag = {
 
 const lastStepFlag: Flag = {
   id: 3,
-  detector: "error_streak",
+  detector: "path_not_found",
   step_positions: [35],
   summary: "Step 36 was flagged",
   verdict: null,
@@ -171,32 +171,28 @@ const loadedOutcome = {
   summary: { start_step: 12, start_reason: "Inspect the recorded edit" },
 };
 
-it("shares the run outcome between Evaluation and Start here", async () => {
-  fetchOutcome.mockResolvedValueOnce(Response.json(loadedOutcome));
+// The run screen has no Evaluation section any more (Demir, #62: it confused more than it
+// helped); Start here still reads the run's outcome, once.
+it("reads the outcome once for Start here and shows no Evaluation section", async () => {
+  // The analysis's requests go out first, so only the outcome's address gets the outcome.
+  fetchOutcome.mockImplementation(async (url) =>
+    Response.json(
+      String(url).endsWith("/outcome") ? loadedOutcome : { summary: null },
+    ),
+  );
   openRun();
   await screen.findByRole(
     "button",
     { name: "Start here: Step 13" },
     { timeout: 4000 },
   );
-  expect(await screen.findByText("1 failed, 7 passed")).toBeTruthy();
-  expect(fetchOutcome).toHaveBeenCalledTimes(1);
-});
-
-// The Evaluation section sits above the AENs and leaves the run screen's timeline in place
-// on a phone (!38).
-it("keeps the timeline under the Evaluation section on a phone", async () => {
-  responsiveViewport(true);
-  fetchOutcome.mockResolvedValueOnce(Response.json(loadedOutcome));
-  openRun();
-  await screen.findByText("1 failed, 7 passed");
-  const evaluation = screen.getByRole("region", { name: "Evaluation" });
-  const timeline = await screen.findByRole("slider", { name: "Timeline" });
-  expect(evaluation.contains(timeline)).toBe(false);
-  expect(
-    evaluation.compareDocumentPosition(timeline) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  // The analysis panel asks for the run's analysis and phases too, so only the outcome counts.
+  const outcomeRequests = fetchOutcome.mock.calls.filter(([url]) =>
+    String(url).endsWith("/outcome"),
+  );
+  expect(outcomeRequests).toHaveLength(1);
+  expect(screen.queryByRole("region", { name: "Evaluation" })).toBeNull();
+  expect(screen.queryByText("1 failed, 7 passed")).toBeNull();
 });
 
 function flagButton(direction: "Previous" | "Next") {
@@ -245,15 +241,15 @@ it.each(["marker", "Next flag"])(
 
 // The graph page loads lazily, so the test gets its own 10 s limit: waiting for the graph
 // can take up to 4 s, close to the default 5 s.
-it("orders tied findings, then opens and focuses a finding inside the collapsed disclosure", async () => {
-  const errorStreak: Flag = {
-    id: 1,
-    detector: "error_streak",
-    step_positions: [15, 16, 17],
-    summary: "Steps 16 to 18 failed one after another",
+it("merges flags about the same steps, then opens and focuses the merged flag from either card link", async () => {
+  const pathNotFound: Flag = {
+    id: 4,
+    detector: "path_not_found",
+    step_positions: [15],
+    summary: "Step 16 used the path src",
     verdict: null,
   };
-  vi.mocked(listFlags).mockResolvedValue([errorStreak, rejectedEdits]);
+  vi.mocked(listFlags).mockResolvedValue([pathNotFound, rejectedEdits]);
   const scroll = vi.fn();
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
     configurable: true,
@@ -268,6 +264,8 @@ it("orders tied findings, then opens and focuses a finding inside the collapsed 
     await screen.findByRole("button", { name: /Hide step/ }, { timeout: 4000 });
     await waitFor(() => expect(flagButton("Next").disabled).toBe(false));
     fireEvent.click(flagButton("Next"));
+    await waitFor(() => expect(currentAddress()).toBe("/runs/7/graph?step=16"));
+    // The card keeps one entry per backend flag, the merged flag's lead marked as current.
     const step = await screen.findByRole("list", {
       name: "Failure flags for this step",
     });
@@ -275,31 +273,22 @@ it("orders tied findings, then opens and focuses a finding inside the collapsed 
       within(step)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["View rejected edits in Flags", "View error streak in Flags"]);
-    expect(within(step).getByText(rejectedEdits.summary)).toBeTruthy();
-    expect(within(step).getByText(errorStreak.summary)).toBeTruthy();
+    ).toEqual(["View rejected edits in Flags", "View path not found in Flags"]);
     const edits = within(step).getByRole("link", {
       name: "View rejected edits in Flags",
     });
-    const streak = within(step).getByRole("link", {
-      name: "View error streak in Flags",
+    const path = within(step).getByRole("link", {
+      name: "View path not found in Flags",
     });
     expect(edits.getAttribute("aria-current")).toBe("true");
-    fireEvent.click(flagButton("Next"));
-    expect(streak.getAttribute("aria-current")).toBe("true");
-    fireEvent.click(flagButton("Previous"));
-    expect(edits.getAttribute("aria-current")).toBe("true");
-    await waitFor(() => expect(currentAddress()).toBe("/runs/7/graph?step=16"));
+    // Step 16 covers the one-step flag, so the two are one flag: Next flag has nowhere to go.
+    expect(flagButton("Next").getAttribute("aria-disabled")).toBe("true");
 
-    const disclosure = screen.getByRole("button", {
-      name: "Also found by: error streak",
-    });
-    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(streak);
-    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
-    const row = screen.getByRole("listitem", { name: errorStreak.summary });
+    fireEvent.click(path);
+    const row = screen.getByRole("listitem", { name: rejectedEdits.summary });
     expect(document.activeElement).toBe(row);
     expect(scroll).toHaveBeenCalledOnce();
+    expect(within(row).getByText("Found by 2 sources")).toBeTruthy();
     const login = within(row).getByRole("link", { name: "Log in" });
     expect(login.getAttribute("href")).toBe("/login");
     expect(within(row).queryByRole("button", { name: "Reject" })).toBeNull();
@@ -367,7 +356,7 @@ it("names a rejected flag's timeline marker as rejected, and Next flag skips it"
   });
   expect(rejected.getAttribute("aria-label")).toMatch(/, rejected$/);
   const open = screen.getByRole("button", {
-    name: /^Failure flag: error streak/,
+    name: /^Failure flag: path not found/,
   });
   expect(open.getAttribute("aria-label")).not.toMatch(/, rejected$/);
 
@@ -421,7 +410,7 @@ it("slides the last step's marker inside the timeline with its pole on the step"
   vi.mocked(listFlags).mockResolvedValue([lastStepFlag]);
   openRun();
   const marker = await screen.findByRole("button", {
-    name: /^Failure flag: error streak, step 36$/i,
+    name: /^Failure flag: path not found, step 36$/i,
   });
   const stack = marker.parentElement!;
   expect(stack.hidden).toBe(false);

@@ -28,9 +28,9 @@ class Finding(NamedTuple):
 
 Detector = Callable[[list[dict]], list[Finding]]
 
-# The least number of error steps in a row that error_streak flags. Two errors in a row are
-# common while an agent explores; three in a row mean it keeps failing.
-ERROR_STREAK_MIN = 3
+# The detector of the error streak flags (three or more errors in a row), removed in #62: it
+# only repeated what the rejected edits and the AI concerns say about the same steps. Its
+# stored flags stay in the database with their verdicts, but keep_current no longer shows them.
 ERROR_STREAK = "error_streak"
 
 
@@ -39,34 +39,6 @@ def describe_steps(positions: list[int]) -> str:
     app shows them (positions start at 0, people count from 1)."""
     first, last = positions[0] + 1, positions[-1] + 1
     return f"Steps {first} to {last}"
-
-
-def detect_error_streaks(steps: list[dict]) -> list[Finding]:
-    """Flag every run of ERROR_STREAK_MIN or more consecutive steps whose result is "error".
-    Any other step, unknown included, ends a streak. A starter detector: the rule-based
-    baseline that the error cascade detector (#26) can be measured against."""
-    findings: list[Finding] = []
-    streak: list[int] = []
-
-    def close_streak() -> None:
-        if len(streak) >= ERROR_STREAK_MIN:
-            findings.append(
-                Finding(
-                    ERROR_STREAK,
-                    list(streak),
-                    f"{describe_steps(streak)} failed one after another "
-                    f"({len(streak)} errors in a row)",
-                )
-            )
-        streak.clear()
-
-    for step in steps:
-        if step["result"] == "error":
-            streak.append(step["position"])
-        else:
-            close_streak()
-    close_streak()
-    return findings
 
 
 REJECTED_EDITS = "rejected_edits"
@@ -557,7 +529,6 @@ def detect_reverted_edits(steps: list[dict]) -> list[Finding]:
 
 
 DETECTORS: list[Detector] = [
-    detect_error_streaks,
     detect_rejected_edits,
     detect_error_cascades,
     detect_paths_not_found,

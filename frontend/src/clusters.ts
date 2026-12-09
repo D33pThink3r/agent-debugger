@@ -1,5 +1,5 @@
 import type { Phase, PhaseKind, RunPhases } from "./api";
-import { joinList, plural } from "./text";
+import { AI_CONCERN, joinList, plural } from "./text";
 
 // The name people read for each phase kind.
 export const PHASE_KIND_LABELS: Record<PhaseKind, string> = {
@@ -57,6 +57,14 @@ export function describeStepList(
   return `${word} ${joinCapped(steps.map(String), max)}`;
 }
 
+// Names the phases to check, by number, for the hint on a box: "Check phase 2", "Check phases
+// 1 and 3", "Check phases 1, 3 and 4". Only a box with a concern shows it, so there is at least
+// one number.
+export function describeConcernPhases(numbers: number[]): string {
+  if (numbers.length === 1) return `Check phase ${numbers[0]}`;
+  return `Check phases ${joinList(numbers.map(String))}`;
+}
+
 // The text, or null when it is missing or only whitespace.
 function textOrNull(text: string | null): string | null {
   return text !== null && text.trim() !== "" ? text : null;
@@ -94,6 +102,7 @@ export interface ClusterInfo {
   loops: number; // its phases that are loops
   // Each phase's concern, in phase order. "Phase N: " is added when there is more than one.
   concerns: string[];
+  concernPhases: number[]; // the numbers (from 1) of its phases with a concern, in order
   label: string;
 }
 
@@ -213,7 +222,7 @@ export function getClusterGraph(
     ];
     if (returns > 0) parts.push(plural(returns, "return"));
     if (loops > 0) parts.push(plural(loops, "loop"));
-    if (concerns.length > 0) parts.push("needs checking");
+    if (concerns.length > 0) parts.push(AI_CONCERN);
 
     return {
       id,
@@ -226,6 +235,7 @@ export function getClusterGraph(
       returns,
       loops,
       concerns,
+      concernPhases: given.map(({ number }) => number),
       label: parts.join(", "),
     };
   });
@@ -341,7 +351,7 @@ export function getGraphTarget(
   return open.has(cluster) ? { kind: "step", index } : { kind: "box", cluster };
 }
 
-// The open boxes after a jump to AEN `index`, a flag's step: its box opens when it is closed,
+// The open boxes after a jump to AEN `index`, a flag's or the analysis's step: its box opens when it is closed,
 // so the step's node is there to pan to. The same set comes back when nothing changes, and
 // the task, or a step in no box, opens nothing.
 export function openForJump(

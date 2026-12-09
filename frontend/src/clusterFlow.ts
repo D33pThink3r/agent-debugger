@@ -13,6 +13,7 @@ import {
 import type { ClusterLayout, Point } from "./clusterLayout";
 import { KINDS } from "./stepKinds";
 import { getResult, RESULT_STYLES } from "./stepResults";
+import { AI_CONCERN } from "./text";
 import { GRAPH } from "./theme";
 
 // The data of a cluster box in the graph: its cluster, whether it is open, and how the chips
@@ -116,7 +117,7 @@ export function getClusterFlow(
       label += `, in ${phase.label}`;
       // A phase with a concern says so in each of its steps' names too (§1: the words reach
       // screen readers, not only the hover).
-      if (phase.concern !== null) label += `, needs checking: ${phase.concern}`;
+      if (phase.concern !== null) label += `, ${AI_CONCERN}: ${phase.concern}`;
     }
     if (chipDimmed[index]) label += ", doesn't match the highlight";
     return label;

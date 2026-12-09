@@ -27,11 +27,10 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "react-router";
 import { getAens, getAenTitle, isTask, type Aen } from "./aens";
-import { getRunOutcome, type Flag, type Run } from "./api";
+import { getRunOutcome, type Run } from "./api";
 import { getEditDiff } from "./editDiff";
 import { AenCard } from "./AenCard";
 import { ErrorMessage } from "./ErrorMessage";
-import { FileStatePanel } from "./FileStatePanel";
 import { FullContent } from "./FullContent";
 import {
   FlagNavigation,
@@ -39,10 +38,18 @@ import {
   StepFlags,
   type FlagNavigationState,
 } from "./FlagNavigation";
-import { compareFlagStarts, firstFlagStep, useRunFlags } from "./flags";
+import {
+  findingMarker,
+  firstFindingStep,
+  inRunOrder,
+  mergeFindings,
+  type Finding,
+} from "./findings";
+import { compareFlagStarts, useRunFlags } from "./flags";
 import {
   useCompactGraph,
   useLoad,
+  useMotion,
   useRememberedOpen,
   useStepParam,
 } from "./hooks";
@@ -52,7 +59,6 @@ import { runRoutePath, withStep, type RunRoute } from "./routes";
 import type { GraphJump } from "./RunGraph";
 import { RunFlags, type FlagPanelHandle } from "./RunFlags";
 import { RunOverview } from "./RunOverview";
-import { RunEvaluation } from "./RunEvaluation";
 import { StatusLine } from "./StatusLine";
 import { PreviousNextButtons, StepArrow } from "./StepNav";
 import { Timeline } from "./Timeline";
@@ -64,6 +70,7 @@ import {
   SECONDARY_BUTTON,
   WRAP,
 } from "./theme";
+import { useAnalysis } from "./useAnalysis";
 import classes from "./RunView.module.css";
 
 // React Flow loads only on the graph page, so the run screen doesn't wait for it (§4 code
@@ -147,6 +154,17 @@ export function RunView({ run, route }: RunViewProps) {
   const aens = useMemo(() => getAens(run), [run]);
   const [centre, setCentre, jumpToStep] = useStepParam(aens.length);
   const runFlags = useRunFlags(run.id);
+  // The AI analysis (#62): its GETs on mount, and the graph's phases.
+  const analysis = useAnalysis(run.id);
+  const storedAnalysis = analysis.answer?.analysis ?? null;
+  const phases = analysis.phases?.phases ?? null;
+  // The merged flags (#62): the rules', the AI concerns and the analysis's claims, joined when
+  // they are about the same steps, the most-found first (findings.ts).
+  const findings = useMemo(
+    () => mergeFindings(runFlags.flags, storedAnalysis, phases),
+    [runFlags.flags, storedAnalysis, phases],
+  );
+  // The backend flags in step order, for the card's "Failure flags for this step".
   const orderedFlags = useMemo(
     () =>
       runFlags.flags
@@ -154,29 +172,38 @@ export function RunView({ run, route }: RunViewProps) {
         .sort(compareFlagStarts),
     [runFlags.flags],
   );
-  const { state: outcome, reload: reloadOutcome } = useLoad(
-    () => getRunOutcome(run.id),
-    [run.id],
-  );
+  // The timeline's markers: one per merged flag (#62), each mapped back to its merged flag.
+  const markers = useMemo(() => {
+    const byId = new Map<number, Finding>();
+    const list = inRunOrder(findings).map((finding, index) => {
+      const marker = findingMarker(finding, index);
+      byId.set(marker.id, finding);
+      return marker;
+    });
+    return { list, byId };
+  }, [findings]);
+  // The run's outcome, for Start here's step and sentence.
+  const { state: outcome } = useLoad(() => getRunOutcome(run.id), [run.id]);
   const flagPanel = useRef<FlagPanelHandle>(null);
-  const [selectedFlagId, setSelectedFlagId] = useState<number | null>(null);
-  const navigableFlags = useMemo(
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // Previous and Next flag walk the merged flags along the run, skipping rejected ones.
+  const navigable = useMemo(
     () =>
-      orderedFlags.flatMap((flag, rank) =>
-        flag.verdict === "rejected" ? [] : [{ flag, rank }],
+      inRunOrder(findings).flatMap((finding, rank) =>
+        finding.rejected ? [] : [{ finding, rank }],
       ),
-    [orderedFlags],
+    [findings],
   );
   const flagState: FlagNavigationState =
     runFlags.status === "loading"
       ? "loading"
       : runFlags.status !== "ready"
         ? "failed"
-        : navigableFlags.length > 0
+        : navigable.length > 0
           ? "navigable"
-          : runFlags.flags.length === 0
+          : findings.length === 0
             ? "no-flags"
-            : runFlags.flags.every((flag) => flag.verdict === "rejected")
+            : findings.every((finding) => finding.rejected)
               ? "all-rejected"
               : "none-navigable";
   const current = aens[centre];
@@ -185,22 +212,27 @@ export function RunView({ run, route }: RunViewProps) {
     : orderedFlags.filter((flag) =>
         flag.step_positions.includes(current.position),
       );
-  // On a shared first step, Previous and Next can visit each finding in order. An address
-  // opened directly at that step starts at the first navigable finding there.
-  const selectedFlag =
-    stepFlags.find(
-      (flag) => flag.id === selectedFlagId && firstFlagStep(flag) === centre,
-    ) ??
-    navigableFlags.find(({ flag }) => firstFlagStep(flag) === centre)?.flag;
-  const selectedIndex = selectedFlag ? orderedFlags.indexOf(selectedFlag) : -1;
-  const previousFlag = navigableFlags.findLast(
-    ({ flag, rank }) => firstFlagStep(flag) < centre || rank < selectedIndex,
-  )?.flag;
-  const nextFlag = navigableFlags.find(
-    ({ flag, rank }) =>
-      firstFlagStep(flag) > centre ||
-      (selectedIndex >= 0 && rank > selectedIndex),
-  )?.flag;
+  // On a shared first step, Previous and Next can visit each merged flag in order. An address
+  // opened directly at that step starts at the first navigable one there.
+  const selected =
+    navigable.find(
+      ({ finding }) =>
+        finding.key === selectedKey && firstFindingStep(finding) === centre,
+    ) ?? navigable.find(({ finding }) => firstFindingStep(finding) === centre);
+  const selectedRank = selected?.rank ?? -1;
+  const previousFinding = navigable.findLast(
+    ({ finding, rank }) =>
+      firstFindingStep(finding) < centre || rank < selectedRank,
+  )?.finding;
+  const nextFinding = navigable.find(
+    ({ finding, rank }) =>
+      firstFindingStep(finding) > centre ||
+      (selectedRank >= 0 && rank > selectedRank),
+  )?.finding;
+  // The card's flag that belongs to the selected merged flag, marked as the current one.
+  const selectedFlag = stepFlags.find((flag) =>
+    selected?.finding.flags.includes(flag),
+  );
   const [fullOpen, setFullOpen] = useState(false);
   // Whether the graph page is waiting for React Flow to load.
   const [graphLoading, setGraphLoading] = useState(false);
@@ -213,14 +245,17 @@ export function RunView({ run, route }: RunViewProps) {
   // The graph's centre node, set by the graph while it is shown.
   const centreNodeRef = useRef<HTMLButtonElement>(null);
   const [fullFromGraph, setFullFromGraph] = useState(false);
-  // The step a flag points at, for the graph to open its box and pan to (#60). Its seq
-  // changes on each jump, so the graph reacts to a repeat of the same step too.
+  const motion = useMotion();
+  // The graph panel and the cards row, scrolled into view by showOffTrack.
+  const graphPanelRef = useRef<HTMLDivElement>(null);
+  const bandRef = useRef<HTMLDivElement>(null);
+  // The step a flag or the analysis points at, for the graph to open its box and pan to
+  // (#60, #62). Its seq changes on each jump, so the graph reacts to a repeat of the same step.
   const [graphJump, setGraphJump] = useState<GraphJump | null>(null);
   const card = useRememberedOpen("graphCard");
   // The Flags panel's content, shown or hidden on both of a run's pages, and kept between
   // visits, as the card beside the graph is.
   const flagsPanel = useRememberedOpen("flags");
-  const filesPanel = useRememberedOpen("files");
   const cardId = useId();
 
   const previous: Aen | undefined = aens[centre - 1];
@@ -234,7 +269,7 @@ export function RunView({ run, route }: RunViewProps) {
 
   const selectStep = useCallback(
     (index: number) => {
-      setSelectedFlagId(null);
+      setSelectedKey(null);
       setCentre(index);
     },
     [setCentre],
@@ -257,14 +292,29 @@ export function RunView({ run, route }: RunViewProps) {
     [selectStep, jumpGraph],
   );
 
+  // The analysis's off-track link, in the Flags panel below the graph or the cards (#62): the
+  // same jump as a flag's, and the graph or the cards scroll into view, so the click shows its
+  // result (§2 visibility of system status). The graph is about as tall as the screen, so its
+  // top is brought under the header with its toolbar; the cards only as far as needed. jsdom
+  // has no scrollIntoView, so the tests need the guard.
+  function showOffTrack(index: number) {
+    selectEvidenceStep(index);
+    const target = route === "graph" ? graphPanelRef.current : bandRef.current;
+    target?.scrollIntoView?.({
+      block: route === "graph" ? "start" : "nearest",
+      behavior: motion.duration === 0 ? "auto" : "smooth",
+    });
+  }
+
   function startAtStep(index: number) {
-    setSelectedFlagId(null);
+    setSelectedKey(null);
     jumpToStep(index);
   }
 
-  function selectFlag(flag: Flag) {
-    const step = firstFlagStep(flag);
-    setSelectedFlagId(flag.id);
+  // Previous or Next flag: the merged flag's first step becomes the centre.
+  function selectFinding(finding: Finding) {
+    const step = firstFindingStep(finding);
+    setSelectedKey(finding.key);
     jumpToStep(step);
     jumpGraph(step);
   }
@@ -292,6 +342,8 @@ export function RunView({ run, route }: RunViewProps) {
       faded={false}
       total={run.steps.length}
       diff={diff}
+      // On the run screen it may scroll inside its slot (RunView.module.css).
+      scrolls={route === "run" && !compactGraph}
       onOpenFull={() => openFull(false)}
       fullContentRef={fullContentRef}
       evidence={
@@ -350,7 +402,7 @@ export function RunView({ run, route }: RunViewProps) {
             ? classes.compactScreen
             : route === "graph"
               ? classes.graphScreen
-              : undefined
+              : classes.runScreen
         }
       >
         {!compactGraph && (
@@ -365,10 +417,10 @@ export function RunView({ run, route }: RunViewProps) {
 
         {!compactGraph && (
           <FlagNavigation
-            previous={previousFlag}
-            next={nextFlag}
+            previous={previousFinding}
+            next={nextFinding}
             state={flagState}
-            onSelect={selectFlag}
+            onSelect={selectFinding}
           >
             <StartHere
               summary={outcome.data?.summary}
@@ -380,11 +432,6 @@ export function RunView({ run, route }: RunViewProps) {
 
         {route === "run" && (
           <>
-            <RunEvaluation
-              state={outcome}
-              reload={reloadOutcome}
-              onSelectStep={startAtStep}
-            />
             {/* Cards and arrows sit in a band whose height depends only on the screen, so the
               arrows stay put while stepping through (§2 Nielsen: consistency with
               standards; controls don't move). The band fills the room the screen has, and
@@ -396,6 +443,7 @@ export function RunView({ run, route }: RunViewProps) {
               gap="xs"
               w="100%"
               className={classes.row}
+              ref={bandRef}
               style={{ "--band-height": `${BAND_HEIGHT}px` }}
             >
               <Box
@@ -460,7 +508,11 @@ export function RunView({ run, route }: RunViewProps) {
         {route === "graph" && (
           // The status line is on the page before its message, so screen readers announce
           // "Loading graph …" (§1 live updates).
-          <Box className={classes.graphPanel} aria-busy={graphLoading}>
+          <Box
+            ref={graphPanelRef}
+            className={classes.graphPanel}
+            aria-busy={graphLoading}
+          >
             <StatusLine>{graphLoading ? "Loading graph …" : null}</StatusLine>
             <GraphErrorBoundary>
               <Suspense
@@ -480,6 +532,7 @@ export function RunView({ run, route }: RunViewProps) {
                   onSelect={selectStep}
                   onOpenFull={() => openFull(true)}
                   centreNodeRef={centreNodeRef}
+                  onPhases={analysis.syncPhases}
                   minHeight={
                     compactGraph ? GRAPH.compactMinHeight : BAND_HEIGHT
                   }
@@ -518,36 +571,33 @@ export function RunView({ run, route }: RunViewProps) {
             centre={centre}
             hover={hover}
             onChange={selectStep}
-            flags={orderedFlags}
-            onSelectFlag={selectFlag}
+            flags={markers.list}
+            onSelectFlag={(marker) => {
+              const finding = markers.byId.get(marker.id);
+              if (finding) selectFinding(finding);
+            }}
           />
         )}
+        {/* The run overview is part of the run screen (Demir, #62), so the cards take only
+            the room left once it and the Flags panel's heading are in view. */}
+        {route === "run" && aens.length > 1 && (
+          <Box mt="sm">
+            <RunOverview aens={aens} />
+          </Box>
+        )}
       </Stack>
-      {route === "run" && aens.length > 1 && (
-        <Box mt="sm">
-          <RunOverview aens={aens} />
-        </Box>
-      )}
-      {/* The files at the selected step (#16), above the flags, because they follow the step
-          while the flags cover the whole run. Not on the compact graph page, which gives
-          its room to the graph (#47). */}
-      {!compactGraph && run.steps.length > 0 && (
-        <Box mt="sm">
-          <FileStatePanel
-            steps={run.steps}
-            centre={centre}
-            onSelectStep={selectStep}
-            open={filesPanel.open}
-            onToggle={filesPanel.toggle}
-          />
-        </Box>
-      )}
-      {/* On the compact graph page too, a scroll under the graph (#56). The page snaps to
-          its bottom there, so a short panel can be reached (RunView.module.css). */}
+      {/* The Flags panel, with the AI analysis at its top (Demir, #62). On the compact graph
+          page too, a scroll under the graph (#56). The page snaps to its bottom there, so a
+          short panel can be reached (RunView.module.css). */}
       <Box mt="sm" className={compactGraph ? classes.compactFlags : undefined}>
         <RunFlags
           ref={flagPanel}
-          {...runFlags}
+          findings={findings}
+          status={runFlags.status}
+          onRetry={runFlags.onRetry}
+          onSaved={runFlags.onSaved}
+          analysis={analysis}
+          onOffTrack={showOffTrack}
           centre={centre}
           onSelectStep={selectEvidenceStep}
           open={flagsPanel.open}

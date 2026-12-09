@@ -1,48 +1,27 @@
-"""Failure flags (#22): the error streak detector (flags.py), and GET /api/runs/{id}/flags
-and PUT /api/flags/{id}/verdict with the database faked."""
+"""Failure flags (#22): the detectors list (flags.py), and GET /api/runs/{id}/flags and
+PUT /api/flags/{id}/verdict with the database faked, with a stand-in error streak rule
+(conftest) as the rule."""
 
 import pytest
 
 import db
 import main
 from conftest import client
-from flags import AI_PHASES, ERROR_STREAK, Finding, concern_findings, detect_error_streaks
+import flags
+from flags import AI_PHASES, ERROR_STREAK, Finding, concern_findings
 
 
-def results(*values: str) -> list[dict]:
-    """Steps with these results, as the detectors get them (other fields left out)."""
-    return [{"position": i, "result": r} for i, r in enumerate(values)]
+def test_errors_in_a_row_are_no_longer_a_detector():
+    # The error streak detector was removed in #62: the rejected edits and the AI concerns
+    # say the same about those steps.
+    assert not any("streak" in detector.__name__ for detector in flags.DETECTORS)
 
 
-def test_three_errors_in_a_row_are_one_streak():
-    found = detect_error_streaks(results("success", "error", "error", "error", "unknown"))
-
-    assert found == [
-        Finding(
-            ERROR_STREAK,
-            [1, 2, 3],
-            "Steps 2 to 4 failed one after another (3 errors in a row)",
-        )
-    ]
-
-
-def test_two_errors_in_a_row_are_not_a_streak():
-    assert detect_error_streaks(results("error", "error", "success", "error")) == []
-
-
-@pytest.mark.parametrize("breaker", ["success", "unknown"])
-def test_any_other_result_ends_a_streak(breaker):
-    found = detect_error_streaks(results("error", "error", breaker, "error", "error"))
-
-    assert found == []
-
-
-def test_a_streak_at_the_end_and_two_streaks_are_both_found():
-    found = detect_error_streaks(
-        results("error", "error", "error", "success", "error", "error", "error", "error")
-    )
-
-    assert [f.step_positions for f in found] == [[0, 1, 2], [4, 5, 6, 7]]
+# The endpoint tests below need a rule flag: the stand-in error streak rule (conftest).
+@pytest.fixture(autouse=True)
+def _streak_rule(request: pytest.FixtureRequest):
+    if request.node.name != "test_errors_in_a_row_are_no_longer_a_detector":
+        request.getfixturevalue("streak_rule")
 
 
 def phase(first_step: int, last_step: int, concern: str | None) -> dict:

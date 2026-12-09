@@ -91,7 +91,8 @@ describe("getClusterFlow with cluster 0 open", () => {
     const { nodes } = getClusterFlow(layout, run2Graph, AENS, NO_CHIPS, false);
     const step15 = nodes.find((node) => node.id === "15")!;
     expect(step15.parentId).toBe("c0");
-    expect(step15.position).toEqual({ x: 24, y: 372 });
+    expect(step15.position.x).toBe(24);
+    expect(step15.position.y).toBeCloseTo(427.6);
   });
 
   it("puts every child after its parent", async () => {
@@ -348,7 +349,7 @@ describe("step names with a phase's concern", () => {
     const { nodes } = getClusterFlow(layout, run2Graph, AENS, NO_CHIPS, false);
     const step14 = nodes.find((node) => node.id === "14")!;
     expect(step14.data).toMatchObject({
-      label: `Step 14, Command, Success, in Phase 3, Change, step 14, needs checking: ${run2.phases![2].concern}`,
+      label: `Step 14, Command, Success, in Phase 3, Change, step 14, AI concern: ${run2.phases![2].concern}`,
     });
   });
 
@@ -357,7 +358,7 @@ describe("step names with a phase's concern", () => {
     const { nodes } = getClusterFlow(layout, run2Graph, AENS, NO_CHIPS, false);
     const step15 = nodes.find((node) => node.id === "15")!;
     expect((step15.data as { label: string }).label).not.toContain(
-      "needs checking",
+      "AI concern",
     );
   });
 });

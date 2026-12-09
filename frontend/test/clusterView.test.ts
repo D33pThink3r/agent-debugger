@@ -50,15 +50,14 @@ describe("getNodeRect", () => {
   });
 
   it("gives an open step's rect, at its place in the open box", async () => {
-    // Run 2, cluster 0 open: step 15 is at (24, 372) inside the box.
+    // Run 2, cluster 0 open: step 15 is at (24, 427.6) inside the box.
     const layout = await layoutFor(run2Graph, new Set([0]));
     const box = layout.boxes.find((b) => b.cluster === 0)!;
-    expect(getNodeRect(layout, run2Graph, 15)).toEqual({
-      x: box.x + 24,
-      y: box.y + 372,
-      width: GRAPH.nodeWidth,
-      height: GRAPH.nodeHeight,
-    });
+    const rect = getNodeRect(layout, run2Graph, 15);
+    expect(rect.x).toBe(box.x + 24);
+    expect(rect.y).toBeCloseTo(box.y + 427.6);
+    expect(rect.width).toBe(GRAPH.nodeWidth);
+    expect(rect.height).toBe(GRAPH.nodeHeight);
   });
 });
 

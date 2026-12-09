@@ -53,13 +53,13 @@
     0 0 0 3.5px color-mix(in srgb, var(--mantine-color-text) 40%, transparent);
 }
 
-/* A concern is a double border, a shape as well as a line (§1: colour is never the only
-   cue). Its ink is the text colour, since a concern isn't a result (§2 consistency). At 3 px
-   the two lines and their gap read as one double border, not two 1 px lines (unslop: quiet
-   chrome); the 3 px centre ring keeps the strongest mark. */
+/* A concern is a solid 2 px border in the concern ink, with the AI concern badge and its
+   sentence in the box (§1: the words and the badge say it, not only the colour). The ink is
+   ochre, not red, since a red border means an error result (§2 consistency). The border stays
+   2 px, and --cluster-border holds it so the focus outline still clears it. */
 .box[data-concern] {
-  --cluster-border: 3px;
-  border: var(--cluster-border) double var(--mantine-color-text);
+  --cluster-border: 2px;
+  border: var(--cluster-border) solid var(--mosaic-color-concern);
 }
 
 /* Left out by a chip (#51): the border and the words fade, deliberately
@@ -140,6 +140,28 @@
 
 .phaseBadge {
   flex-shrink: 0;
+  pointer-events: auto;
+}
+
+/* The words of a concern, in the concern ink (5.3:1 on the box, §1 contrast). */
+.concernInk {
+  color: var(--mosaic-color-concern);
+}
+
+/* An item of a box's notes row that stays whole on one line; only the hint beside it shortens. */
+.keepWhole {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* A phase's concern sentence, under its heading: it wraps to as many lines as its box is wide,
+   at the top of its height, so the space under the words is clear for the centre's ring. It
+   takes the pointer; the phase box itself takes none. */
+.phaseConcern {
+  display: flex;
+  align-items: flex-start;
+  padding: 0 var(--mantine-spacing-xs);
+  min-width: 0;
   pointer-events: auto;
 }
 

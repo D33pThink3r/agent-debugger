@@ -97,6 +97,7 @@
   width: 100%;
   max-width: 24rem;
   height: auto;
+  margin-inline: auto;
   overflow: visible;
 }
 

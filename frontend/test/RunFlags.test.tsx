@@ -11,11 +11,19 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { listFlags, setFlagVerdict, type Flag } from "../src/api";
-import { createRef, useState, type Ref } from "react";
+import {
+  listFlags,
+  setFlagVerdict,
+  type Analysis,
+  type Flag,
+  type Phase,
+} from "../src/api";
+import { createRef, useMemo, useState, type Ref } from "react";
+import { mergeFindings } from "../src/findings";
 import { flagEntryId, useRunFlags } from "../src/flags";
 import { RunFlags, type FlagPanelHandle } from "../src/RunFlags";
 import { resolver, theme } from "../src/theme";
+import type { AnalysisState } from "../src/useAnalysis";
 import { stubMatchMedia } from "./matchMedia";
 
 vi.mock("../src/api", async (importOriginal) => ({
@@ -31,19 +39,42 @@ beforeAll(() => {
 
 afterEach(cleanup);
 
+// No analysis for the run: the panel's top says so, and the flags are the backend's.
+const NO_ANALYSIS: AnalysisState = {
+  view: { kind: "no-reference", text: "No reference fix, so no analysis" },
+  answer: null,
+  phases: null,
+  analyse: vi.fn(),
+  retry: vi.fn(),
+  syncPhases: vi.fn(),
+};
+
 function RunFlagsPanel({
   onSelectStep,
   panelRef,
+  analysis = null,
+  phases = null,
 }: {
   onSelectStep: (step: number) => void;
   panelRef?: Ref<FlagPanelHandle>;
+  analysis?: Analysis | null;
+  phases?: Phase[] | null;
 }) {
   const flags = useRunFlags(7);
+  const findings = useMemo(
+    () => mergeFindings(flags.flags, analysis, phases),
+    [flags.flags, analysis, phases],
+  );
   const [open, setOpen] = useState(true);
   return (
     <RunFlags
       ref={panelRef}
-      {...flags}
+      findings={findings}
+      status={flags.status}
+      onRetry={flags.onRetry}
+      onSaved={flags.onSaved}
+      analysis={NO_ANALYSIS}
+      onOffTrack={vi.fn()}
       centre={17}
       onSelectStep={onSelectStep}
       open={open}
@@ -52,206 +83,151 @@ function RunFlagsPanel({
   );
 }
 
-it("puts a contained error streak below the rejected edits and keeps its controls available", async () => {
-  const streak: Flag = {
-    id: 1,
-    detector: "error_streak",
-    step_positions: [15, 16, 17, 18],
-    summary: "Steps 16 to 19 failed one after another",
-    verdict: null,
-  };
-  const rejected: Flag = {
-    id: 2,
-    detector: "rejected_edits",
-    step_positions: [15, 16, 17, 18],
-    summary:
-      "The editor rejected 4 edit attempts in widget.py, Steps 16 to 19. First error: - E999 SyntaxError: invalid syntax",
-    verdict: null,
-  };
-  const unrelated: Flag = {
-    ...streak,
-    id: 3,
-    step_positions: [20, 21, 22, 23],
-    summary: "Steps 21 to 24 failed one after another",
-  };
-  const partlyCoveredBy: Flag = {
-    ...rejected,
-    id: 4,
-    step_positions: [21, 22, 23],
-    summary:
-      "The editor rejected 3 edit attempts in widget.py, Steps 22 to 24.",
-  };
-  vi.mocked(listFlags).mockResolvedValue([
-    streak,
-    rejected,
-    unrelated,
-    partlyCoveredBy,
-  ]);
-  vi.mocked(setFlagVerdict).mockResolvedValue({
-    ...streak,
-    verdict: "confirmed",
-  });
-  const selectStep = vi.fn();
+// The panel's merged flags: the items of its outer list, not the source lines inside them.
+function flagRows() {
+  return [
+    ...document.querySelectorAll('ul[role="list"] > li[aria-labelledby]'),
+  ];
+}
+
+function renderPanel(props: Parameters<typeof RunFlagsPanel>[0]) {
   render(
     <MantineProvider theme={theme} cssVariablesResolver={resolver} env="test">
       <MemoryRouter>
-        <RunFlagsPanel onSelectStep={selectStep} />
+        <RunFlagsPanel {...props} />
       </MemoryRouter>
     </MantineProvider>,
   );
+}
 
-  const rejectedRow = (await screen.findByText(rejected.summary)).closest(
-    "li",
-  )!;
-  const toggle = within(rejectedRow).getByRole("button", {
-    name: "Also found by: error streak",
-  });
-  expect(toggle).toBeInstanceOf(HTMLButtonElement);
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(screen.getAllByRole("listitem")).toEqual([
-    rejectedRow,
-    screen.getByText(unrelated.summary).closest("li"),
-    screen.getByText(partlyCoveredBy.summary).closest("li"),
-  ]);
-  expect(screen.getAllByRole("button", { name: "Step 16" })).toHaveLength(1);
+const CONCERN: Flag = {
+  id: 1,
+  detector: "ai_phases",
+  step_positions: [
+    20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+  ],
+  summary: "Steps 21–36 repeat an invalid edit and never fix the syntax error.",
+  verdict: null,
+};
+const REJECTED: Flag = {
+  id: 2,
+  detector: "rejected_edits",
+  step_positions: [
+    15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+    34,
+  ],
+  summary:
+    "The editor rejected 20 edit attempts in rangeslider.py, Steps 16 to 35.",
+  verdict: null,
+};
 
-  toggle.focus();
-  fireEvent.click(toggle);
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(document.activeElement).toBe(toggle);
-  const streakRow = within(rejectedRow)
-    .getByText(streak.summary)
-    .closest("li")!;
+it("merges a rule's flag into the AI concern about almost the same steps, with one verdict for both", async () => {
+  vi.mocked(listFlags).mockResolvedValue([CONCERN, REJECTED]);
+  vi.mocked(setFlagVerdict).mockImplementation(async (id, verdict) => ({
+    ...(id === CONCERN.id ? CONCERN : REJECTED),
+    verdict,
+  }));
+  const selectStep = vi.fn();
+  renderPanel({ onSelectStep: selectStep });
+
+  const row = (await screen.findByText(CONCERN.summary)).closest("li")!;
+  // One flag: the AI concern leads, the rule is one of its sources.
+  expect(flagRows()).toEqual([row]);
   expect(
-    within(streakRow).getByRole("heading", { level: 4, name: "Error streak" }),
+    within(row).getByRole("heading", { level: 3, name: "AI concern" }),
   ).toBeTruthy();
-  const evidence = within(streakRow).getByRole("button", { name: "Step 17" });
-  expect(evidence.getAttribute("aria-current")).toBe("step");
-  fireEvent.click(evidence);
-  expect(selectStep).toHaveBeenCalledWith(17);
+  const sources = within(row).getByRole("list", { name: "Also found by" });
+  expect(within(sources).getByText(/Rejected edits/)).toBeTruthy();
+  expect(within(sources).getByText("(Steps 16 to 35)")).toBeTruthy();
+  // Two sources found it.
+  expect(within(row).getByText("Found by 2 sources")).toBeTruthy();
+  // The evidence is the AI concern's phase: steps 21 to 36.
+  expect(within(row).queryByRole("button", { name: "Step 16" })).toBeNull();
+  fireEvent.click(within(row).getByRole("button", { name: "Step 21" }));
+  expect(selectStep).toHaveBeenCalledWith(21);
 
-  fireEvent.click(within(streakRow).getByRole("button", { name: "Confirm" }));
-  expect(
-    await within(streakRow).findByRole("button", { name: "Undo" }),
-  ).toBeTruthy();
-  expect(setFlagVerdict).toHaveBeenCalledWith(streak.id, "confirmed");
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(within(row).getByRole("button", { name: "Confirm all" }));
+  expect(await within(row).findByRole("button", { name: "Undo" })).toBeTruthy();
+  expect(setFlagVerdict).toHaveBeenCalledWith(CONCERN.id, "confirmed");
+  expect(setFlagVerdict).toHaveBeenCalledWith(REJECTED.id, "confirmed");
 });
 
-it("hides the flags under their heading, and a flag badge shows them again", async () => {
-  const streak: Flag = {
-    id: 5,
-    detector: "error_streak",
-    step_positions: [3, 4, 5],
-    summary: "Steps 4 to 6 failed one after another",
-    verdict: null,
-  };
-  vi.mocked(listFlags).mockResolvedValue([streak]);
+it("hides the flags under their heading, and a merged rule's badge shows its flag again", async () => {
+  vi.mocked(listFlags).mockResolvedValue([CONCERN, REJECTED]);
   // jsdom doesn't scroll; the reveal scrolls the flag into view.
   HTMLElement.prototype.scrollIntoView = vi.fn();
   const panel = createRef<FlagPanelHandle>();
-  render(
-    <MantineProvider theme={theme} cssVariablesResolver={resolver} env="test">
-      <MemoryRouter>
-        <RunFlagsPanel onSelectStep={vi.fn()} panelRef={panel} />
-      </MemoryRouter>
-    </MantineProvider>,
-  );
-  const summary = await screen.findByText(streak.summary);
+  renderPanel({ onSelectStep: vi.fn(), panelRef: panel });
+  const summary = await screen.findByText(CONCERN.summary);
 
   // jsdom applies no CSS, so the button's name holds both of its words.
   const hide = screen.getByRole("button", { name: /Hide flags/ });
-  expect(hide.getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(hide);
   expect(hide.getAttribute("aria-expanded")).toBe("false");
   expect(summary.closest("[hidden]")).not.toBeNull();
   // The heading and the count stay, so the panel says what it holds.
   expect(screen.getByRole("heading", { name: "Flags" })).toBeTruthy();
+  expect(screen.getByText("1 flag")).toBeTruthy();
 
-  act(() => panel.current?.reveal(streak.id));
+  // The card's link names the rule's flag; the merged flag it is in shows and takes focus.
+  act(() => panel.current?.reveal(REJECTED.id));
   expect(hide.getAttribute("aria-expanded")).toBe("true");
   expect(summary.closest("[hidden]")).toBeNull();
-  expect(document.activeElement?.id).toBe(flagEntryId(streak.id));
+  expect(document.activeElement?.id).toBe(flagEntryId(CONCERN.id));
   Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
 });
 
-it("puts an error streak below an error cascade that has all its steps", async () => {
+it("merges two rules about the same steps, and keeps one about other steps apart", async () => {
   const cascade: Flag = {
     id: 5,
     detector: "error_cascade",
     step_positions: [0, 1, 2, 9],
-    summary:
-      "The error first seen at Step 1 came back at Steps 2, 3 and 10: ImportError",
+    summary: "The error first seen at Step 1 came back at Steps 2, 3 and 10",
     verdict: null,
   };
-  const streak: Flag = {
+  const rejected: Flag = {
+    ...REJECTED,
     id: 6,
-    detector: "error_streak",
     step_positions: [0, 1, 2],
-    summary: "Steps 1 to 3 failed one after another",
+    summary: "The editor rejected 3 edit attempts, Steps 1 to 3.",
+  };
+  const path: Flag = {
+    id: 7,
+    detector: "path_not_found",
+    step_positions: [14],
+    summary: "Step 15 used the path src",
     verdict: null,
   };
-  vi.mocked(listFlags).mockResolvedValue([cascade, streak]);
-  render(
-    <MantineProvider theme={theme} cssVariablesResolver={resolver} env="test">
-      <MemoryRouter>
-        <RunFlagsPanel onSelectStep={vi.fn()} />
-      </MemoryRouter>
-    </MantineProvider>,
-  );
+  vi.mocked(listFlags).mockResolvedValue([cascade, rejected, path]);
+  renderPanel({ onSelectStep: vi.fn() });
 
-  const cascadeRow = (await screen.findByText(cascade.summary)).closest("li")!;
-  expect(screen.getAllByRole("listitem")).toEqual([cascadeRow]);
+  const merged = (await screen.findByText(cascade.summary)).closest("li")!;
+  expect(within(merged).getByText("Found by 2 sources")).toBeTruthy();
   expect(
-    within(cascadeRow).getByRole("button", {
-      name: "Also found by: error streak",
-    }),
-  ).toBeInstanceOf(HTMLButtonElement);
+    within(merged).getByRole("heading", { level: 3, name: "Error cascade" }),
+  ).toBeTruthy();
+  const alone = screen.getByText(path.summary).closest("li")!;
+  expect(within(alone).getByText("Found by 1 source")).toBeTruthy();
+  // The most-found first.
+  expect(flagRows()).toEqual([merged, alone]);
 });
 
-it("labels an AI concern as the AI's, beside a rule's flag, and takes a verdict", async () => {
-  const concern: Flag = {
-    id: 8,
-    detector: "ai_phases",
-    step_positions: [4, 5],
-    summary: "The agent edited the test file before it read the failure.",
-    verdict: null,
+it("shows a claim about steps no flag covers as an AI analysis flag, with no verdict", async () => {
+  vi.mocked(listFlags).mockResolvedValue([]);
+  const analysis: Analysis = {
+    off_track_phase: null,
+    off_track_steps: null,
+    conclusion: "The run tested only one path.",
+    claims: [{ text: "The run tested only the string path.", steps: [13, 14] }],
+    differently: "The reference fix changed the routing.",
+    dropped_claims: 0,
   };
-  const rule: Flag = {
-    id: 9,
-    detector: "error_streak",
-    step_positions: [0, 1, 2],
-    summary: "Steps 1 to 3 failed one after another",
-    verdict: null,
-  };
-  vi.mocked(listFlags).mockResolvedValue([concern, rule]);
-  vi.mocked(setFlagVerdict).mockResolvedValue({
-    ...concern,
-    verdict: "confirmed",
-  });
-  render(
-    <MantineProvider theme={theme} cssVariablesResolver={resolver} env="test">
-      <MemoryRouter>
-        <RunFlagsPanel onSelectStep={vi.fn()} />
-      </MemoryRouter>
-    </MantineProvider>,
-  );
+  renderPanel({ onSelectStep: vi.fn(), analysis });
 
-  const concernRow = (await screen.findByText(concern.summary)).closest("li")!;
-  expect(within(concernRow).getByText("AI concern")).toBeTruthy();
+  const row = (await screen.findByText(analysis.claims[0].text)).closest("li")!;
   expect(
-    within(concernRow).getByRole("heading", { level: 3, name: "AI concern" }),
+    within(row).getByRole("heading", { level: 3, name: "AI analysis" }),
   ).toBeTruthy();
-  expect(within(concernRow).queryByText("Error streak")).toBeNull();
-  const ruleRow = screen.getByText(rule.summary).closest("li")!;
-  expect(within(ruleRow).getByText("Error streak")).toBeTruthy();
-  expect(within(ruleRow).queryByText("AI concern")).toBeNull();
-  // The AI concern stays a top-level flag, with its own buttons.
-  expect(screen.getAllByRole("listitem")).toEqual([concernRow, ruleRow]);
-
-  fireEvent.click(within(concernRow).getByRole("button", { name: "Confirm" }));
-  expect(
-    await within(concernRow).findByRole("button", { name: "Undo" }),
-  ).toBeTruthy();
-  expect(setFlagVerdict).toHaveBeenCalledWith(concern.id, "confirmed");
+  expect(within(row).getByText("Found by 1 source")).toBeTruthy();
+  expect(within(row).queryByRole("button", { name: /^Confirm/ })).toBeNull();
 });

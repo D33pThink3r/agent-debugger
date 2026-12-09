@@ -17,18 +17,51 @@
   padding-bottom: 0;
 }
 
-/* Error streaks inside the rejected edits that account for them: indented behind a hairline,
-   so they read as part of that flag, not as flags of their own (§2 Gestalt). */
-.related {
-  margin-top: var(--mantine-spacing-xs);
+/* An AI flag's heading (#62): the graph's "AI concern" mark at heading size, the flag icon and
+   the words in the concern ink (#8A5A00) on its wash, as wide as its words. The padding is on
+   the 4 px grid. */
+.aiConcern {
+  width: fit-content;
+  padding-inline: var(--mantine-spacing-xxs);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mosaic-color-concern-wash);
+  color: var(--mosaic-color-concern);
+}
+
+/* A merged flag's other sources (#62): indented behind a hairline, so they read as part of the
+   flag, not as flags of their own (§2 Gestalt). */
+.sources {
+  list-style: none;
+  margin: 0;
   padding-inline-start: var(--mantine-spacing-md);
   border-inline-start: var(--mosaic-border-width) solid
     var(--mosaic-color-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+  /* The analysis's reading width, so a source's sentence stays readable (§2). */
+  max-width: calc(64ch + var(--mantine-spacing-md));
 }
 
-.related > .flag:first-child {
-  border-top: 0;
-  padding-top: 0;
+/* The analysis's lines under its one "AI analysis" label. */
+.analysisLines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+}
+
+/* The severity's marks, close together as one sign: each icon's box is wider than its narrow
+   mark, so they overlap by 6 px a side. A faded mark (SEVERITY_MARK.faded in theme.ts) is a
+   level not reached; the words beside them carry the meaning, so it may sit under 3:1 (§1). */
+.severity {
+  flex-shrink: 0;
+}
+
+.mark {
+  margin-inline: -6px;
 }
 
 /* The verdict's icon sits on the text's line. */

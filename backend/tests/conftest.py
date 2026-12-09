@@ -79,6 +79,35 @@ def no_swiss_ai_keys(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("SWISSAI_MODEL", raising=False)
 
 
+def errors_in_a_row(found_steps: list[dict]) -> list[flags.Finding]:
+    """A stand-in rule for the tests: the removed error streak detector (#62), three or more
+    failed steps in a row. Tests about rule flags next to AI flags, verdicts and the summary
+    need some rule's flag, and this one needs only failing commands."""
+    findings: list[flags.Finding] = []
+    streak: list[int] = []
+    for step in [*found_steps, {"position": -1, "result": "success"}]:
+        if step["result"] == "error":
+            streak.append(step["position"])
+            continue
+        if len(streak) >= 3:
+            findings.append(
+                flags.Finding(
+                    flags.ERROR_STREAK,
+                    list(streak),
+                    f"{flags.describe_steps(streak)} failed one after another "
+                    f"({len(streak)} errors in a row)",
+                )
+            )
+        streak = []
+    return findings
+
+
+@pytest.fixture
+def streak_rule(monkeypatch: pytest.MonkeyPatch):
+    """Run the stand-in error streak rule with the real detectors."""
+    monkeypatch.setattr(flags, "DETECTORS", [errors_in_a_row, *flags.DETECTORS])
+
+
 def stream_over(
     monkeypatch: pytest.MonkeyPatch, network: Callable[[httpx.Request], httpx.Response]
 ) -> None:

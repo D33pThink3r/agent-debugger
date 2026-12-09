@@ -14,7 +14,6 @@ import re
 from typing import Literal
 
 from files import is_applied, is_same_file, shown_files, step_files, step_result
-from flags import ERROR_CASCADE, ERROR_STREAK, REJECTED_EDITS
 from matching import gap, overlaps
 
 Category = Literal[
@@ -30,9 +29,6 @@ Category = Literal[
 # Whether it is a reference file is then files.is_same_file's rule (matched by suffix).
 PATH_TOKEN = re.compile(r"[\w./-]+")
 EXIT_CONTEXT = "exit_context"
-# The detectors whose flag an error streak inside it is folded under, as STREAK_PARENTS in
-# frontend/src/flags.ts.
-STREAK_PARENTS = (REJECTED_EDITS, ERROR_CASCADE)
 CUT_OFF = "The run was cut off because its history got too long"
 PATCH_CUT_SHORT = "The final patch was cut short, so it may change more than shown"
 FLAGS_UNREADABLE = "The run's failure flags couldn't be read"
@@ -368,23 +364,13 @@ def unchanged_reference_files(outcome: dict, steps: list[dict]) -> list[dict]:
 
 
 def flag_lines(flags: list[dict]) -> list[dict]:
-    """The run's current failure flags, except those a person rejected as false alarms, and
-    an error streak whose steps all lie inside a listed rejected-edits or error-cascade
-    flag: the Flags panel folds that streak under it ("Also found by: error streak",
-    groupFlags in frontend/src/RunFlags.tsx), so it isn't a second line. Unlike the panel,
-    which also folds a streak under a rejected flag, the summary leaves rejected flags out,
-    so a streak under a rejected parent is listed on its own."""
-    listed = [flag for flag in flags if flag.get("verdict") != "rejected"]
-    covering = [
-        set(flag["step_positions"]) for flag in listed if flag["detector"] in STREAK_PARENTS
-    ]
+    """The run's current failure flags, except those a person rejected as false alarms.
+    (The error streaks this used to fold under their parent flag are gone with their
+    detector, #62.)"""
     return [
         evidence_line(f"Failure flag: {flag['summary']}", steps=list(flag["step_positions"]))
-        for flag in listed
-        if not (
-            flag["detector"] == ERROR_STREAK
-            and any(set(flag["step_positions"]) <= steps for steps in covering)
-        )
+        for flag in flags
+        if flag.get("verdict") != "rejected"
     ]
 
 

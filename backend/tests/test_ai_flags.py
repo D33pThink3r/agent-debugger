@@ -13,6 +13,9 @@ from conftest import client, stored_run
 from flags import AI_PHASES, ERROR_STREAK
 from test_phase_endpoints import answer_with
 
+# The rule flag next to the AI flags is the stand-in error streak rule (conftest).
+pytestmark = pytest.mark.usefixtures("streak_rule")
+
 RUN_ID = 7
 STEP_COUNT = 6
 # The first three steps are commands that fail in a row, so error_streak flags steps 0 to 2.

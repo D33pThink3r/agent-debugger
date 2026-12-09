@@ -524,30 +524,12 @@ def flag(id: int, detector: str, positions: list[int], verdict: str | None = Non
             "summary": f"{detector} {positions}", "verdict": verdict}
 
 
-@pytest.mark.parametrize("parent", ["rejected_edits", "error_cascade"])
-def test_an_error_streak_inside_a_listed_flag_is_folded_into_it(parent):
-    flags = [flag(1, parent, [2, 3, 4, 5, 9]), flag(2, "error_streak", [3, 4, 5])]
+def test_every_flag_but_a_rejected_one_is_a_line():
+    flags = [flag(1, "rejected_edits", [3, 4, 5]), flag(2, "error_cascade", [3, 4, 5], "rejected")]
 
     evidence = summarize(outcome(None), [], flags)["evidence"]
 
-    assert [line["text"] for line in evidence] == [f"Failure flag: {parent} [2, 3, 4, 5, 9]"]
-
-
-@pytest.mark.parametrize(
-    "flags",
-    [
-        [flag(1, "rejected_edits", [3, 4, 5]), flag(2, "error_streak", [3, 4, 5, 6])],
-        [flag(1, "rejected_edits", [3, 4, 5], "rejected"), flag(2, "error_streak", [3, 4, 5])],
-        [flag(1, "error_streak", [0, 1, 2]), flag(2, "error_streak", [0, 1, 2, 3])],
-    ],
-    ids=["a step outside it", "it was rejected", "inside another streak"],
-)
-def test_an_error_streak_not_inside_a_listed_flag_stays(flags):
-    evidence = summarize(outcome(None), [], flags)["evidence"]
-
-    assert [line["steps"] for line in evidence] == [
-        f["step_positions"] for f in flags if f["verdict"] != "rejected"
-    ]
+    assert [line["steps"] for line in evidence] == [[3, 4, 5]]
 
 
 def test_flags_that_could_not_be_read_are_named():
@@ -595,8 +577,7 @@ def test_row_1001_changed_rangeslider_py_about_800_lines_from_the_reference_fix(
         "text": f"The final patch's hunk 1 in {RANGESLIDER} matches the edit at Step 13",
         "steps": [12], "hunk": {"path": RANGESLIDER, "index": 0}, "test": None,
     }
-    # The error streak on Steps 16 to 35 lies inside the rejected-edits flag, so it is
-    # folded into it, as the Flags panel does: one line for those steps, not two.
+    # One line for the rejected-edits flag on those steps (the error streak is gone, #62).
     [flag_line] = [line for line in summary["evidence"] if line["text"].startswith("Failure flag")]
     assert "The editor rejected 20 edit attempts" in flag_line["text"]
     assert flag_line["steps"] == list(range(15, 35))  # Steps 16 to 35
@@ -671,6 +652,7 @@ def failed_commands() -> list[dict]:
     ]
 
 
+@pytest.mark.usefixtures("streak_rule")  # the stand-in error streak rule (conftest)
 def test_a_run_without_a_reference_fix_has_no_category_and_cites_its_flags(database):
     """Hugging Face is down in the tests, so the task's reference fix isn't found."""
     database["runs"][7] = stored_run(7, exit_status="submitted", generated_patch=None)
@@ -684,6 +666,7 @@ def test_a_run_without_a_reference_fix_has_no_category_and_cites_its_flags(datab
     ]
 
 
+@pytest.mark.usefixtures("streak_rule")  # the stand-in error streak rule (conftest)
 def test_a_swe_chat_run_has_no_category_and_cites_its_flags(database):
     database["runs"][9] = stored_run(9, source="swe-chat", exit_status=None)
     database["steps"][9] = failed_commands()

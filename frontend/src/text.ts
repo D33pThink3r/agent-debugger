@@ -8,6 +8,20 @@ import {
   type RunSource,
 } from "./api";
 
+// The mark of an AI concern (GLOSSARY: Concern), on the screen and in the names a screen
+// reader hears, so both say the same words (§2 consistency).
+export const AI_CONCERN = "AI concern";
+
+// The mark of the AI analysis (#62, GLOSSARY: Analysis): its heading at the top of the Flags
+// panel, and the name of its claims as a flag's source.
+export const AI_ANALYSIS = "AI analysis";
+
+// A merged flag's other sources (#62), as their list's name.
+export const ALSO_FOUND_BY = "Also found by";
+
+// The analysis's off-track phase, as a line of that phase's AI concern (#62).
+export const OFF_TRACK_HERE = "The run went off track in this phase.";
+
 // Counts in the reader's own format, for example "80,036".
 export const NUMBER_FORMAT = new Intl.NumberFormat();
 

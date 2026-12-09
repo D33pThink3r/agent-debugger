@@ -104,8 +104,11 @@ export default function Home() {
           >
             An error has an icon and the word Error, and the line in its output
             that says why is marked. Flags point out patterns across steps, such
-            as errors in a row or a later edit that puts back the lines an
-            earlier one replaced, and the AI flags the phases that look wrong.
+            as an edit the editor keeps rejecting or a later edit that puts back
+            the lines an earlier one replaced, and the AI flags the phases that
+            look wrong. For a run with a reference fix, an AI analysis names the
+            phase where the run went off track. Findings about the same steps
+            are one flag, marked by how many sources found it.
           </Feature>
         </section>
       </Stack>

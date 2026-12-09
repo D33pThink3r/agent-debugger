@@ -1,12 +1,5 @@
 import { useState } from "react";
-import {
-  Button,
-  Modal,
-  SegmentedControl,
-  Stack,
-  Tabs,
-  Text,
-} from "@mantine/core";
+import { Button, SegmentedControl, Stack, Tabs } from "@mantine/core";
 import { useWindowEvent } from "@mantine/hooks";
 import { Link } from "react-router";
 import { DATASETS, type DatasetChoice } from "./datasets";
@@ -16,7 +9,8 @@ import { useLoginState } from "./loginStore";
 import { ROUTES } from "./routes";
 import { RunUpload } from "./RunUpload";
 import { IMPORT_RUNS, LOG_IN } from "./text";
-import { ALIGN_START, READING_WIDTH, WEIGHT } from "./theme";
+import { ALIGN_START } from "./theme";
+import { Popup, PopupPrompt } from "./Popup";
 import phoneFill from "./phoneFill.module.css";
 
 interface ImportPopupProps {
@@ -33,22 +27,16 @@ interface ImportPopupProps {
 function LoginPrompt() {
   const returnState = useReturnState();
   return (
-    <Stack
-      gap="md"
-      align="center"
-      ta="center"
-      py="xl"
-      maw={READING_WIDTH}
-      mx="auto"
+    <PopupPrompt
+      actions={
+        <Button component={Link} to={ROUTES.login} state={returnState}>
+          {LOG_IN}
+        </Button>
+      }
     >
-      <Text>
-        Log in to import runs. Reading the runs that are already here needs no
-        login.
-      </Text>
-      <Button component={Link} to={ROUTES.login} state={returnState}>
-        {LOG_IN}
-      </Button>
-    </Stack>
+      Log in to import runs. Reading the runs that are already here needs no
+      login.
+    </PopupPrompt>
   );
 }
 
@@ -56,7 +44,7 @@ function LoginPrompt() {
 // page, and Mantine gives the focus back to the "Import runs" button (§1 keyboard). An
 // "Open" link leads to a run page, which takes the library and this popup off the screen.
 export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
-  const { isPhone, closeButtonSize, motion } = usePopupSettings();
+  const { motion } = usePopupSettings();
   const loginState = useLoginState();
   // The dataset the first tab lists. Kept while the popup is closed, as the lists are.
   const [choice, setChoice] = useState<DatasetChoice>(DATASETS[0].value);
@@ -75,24 +63,13 @@ export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
   useWindowEvent("drop", refuseDrop);
 
   return (
-    <Modal
+    <Popup
       opened={opened}
       onClose={onClose}
       title={IMPORT_RUNS}
-      size="xl"
-      fullScreen={isPhone}
-      // The lg radius of the full content popup (FullContent.tsx), so the corner is never
-      // tighter than the regions inside it; none when it fills a phone's screen. The title
-      // weight matches that popup's too.
-      radius={isPhone ? 0 : "lg"}
-      styles={{ title: { fontWeight: WEIGHT.strong } }}
+      closeLabel={`Close ${IMPORT_RUNS.toLowerCase()}`}
       // On a phone the list of dataset runs fills the screen (phoneFill.module.css).
       classNames={{ content: phoneFill.column, body: phoneFill.fill }}
-      transitionProps={motion}
-      closeButtonProps={{
-        size: closeButtonSize,
-        "aria-label": `Close ${IMPORT_RUNS.toLowerCase()}`,
-      }}
     >
       {/* Logged out, the tabs make way for the login prompt; while the first check is on
           its way, the tabs show, and the backend still refuses an import (401). */}
@@ -133,6 +110,6 @@ export function ImportPopup({ opened, onClose, onImported }: ImportPopupProps) {
           </Tabs.Panel>
         </Tabs>
       )}
-    </Modal>
+    </Popup>
   );
 }

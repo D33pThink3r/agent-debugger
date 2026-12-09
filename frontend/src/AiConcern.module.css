@@ -1,0 +1,12 @@
+/* The AI concern badge (AiConcern.tsx): a flag, and the words in the concern ink on its wash.
+   The words' size and line height come from their Text. The padding is on the 4 px grid. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mosaic-color-concern-wash);
+  color: var(--mosaic-color-concern);
+  white-space: nowrap;
+}

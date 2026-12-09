@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Phase, PhaseKind, RunPhases } from "../src/api";
 import {
   countMatching,
+  describeConcernPhases,
   describeSteps,
   describeStepList,
   getClusterGraph,
@@ -109,9 +110,9 @@ describe("getClusterGraph with run 2", () => {
 
   it("names a cluster from its first phase and its steps", () => {
     const cluster = graph!.clusters[0];
-    // Phase 1 has a concern, so the cluster needs checking.
+    // Phase 1 has a concern, so the cluster's name says "AI concern".
     expect(cluster.label).toBe(
-      "Reproduce, steps 1–12 and 15–16, 14 steps, 1 return, needs checking",
+      "Reproduce, steps 1–12 and 15–16, 14 steps, 1 return, AI concern",
     );
     expect(cluster.summary).toBe(run2.phases![0].summary);
     expect(cluster.kind).toBe("reproduce");
@@ -183,7 +184,7 @@ describe("getClusterGraph with run 1", () => {
     // Phases 3, 4 and 6 return and phases 5 and 7 are loops, so 3 returns and 2 loops.
     const cluster = graph!.clusters[1];
     expect(cluster.label).toBe(
-      "Explore, steps 11–12 and 15–36, 24 steps, 3 returns, 2 loops, needs checking",
+      "Explore, steps 11–12 and 15–36, 24 steps, 3 returns, 2 loops, AI concern",
     );
   });
 
@@ -201,7 +202,7 @@ describe("getClusterGraph with run 1", () => {
     // Phase 3 is a loop back to phase 1, so it is a loop and no return.
     const cluster = graph!.clusters[0];
     expect(cluster.label).toBe(
-      "Reproduce, steps 1–10 and 13–14, 12 steps, 1 loop, needs checking",
+      "Reproduce, steps 1–10 and 13–14, 12 steps, 1 loop, AI concern",
     );
     expect(cluster.returns).toBe(0);
     expect(cluster.loops).toBe(1);
@@ -380,7 +381,7 @@ describe("getClusterGraph concerns", () => {
 
   it("keeps the box as needing checking when any of its phases has a concern", () => {
     const cluster = getClusterGraph(answer, 4)!.clusters[0];
-    expect(cluster.label).toBe("Explore, steps 1–3, 3 steps, needs checking");
+    expect(cluster.label).toBe("Explore, steps 1–3, 3 steps, AI concern");
   });
 
   it("lists each phase's concern, prefixed with its phase number when there is more than one", () => {
@@ -391,7 +392,12 @@ describe("getClusterGraph concerns", () => {
     ]);
   });
 
-  it("gives a cluster with no concerns an empty list and no 'needs checking'", () => {
+  it("gives the numbers of the phases with a concern, counted from 1", () => {
+    const cluster = getClusterGraph(answer, 4)!.clusters[0];
+    expect(cluster.concernPhases).toEqual([1, 3]);
+  });
+
+  it("gives a cluster with no concerns an empty list and no 'AI concern'", () => {
     const clean = getClusterGraph(
       {
         phases: [phase("explore", 1, 1), phase("change", 2, 2)],
@@ -400,6 +406,7 @@ describe("getClusterGraph concerns", () => {
       3,
     )!.clusters[0];
     expect(clean.concerns).toEqual([]);
+    expect(clean.concernPhases).toEqual([]);
     expect(clean.label).toBe("Explore, steps 1–2, 2 steps");
   });
 
@@ -412,6 +419,20 @@ describe("getClusterGraph concerns", () => {
       2,
     )!.clusters[0];
     expect(blank.concerns).toEqual([]);
+  });
+});
+
+describe("describeConcernPhases", () => {
+  it("names one phase to check", () => {
+    expect(describeConcernPhases([2])).toBe("Check phase 2");
+  });
+
+  it("joins two phases with 'and'", () => {
+    expect(describeConcernPhases([1, 3])).toBe("Check phases 1 and 3");
+  });
+
+  it("lists more phases with commas and 'and' before the last", () => {
+    expect(describeConcernPhases([1, 3, 4])).toBe("Check phases 1, 3 and 4");
   });
 });
 

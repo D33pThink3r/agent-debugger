@@ -22,7 +22,7 @@ import {
   GraphContext,
   type GraphState,
 } from "../src/GraphNodes";
-import { resolver, theme } from "../src/theme";
+import { resolver, theme, TOOLTIP_DELAY } from "../src/theme";
 import { stubMatchMedia } from "./matchMedia";
 
 beforeAll(() => {
@@ -46,6 +46,7 @@ function makeCluster(): ClusterInfo {
     returns: 0,
     loops: 0,
     concerns: [],
+    concernPhases: [],
     label: "Explore, 2 steps",
   };
 }
@@ -156,13 +157,18 @@ it("leaves the focus alone when a coral click closes the box and the centre is o
   expect(graph.focusNext.current).toBe(false);
 });
 
-// A box whose phases have the given concerns, each line as the cluster info lists it.
-function renderConcernBox(concerns: string[]) {
-  const cluster = { ...makeCluster(), concerns };
+// A box whose phases have the given concerns, each line as the cluster info lists it, and the
+// numbers of those phases.
+function renderConcernBox(
+  concerns: string[],
+  concernPhases: number[],
+  open = false,
+) {
+  const cluster = { ...makeCluster(), concerns, concernPhases };
   const data: ClusterBoxData = {
     cluster,
-    open: false,
-    label: `${cluster.label}, needs checking`,
+    open,
+    label: `${cluster.label}, AI concern`,
     chipDimmed: false,
   };
   render(
@@ -182,37 +188,84 @@ function renderConcernBox(concerns: string[]) {
     </MantineProvider>,
   );
   return screen.getByRole("button", {
-    name: `${cluster.label}, needs checking`,
+    name: `${cluster.label}, AI concern`,
   });
 }
 
 it("points a box with concerns to all of their lines for screen readers", () => {
-  const button = renderConcernBox([
-    "Phase 1: Reads the wrong file.",
-    "Phase 3: Tests were skipped.",
-  ]);
+  const button = renderConcernBox(
+    ["Phase 1: Reads the wrong file.", "Phase 3: Tests were skipped."],
+    [1, 3],
+  );
 
   const described = document.getElementById(
     button.getAttribute("aria-describedby")!,
   );
   expect(described?.textContent).toBe(
-    "Phase 1: Reads the wrong file. Phase 3: Tests were skipped.",
+    "AI concern: Phase 1: Reads the wrong file. Phase 3: Tests were skipped.",
   );
 });
 
-it("shows each concern line on hover of a box with concerns", async () => {
-  const button = renderConcernBox([
-    "Phase 1: Reads the wrong file.",
-    "Phase 3: Tests were skipped.",
-  ]);
+it("shows a box's first concern on its own line, with the count of the others", () => {
+  renderConcernBox(
+    ["Phase 1: Reads the wrong file.", "Phase 3: Tests were skipped."],
+    [1, 3],
+  );
+
+  expect(screen.getByText("AI concern")).toBeTruthy();
+  expect(screen.getByText("Phase 1: Reads the wrong file.")).toBeTruthy();
+  expect(screen.getByText("+1 more")).toBeTruthy();
+});
+
+it("names the one phase to check beside the badge", () => {
+  renderConcernBox(["Phase 1: Reads the wrong file."], [1]);
+
+  expect(screen.getByText("Check phase 1")).toBeTruthy();
+  expect(screen.queryByText(/Check phases /)).toBeNull();
+});
+
+it("names the phases to check when a box has several concerns", () => {
+  renderConcernBox(
+    ["Phase 1: Reads the wrong file.", "Phase 3: Tests were skipped."],
+    [1, 3],
+  );
+
+  expect(screen.getByText("Check phases 1 and 3")).toBeTruthy();
+  expect(screen.queryByText("Check phase 1")).toBeNull();
+});
+
+it("leaves the concern sentence out of an open box, but keeps the hint", () => {
+  renderConcernBox(
+    ["Phase 1: Reads the wrong file.", "Phase 3: Tests were skipped."],
+    [1, 3],
+    true,
+  );
+
+  // Each phase shows its own sentence, so the box's header has no sentence line.
+  expect(screen.queryByText("Phase 1: Reads the wrong file.")).toBeNull();
+  expect(screen.queryByText("+1 more")).toBeNull();
+  expect(screen.getByText("AI concern")).toBeTruthy();
+  expect(screen.getByText("Check phases 1 and 3")).toBeTruthy();
+});
+
+// Opening the box shows each phase's sentence in full, so no tooltip repeats them (#62).
+it.each([
+  ["closed", false],
+  ["open", true],
+])("shows no concern tooltip on hover of a %s box", async (_, open) => {
+  const button = renderConcernBox(
+    ["Phase 1: Reads the wrong file.", "Phase 3: Tests were skipped."],
+    [1, 3],
+    open,
+  );
 
   fireEvent.mouseEnter(button);
+  // Wait past the tooltip's delay, so a tooltip would have shown by now.
+  await act(
+    () => new Promise((resolve) => setTimeout(resolve, TOOLTIP_DELAY * 4)),
+  );
 
-  expect(
-    await screen.findByText("Phase 3: Tests were skipped.", undefined, {
-      timeout: 2000,
-    }),
-  ).toBeTruthy();
+  expect(screen.queryByText("Phase 3: Tests were skipped.")).toBeNull();
 });
 
 // A phase box for the given concern (null for none), with the phase's heading and no return.
@@ -246,14 +299,22 @@ function renderPhase(concern: string | null) {
   );
 }
 
-it("marks a phase with a concern as needing checking on its heading", () => {
+it("marks a phase with a concern with the AI concern badge and shows its sentence", () => {
   renderPhase("Edits the wrong file.");
 
-  expect(screen.getByText("Needs checking")).toBeTruthy();
+  expect(screen.getByText("AI concern")).toBeTruthy();
+  expect(screen.getByText("Edits the wrong file.")).toBeTruthy();
+  // The sentence is hidden from screen readers below, so the group's name carries it.
+  expect(
+    screen.getByRole("group", {
+      name: "Phase 2, Change, steps 4–5, AI concern: Edits the wrong file.",
+    }),
+  ).toBeTruthy();
 });
 
-it("shows no 'needs checking' on a phase without a concern", () => {
+it("shows no AI concern badge or sentence on a phase without a concern", () => {
   renderPhase(null);
 
+  expect(screen.queryByText("AI concern")).toBeNull();
   expect(screen.queryByText("Needs checking")).toBeNull();
 });

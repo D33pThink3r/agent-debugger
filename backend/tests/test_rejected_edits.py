@@ -178,6 +178,7 @@ def test_unknown_file_summary_appends_only_the_first_error_line(error_section, s
     ]
 
 
+@pytest.mark.usefixtures("streak_rule")  # the stand-in error streak rule (conftest)
 def test_rejected_edit_flag_and_existing_error_streak_keep_separate_verdicts(monkeypatch):
     steps = recorded_steps(REJECTION, REJECTION, REJECTION)
     existing_streak = {

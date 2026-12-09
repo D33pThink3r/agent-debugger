@@ -83,8 +83,6 @@ const REMEMBERED_PANELS = {
   graphCard: "mosaic-graph-card-open", // the card beside the graph
   graphMap: "mosaic-graph-map-open", // the graph's map (#51)
   flags: "mosaic-flags-open", // the run's flags (#51)
-  evaluation: "mosaic-evaluation-open", // the run's evaluation details (#55)
-  files: "mosaic-files-open", // the files at the selected step (#16)
 } as const;
 
 // A panel's open or closed state, kept between visits. Read before the first paint, so a

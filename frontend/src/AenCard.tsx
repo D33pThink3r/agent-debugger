@@ -31,11 +31,19 @@ interface AenFrameProps {
   faded: boolean;
   resultColor: string | null; // null is a thin neutral border
   total?: number; // the run's step count, as "of 155" after a step's title
+  scrolls?: boolean; // see AenCardProps
   children?: ReactNode;
 }
 
 // The border and header every AEN shares. Each kind fills in its own content.
-function AenFrame({ aen, faded, resultColor, total, children }: AenFrameProps) {
+function AenFrame({
+  aen,
+  faded,
+  resultColor,
+  total,
+  scrolls = false,
+  children,
+}: AenFrameProps) {
   const theme = useMantineTheme();
   const { icon: Icon, label } = KINDS[aen.kind];
   const textColor = getTextColor(faded);
@@ -45,6 +53,17 @@ function AenFrame({ aen, faded, resultColor, total, children }: AenFrameProps) {
       withBorder
       radius="lg"
       p="md"
+      // A card that may scroll is a named region in the Tab order, so its text can be
+      // scrolled from the keyboard too (§1 keyboard, WCAG 2.1.1).
+      {...(scrolls
+        ? {
+            tabIndex: 0,
+            role: "region",
+            "aria-label": getAenTitle(aen),
+            // Mantine's focus ring, shown for the keyboard only, as on its buttons.
+            className: "mantine-focus-auto",
+          }
+        : {})}
       bg={faded ? "transparent" : theme.other.surface}
       shadow={faded ? undefined : "sm"}
       // A column, so a card stretched to fill the band can keep its actions at the bottom.
@@ -95,6 +114,8 @@ interface AenCardProps {
   total?: number; // the run's step count, shown on the centre card as "Step 62 of 155"
   // A step's line under its header, so two cards read apart at a glance (the comparison, #20).
   withSummary?: boolean;
+  // The run screen's centre card, which scrolls inside its slot when it is taller (#62).
+  scrolls?: boolean;
 }
 
 export function AenCard({
@@ -106,12 +127,13 @@ export function AenCard({
   evidence,
   total,
   withSummary = false,
+  scrolls = false,
 }: AenCardProps) {
   if (isTask(aen)) {
     // The task has no result, so its border stays neutral and it has no Result row. The
     // heading, the user icon with its label and the normal font set it apart from steps.
     return (
-      <AenFrame aen={aen} faded={faded} resultColor={null}>
+      <AenFrame aen={aen} faded={faded} resultColor={null} scrolls={scrolls}>
         {!faded && (
           <Text size="sm" maw={READING_WIDTH} truncate="end">
             {getTaskSummary(aen.text)}
@@ -119,7 +141,7 @@ export function AenCard({
         )}
         {/* mt="auto" keeps the action at the bottom of a card stretched to the band. */}
         {onOpenFull && (
-          <Group mt="auto">
+          <Group mt="auto" data-card-actions>
             <FullContentButton
               onOpenFull={onOpenFull}
               fullContentRef={fullContentRef}
@@ -167,7 +189,13 @@ export function AenCard({
   ];
 
   return (
-    <AenFrame aen={step} faded={faded} resultColor={result.color} total={total}>
+    <AenFrame
+      aen={step}
+      faded={faded}
+      resultColor={result.color}
+      total={total}
+      scrolls={scrolls}
+    >
       {withSummary && <StepSummaryLine step={step} />}
       <Stack
         component="dl"

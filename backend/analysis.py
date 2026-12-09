@@ -1,8 +1,8 @@
 """Analysis (#61): the AI model reads a run with a reference fix, its phases (phases.py) and its
 outcome, and says where the run went off track and why, each claim citing steps. Pure logic
 like phases.py: it builds the prompt, reads and checks the model's answer. Steps are numbered
-from 1 in the prompt and in the claims; outcome positions start from 0 (step number = position
-+ 1)."""
+from 1 in the prompt and in the claims, and so are phases; the stored indexes start from 0
+(step number = position + 1, phase number = index + 1)."""
 
 import os
 import re
@@ -47,11 +47,11 @@ SYSTEM_PROMPT = "\n".join(
         "You read an AI coding agent's run and say why it ended as it did. You get the task, "
         "the run's outcome (how the hidden tests judged it, the final patch it submitted, and the "
         "task's reference fix, the correct patch), the run's phases (stretches of consecutive "
-        "steps that each do one kind of work, numbered from 0) and its steps (numbered from 1).",
+        "steps that each do one kind of work, numbered from 1) and its steps (numbered from 1).",
         "",
         "Answer with:",
-        "- off_track_phase: the index of the phase where the run went off track: where it first "
-        "took the path that led to its outcome. For a failed run always a phase index. For a "
+        "- off_track_phase: the number of the phase where the run went off track: where it first "
+        "took the path that led to its outcome. For a failed run always a phase number. For a "
         "solved run null.",
         "- conclusion: one paragraph of 2 to 4 sentences on where and why the run went off track, "
         "compared with the reference fix. For a solved run, why it succeeded.",
@@ -60,6 +60,8 @@ SYSTEM_PROMPT = "\n".join(
         "least one per claim, only numbers from the run. A claim without steps is dropped.",
         "- differently: one or two sentences on what the reference fix does that the run didn't: "
         "which file, which code, what change.",
+        "",
+        'In the text, call a phase by its number, as "phase 3".',
         "",
         "Evidence: the hidden tests and the reference fix are facts. A matching edit is a lead to "
         "the step that wrote a hunk, not proof. Use only steps, files and tests in the input. This "
@@ -241,19 +243,19 @@ def describe_outcome(outcome: dict) -> str:
 
 
 def describe_phases(phases: list[dict]) -> str:
-    """One line per phase, numbered from 0, with its steps and what is known about it: its
-    files, its concern, the earlier phase it returns to, and the reason it is a loop."""
+    """One line per phase, numbered from 1 (index + 1), with its steps and what is known about
+    it: its files, its concern, the earlier phase it returns to, and the reason it is a loop."""
     lines = []
     for index, phase in enumerate(phases):
         first, last = phase["first_step"], phase["last_step"]
         where = f"step {first}" if first == last else f"steps {first}-{last}"
-        line = f"Phase {index} [{phase['kind']}] {where}: {phase['summary']}"
+        line = f"Phase {index + 1} [{phase['kind']}] {where}: {phase['summary']}"
         if phase["files"]:
             line += f" Files: {', '.join(phase['files'])}."
         if phase["concern"] and phase["concern"].strip():
             line += f" Concern: {phase['concern']}"
         if phase["returns_to"] is not None:
-            line += f" Returns to phase {phase['returns_to']}."
+            line += f" Returns to phase {phase['returns_to'] + 1}."
         if phase["loop"]:
             line += f" Loop: {phase['loop_reason']}"
         lines.append(line)
@@ -270,7 +272,7 @@ def build_messages(
     content = (
         f"Task:\n{shorten(task, MAX_TASK_CHARS)}\n\n"
         f"Outcome:\n{describe_outcome(outcome)}\n\n"
-        f"Phases ({len(phases)}, numbered from 0):\n{describe_phases(phases)}\n\n"
+        f"Phases ({len(phases)}, numbered from 1):\n{describe_phases(phases)}\n\n"
         f"Steps ({len(steps)}):\n"
     )
     for step in steps:
@@ -287,8 +289,9 @@ def build_messages(
 
 def check_analysis(answer: object, step_count: int, phase_count: int, solved: bool) -> dict:
     """The analysis in the model's answer, checked and normalized. For a solved run
-    off_track_phase is always stored as None, whatever the answer says. For a failed run it
-    must be a phase index. Raises BadAnswerError with the reason in plain language when the
+    off_track_phase is always stored as None, whatever the answer says. For a failed run the
+    answer's off_track_phase is a phase number from 1, and the stored off_track_phase is its
+    index from 0 (number - 1). Raises BadAnswerError with the reason in plain language when the
     answer can't be used. A claim that cites no step, or a step outside the run, is dropped
     and counted in dropped_claims; if fewer than MIN_CLAIMS are left, the answer is rejected.
     Claims past MAX_CLAIMS are cut."""
@@ -303,12 +306,13 @@ def check_analysis(answer: object, step_count: int, phase_count: int, solved: bo
                 "off_track_phase is missing: a failed run went off track in one of its phases"
             )
         if not is_int(off_track):
-            raise BadAnswerError("off_track_phase is not a phase index")
-        if not 0 <= off_track < phase_count:
+            raise BadAnswerError("off_track_phase is not a phase number")
+        if not 1 <= off_track <= phase_count:
             raise BadAnswerError(
                 f"off_track_phase is {off_track}, but the run's phases are numbered "
-                f"0 to {phase_count - 1}"
+                f"1 to {phase_count}"
             )
+        off_track -= 1
 
     conclusion = answer.get("conclusion")
     if not isinstance(conclusion, str) or not conclusion.strip():
