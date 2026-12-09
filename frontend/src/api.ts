@@ -537,6 +537,51 @@ export function startRunPhases(id: number): Promise<RunPhases> {
   return request<RunPhases>(`/api/runs/${id}/phases`, { method: "POST" });
 }
 
+// The AI's answer for one step (#65, GLOSSARY: Where-to-look hint): why the agent ran the
+// command, and which line of its output to read.
+export interface StepHint {
+  why: string; // one sentence
+  look: string; // one sentence that names the line
+  line: number; // the line's number in the step's output, from 1 (getKeyLines' lines)
+}
+
+// A step's hint and the state of its latest request (GET and POST
+// /api/runs/{id}/steps/{position}/hint).
+export interface RunStepHint {
+  status: "running" | "done" | "failed" | null; // null when the step was never asked about
+  model: string | null;
+  error: string | null; // what went wrong, when it failed
+  error_status: number | null; // the HTTP status behind the error, such as 429
+  started_at: string | null; // ISO 8601 with time zone
+  finished_at: string | null;
+  hint: StepHint | null; // set when done
+}
+
+function stepHintPath(runId: number, position: number): string {
+  return `/api/runs/${runId}/steps/${position}/hint`;
+}
+
+// A step's hint. Reading needs no login.
+export function getStepHint(
+  runId: number,
+  position: number,
+): Promise<RunStepHint> {
+  return request<RunStepHint>(stepHintPath(runId, position));
+}
+
+// Ask the AI where to look in a step's output. Needs a login: a 401 is isNotLoggedIn. Answers
+// 202 when it starts, 200 with the state when one already runs or the hint is already done (a
+// hint is asked for once). 422 when the step can't be asked about, 503 when Swiss AI isn't
+// configured.
+export function startStepHint(
+  runId: number,
+  position: number,
+): Promise<RunStepHint> {
+  return request<RunStepHint>(stepHintPath(runId, position), {
+    method: "POST",
+  });
+}
+
 // One claim of an analysis: a sentence and the steps it rests on (numbers from 1, sorted).
 export interface AnalysisClaim {
   text: string;

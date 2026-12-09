@@ -8,8 +8,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import analysis
+import llm_answers
 import main
-import phases
 import swiss_ai
 from conftest import PATCH, client, stored_run
 
@@ -408,9 +408,9 @@ def test_a_run_without_phases_is_409(run, monkeypatch: pytest.MonkeyPatch):
             "The answer has no conclusion",
         ),
         (
-            phases.AnswerTooSlowError(phases.TOO_SLOW_MESSAGE),
+            llm_answers.AnswerTooSlowError(llm_answers.TOO_SLOW_MESSAGE),
             504,
-            phases.TOO_SLOW_MESSAGE,
+            llm_answers.TOO_SLOW_MESSAGE,
         ),
         (RuntimeError("boom"), 500, main.ANALYSIS_FAILED_MESSAGE),
     ],

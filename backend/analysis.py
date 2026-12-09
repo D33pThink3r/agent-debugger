@@ -10,15 +10,14 @@ import time
 from collections.abc import Callable, Iterator
 
 import swiss_ai
-from phases import (
+from llm_answers import (
     BadAnswerError,
-    MAX_TASK_CHARS,
+    answer_checked,
     extract_json,
-    format_step,
     is_int,
     shorten,
-    stream_answer,
 )
+from phases import MAX_TASK_CHARS, format_step
 
 # The model when SWISSAI_ANALYSIS_MODEL isn't set. On three nebius runs (13 to 36 steps) it
 # was the fastest of Qwen3.8 Flash, Kimi K3.1 Pro and DeepSeek V4.1 Flash (52s in all against
@@ -400,34 +399,15 @@ def find_analysis(
     messages = build_messages(task, steps, phases, outcome)
     solved = bool(outcome["judgement"]["solved"])
 
-    on_progress("reading", 0)
-    answer = stream_answer(
-        messages, model, on_progress, chat_stream, clock, measure=claims_written
-    )
-    try:
-        checked = check_analysis(
+    checked = answer_checked(
+        messages,
+        model,
+        lambda answer: check_analysis(
             extract_json(answer, key="claims"), len(steps), len(phases), solved
-        )
-    except BadAnswerError as first:
-        retry = [
-            *messages,
-            {"role": "assistant", "content": answer},
-            {
-                "role": "user",
-                "content": f"That answer was rejected: {first}. "
-                "Answer again with only the corrected JSON.",
-            },
-        ]
-        on_progress("reading", 0)
-        answer = stream_answer(
-            retry, model, on_progress, chat_stream, clock, measure=claims_written
-        )
-        try:
-            checked = check_analysis(
-                extract_json(answer, key="claims"), len(steps), len(phases), solved
-            )
-        except BadAnswerError as second:
-            raise BadAnswerError(
-                f"The AI's answer was not usable twice. Last problem: {second}"
-            ) from second
+        ),
+        chat_stream,
+        clock,
+        on_progress,
+        measure=claims_written,
+    )
     return add_off_track_steps(checked, phases)

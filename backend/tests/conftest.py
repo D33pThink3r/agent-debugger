@@ -201,7 +201,14 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
     that started it (the same started_at).
     For the analyses table: `analyses` by run id, as db.get_analysis returns it (with stale),
     changed the same way as the phases table by the analysis functions.
-    get_run is db.get_run: a stored run with its task and steps."""
+    For the step_hints table: `hints` by (run id, position), as db.get_hint returns them (with
+    stale). start_hint, finish_hint and fail_hint change the rows the way the SQL does: an ask
+    can't start while a row is running and fresh, a new ask clears the hint, and the updates
+    change a row only for the ask that started it (the same started_at). finish_phases deletes
+    the run's hints, as the SQL does.
+    get_run is db.get_run: a stored run with its task and steps. step_exists is db.step_exists:
+    None for a run that isn't stored, else whether the run has a step at the position. The hint
+    functions take a db.StepKey, a (run id, position) tuple, so their keys are those tuples."""
     fake: dict = {
         "runs": {},
         "updates": [],
@@ -210,6 +217,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
         "flags": {},
         "phases": {},
         "analyses": {},
+        "hints": {},
     }
 
     def fake_find_nebius_runs(rows: list[int]) -> dict[int, int]:
@@ -326,6 +334,9 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
             fake["flags"][run_id] = [
                 f for f in fake["flags"].get(run_id, []) if f["detector"] != flags.AI_PHASES
             ]
+            # As the SQL: the run's step hints were made from the phases before.
+            for key in [key for key in fake["hints"] if key[0] == run_id]:
+                del fake["hints"][key]
 
     def fake_fail_phases(run_id: int, started_at: datetime, error: str, error_status: int) -> None:
         row = fake["phases"].get(run_id)
@@ -404,7 +415,66 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
         )
         return {**row, "stale": stale}
 
+    def fake_step_exists(run_id: int, position: int) -> bool | None:
+        # As the SQL: None for a run that isn't stored, else whether the run has the step.
+        if run_id not in fake["runs"]:
+            return None
+        return any(s["position"] == position for s in fake["steps"].get(run_id, []))
+
+    def fake_start_hint(step: db.StepKey, model: str, stale_after: timedelta):
+        # As the SQL: started unless the step's row is done, or running and started within
+        # stale_after.
+        now = datetime.now(timezone.utc)
+        row = fake["hints"].get(step)
+        if row is not None and row["status"] == "done":
+            return None
+        running = row is not None and row["status"] == "running"
+        if running and row["started_at"] >= now - stale_after:
+            return None
+        fake["hints"][step] = {
+            "status": "running",
+            "hint": None,
+            "model": model,
+            "error": None,
+            "error_status": None,
+            "started_at": now,
+            "finished_at": None,
+        }
+        return now
+
+    def fake_finish_hint(step: db.StepKey, started_at: datetime, hint: dict) -> None:
+        row = fake["hints"].get(step)
+        if _is_running(row, started_at):
+            row.update(status="done", hint=hint, finished_at=datetime.now(timezone.utc))
+
+    def fake_fail_hint(
+        step: db.StepKey, started_at: datetime, error: str, error_status: int
+    ) -> None:
+        row = fake["hints"].get(step)
+        if _is_running(row, started_at):
+            row.update(
+                status="failed",
+                error=error,
+                error_status=error_status,
+                finished_at=datetime.now(timezone.utc),
+            )
+
+    def fake_get_hint(step: db.StepKey, stale_after: timedelta) -> dict | None:
+        row = fake["hints"].get(step)
+        if row is None:
+            return None
+        stale = (
+            row["status"] == "running"
+            and row["started_at"] < datetime.now(timezone.utc) - stale_after
+        )
+        return {**row, "stale": stale}
+
     monkeypatch.setattr(db, "get_run", fake_get_run)
+    monkeypatch.setattr(db, "step_exists", fake_step_exists)
+    monkeypatch.setattr(db, "start_hint", fake_start_hint)
+    monkeypatch.setattr(db, "finish_hint", fake_finish_hint)
+    monkeypatch.setattr(db, "fail_hint", fake_fail_hint)
+    monkeypatch.setattr(db, "get_hint", fake_get_hint)
     monkeypatch.setattr(db, "start_phases", fake_start_phases)
     monkeypatch.setattr(db, "set_phases_progress", fake_set_phases_progress)
     monkeypatch.setattr(db, "finish_phases", fake_finish_phases)

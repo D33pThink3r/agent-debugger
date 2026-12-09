@@ -23,7 +23,8 @@ from analysis import (
     find_analysis,
     step_ranges,
 )
-from phases import MAX_ANSWER_SECONDS, MAX_TASK_CHARS, AnswerTooSlowError
+from llm_answers import MAX_ANSWER_SECONDS, AnswerTooSlowError
+from phases import MAX_TASK_CHARS
 
 
 def steps(count: int) -> list[dict]:

@@ -19,6 +19,7 @@ import {
   FAILING_OUTPUT,
   FAILING_STEP,
   getSampleStep,
+  HINT_SAMPLE,
   SAMPLE_RESULTS,
   type SamplePhase,
   type SampleStep,
@@ -27,10 +28,11 @@ import { PHASE_ICONS } from "./phaseKinds";
 import { ResultLabel } from "./ResultLabel";
 import { RunResultLabel } from "./RunTableParts";
 import { KINDS } from "./stepKinds";
-import { DIVERGE_HERE } from "./text";
+import { DIVERGE_HERE, WHERE_TO_LOOK } from "./text";
 import { getResultInk, RESULT_STYLES } from "./stepResults";
 import { CARD_BORDER, GRAPH, ICON, NAV_ICON, TIMELINE, WEIGHT } from "./theme";
 import { GRIP_RADIUS, Playhead, ResultStrip } from "./WaveMarks";
+import { LookIcon } from "./WhereToLook";
 import classes from "./HomeDrawings.module.css";
 
 // The homepage's feature drawings (#44): small pictures of the run screen, in its own
@@ -261,6 +263,27 @@ const FAILING_KEY_LINES = getKeyLines(
   FAILING_OUTPUT.text,
   FAILING_OUTPUT.exitCode,
 );
+
+// A step with long output and the AI's answer under it (#65): the card's "AI · Where to look"
+// box, in its hairline region with the target icon, as on the run screen.
+export function WhereToLookDrawing() {
+  const step = getSampleStep(HINT_SAMPLE.step);
+  return (
+    <div className={classes.output} style={resultBorder(step.result)}>
+      <StepHeading step={step} />
+      <code className={classes.cardLine}>$ {step.line}</code>
+      <div className={classes.hint}>
+        <span className={classes.hintLabel}>
+          <LookIcon {...ICON} />
+          {WHERE_TO_LOOK.label}
+        </span>
+        <span>
+          {HINT_SAMPLE.why} {HINT_SAMPLE.look}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export function FailingStepDrawing() {
   const step = getSampleStep(FAILING_STEP);

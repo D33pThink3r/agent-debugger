@@ -80,9 +80,9 @@
     margin-block: 0;
   }
 
-  /* The two features between the wide ones share a row: a hairline between them instead
-     of above the second. */
-  .feature:not([data-wide]) + .feature:not([data-wide]) {
+  /* Two features that share a row: a hairline between them, on the second of the pair, which
+     says so (data-pair-second), so adding or moving a feature can't put it on the wrong one. */
+  .feature[data-pair-second] {
     border-inline-start: var(--mosaic-border-width) solid
       var(--mosaic-color-hairline);
   }

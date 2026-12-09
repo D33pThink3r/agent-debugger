@@ -8,6 +8,7 @@ import {
   ComparisonDrawing,
   FailingStepDrawing,
   GraphDrawing,
+  WhereToLookDrawing,
 } from "./HomeDrawings";
 import { useLoginState } from "./loginStore";
 import { ROUTES } from "./routes";
@@ -73,9 +74,8 @@ export default function Home() {
           <HeroWave />
         </div>
 
-        {/* The four features in one hairline frame, so they read as one group (§2
-            Gestalt: enclosed). The first and the last are wide, the other two share the row
-            between them. */}
+        {/* The five features in one hairline frame, so they read as one group (§2
+            Gestalt: enclosed). The first is wide, the other four share two rows in pairs. */}
         <section aria-labelledby={featuresTitleId} className={classes.features}>
           <Stack gap="xxs" className={classes.featuresTitle}>
             <Title order={2} id={featuresTitleId}>
@@ -103,6 +103,7 @@ export default function Home() {
           <Feature
             title="Find the failing step"
             drawing={<FailingStepDrawing />}
+            pairSecond
           >
             An error has an icon and the word Error, and the line in its output
             that says why is marked. Flags point out patterns across steps, such
@@ -115,11 +116,19 @@ export default function Home() {
           <Feature
             title="Compare a solved and a failed run"
             drawing={<ComparisonDrawing />}
-            wide
           >
             Put two runs of one task side by side. Their phases line up by kind
             and by the files they work on, and the first row where they part is
             marked. Choose a phase to bring that run's steps to it.
+          </Feature>
+          <Feature
+            title="Ask where to look"
+            drawing={<WhereToLookDrawing />}
+            pairSecond
+          >
+            A short output shows on its step. For a long one, the AI says in two
+            sentences why the agent ran the command and which line to read, and
+            Full content marks that line.
           </Feature>
         </section>
       </Stack>
@@ -132,15 +141,21 @@ function Feature({
   title,
   drawing,
   wide,
+  pairSecond,
   children,
 }: {
   title: string;
   drawing: ReactNode;
   wide?: boolean;
+  pairSecond?: boolean; // the right one of two that share a row: the hairline between them
   children: ReactNode;
 }) {
   return (
-    <div className={classes.feature} data-wide={wide || undefined}>
+    <div
+      className={classes.feature}
+      data-wide={wide || undefined}
+      data-pair-second={pairSecond || undefined}
+    >
       <Stack gap="xs">
         <Title order={3}>{title}</Title>
         <Text c="dimmed" maw={READING_WIDTH}>

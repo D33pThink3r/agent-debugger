@@ -31,7 +31,7 @@ import { getRunOutcome, type Run } from "./api";
 import { getEditDiff } from "./editDiff";
 import { AenCard } from "./AenCard";
 import { ErrorMessage } from "./ErrorMessage";
-import { FullContent } from "./FullContent";
+import { FullContent, type WhereToLook } from "./FullContent";
 import {
   FlagNavigation,
   StartHere,
@@ -75,6 +75,7 @@ import {
   WRAP,
 } from "./theme";
 import { useAnalysis } from "./useAnalysis";
+import { useHint } from "./useHint";
 import classes from "./RunView.module.css";
 
 // React Flow loads only on the graph page, so the run screen doesn't wait for it (§4 code
@@ -240,6 +241,13 @@ export function RunView({ run, route }: RunViewProps) {
     selected?.finding.flags.includes(flag),
   );
   const [fullOpen, setFullOpen] = useState(false);
+  const [fullAtLook, setFullAtLook] = useState(false);
+  // A finished phase search deletes the run's hints, so its time makes them read again.
+  const hint = useHint(
+    run.id,
+    isTask(current) ? null : current,
+    analysis.phases?.finished_at ?? null,
+  );
   // The place in the flag row where the graph puts its "Find phases again" (#64). State, not a
   // ref, so the graph draws the button there once the place exists.
   const [pageActionSlot, setPageActionSlot] = useState<HTMLElement | null>(
@@ -330,20 +338,31 @@ export function RunView({ run, route }: RunViewProps) {
     jumpGraph(step);
   }
 
+  // Moving on leaves "Go to line": the next step opens on its first key line, as usual.
   function goToPrevious() {
+    setFullAtLook(false);
     selectStep(centre - 1);
   }
 
   function goToNext() {
+    setFullAtLook(false);
     selectStep(centre + 1);
   }
 
   // Full content returns the focus to what opened it: the card's button, or the centre
-  // node of the graph.
-  function openFull(fromGraph: boolean) {
+  // node of the graph. atLook: opened from the AI hint's "Go to line" (#65), so it opens on
+  // the line the AI names rather than the first key line.
+  function openFull(fromGraph: boolean, atLook = false) {
     setFullFromGraph(fromGraph);
+    setFullAtLook(atLook);
     setFullOpen(true);
   }
+
+  // The centre step's AI hint (#65), on the card and in Full content.
+  const whereToLook: WhereToLook = {
+    hint,
+    onGoToLine: () => openFull(false, true),
+  };
 
   // The centre AEN's card: in the middle of the band on the run screen, beside the graph on
   // the graph page. Only one page is rendered at a time, so one ref serves both.
@@ -357,6 +376,7 @@ export function RunView({ run, route }: RunViewProps) {
       scrolls={route === "run" && !compactGraph}
       onOpenFull={() => openFull(false)}
       fullContentRef={fullContentRef}
+      whereToLook={whereToLook}
       evidence={
         <StepFlags
           flags={stepFlags}
@@ -655,6 +675,8 @@ export function RunView({ run, route }: RunViewProps) {
         aen={current}
         diff={diff}
         total={run.steps.length}
+        whereToLook={whereToLook}
+        openAtLook={fullAtLook}
         opened={fullOpen}
         onClose={() => setFullOpen(false)}
         returnFocusRef={fullFromGraph ? centreNodeRef : fullContentRef}

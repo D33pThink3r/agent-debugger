@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+import llm_answers
 import main
 import phases
 import swiss_ai
@@ -282,7 +283,7 @@ def test_an_old_search_cannot_change_a_newer_one(
     def answer(on_progress: Callable[[str, int], None]) -> list[dict]:
         on_progress("writing", 5)
         if fails:
-            raise phases.BadAnswerError("Phase 2 has no summary")
+            raise llm_answers.BadAnswerError("Phase 2 has no summary")
         return FIXED_ANSWER
 
     answer_with(monkeypatch, answer)
@@ -338,12 +339,14 @@ def test_a_run_without_steps_is_422(run, monkeypatch: pytest.MonkeyPatch):
         (swiss_ai.SwissAiRateLimitedError(), 429, swiss_ai.RATE_LIMITED_MESSAGE),
         (swiss_ai.SwissAiAccessError(), 502, swiss_ai.ACCESS_MESSAGE),
         (
-            phases.BadAnswerError("Phase 2 has no summary"),
+            llm_answers.BadAnswerError("Phase 2 has no summary"),
             502,
             "Phase 2 has no summary",
         ),
         (
-            phases.AnswerTooSlowError("The AI took more than 5 minutes to answer. Try again"),
+            llm_answers.AnswerTooSlowError(
+                "The AI took more than 5 minutes to answer. Try again"
+            ),
             504,
             "The AI took more than 5 minutes to answer. Try again",
         ),

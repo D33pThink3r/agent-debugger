@@ -154,6 +154,61 @@ export function getOutputKeyLines(step: Step): OutputKeyLines {
   return keyLines;
 }
 
+// Output this short shows on the card itself; longer output gets "Where should I look?"
+// (#65, Where to look decisions 1 and 2). The same numbers as SHORT_MAX_LINES and
+// SHORT_MAX_CHARS in backend/hints.py; keep them in sync.
+export const SHORT_OUTPUT = { lines: 4, chars: 200 } as const;
+
+// A blank line holds only these, as BLANK_CHARS in backend/hints.py: ASCII whitespace, since
+// JavaScript and Python disagree on some other Unicode spaces.
+const BLANK_LINE = /^[ \t\r\f\v]*$/;
+
+// A text without its whole blank lines at the start and the end; blank lines inside stay.
+function trimBlankLines(text: string): string {
+  const lines = text.split("\n");
+  const isBlank = (line: string) => BLANK_LINE.test(line);
+  let start = 0;
+  let end = lines.length;
+  while (start < end && isBlank(lines[start])) start++;
+  while (end > start && isBlank(lines[end - 1])) end--;
+  return lines.slice(start, end).join("\n");
+}
+
+/**
+ * What the card shows of a step's output: its stdout, then its stderr when recorded, each
+ * without blank lines at its start and end. Empty strings where there is nothing.
+ */
+export function getShownOutput(step: Step): { stdout: string; stderr: string } {
+  return {
+    stdout: trimBlankLines(step.output ?? ""),
+    stderr: trimBlankLines(step.stderr ?? ""),
+  };
+}
+
+/**
+ * Whether a step's output is long: more than SHORT_OUTPUT.lines lines or SHORT_OUTPUT.chars
+ * characters, stdout and stderr counted together (as backend/hints.is_long_output). Characters
+ * are counted by code point, as Python's len() counts them, not by UTF-16 unit (an emoji is
+ * one character, not two).
+ */
+export function isLongOutput(step: Step): boolean {
+  const { stdout, stderr } = getShownOutput(step);
+  const shown = [stdout, stderr].filter((text) => text !== "").join("\n");
+  if (shown === "") return false;
+  return (
+    shown.split("\n").length > SHORT_OUTPUT.lines ||
+    [...shown].length > SHORT_OUTPUT.chars
+  );
+}
+
+/**
+ * Whether the AI can be asked where to look in a step's output (#65): any kind but an edit,
+ * a result other than Error, and long output. As backend/hints.can_hint.
+ */
+export function canAskWhereToLook(step: Step): boolean {
+  return step.kind !== "edit" && step.result !== "error" && isLongOutput(step);
+}
+
 // Long output collapses its middle (design-principles.md, Command AEN decisions #8):
 // the start says what the command did, and errors and tracebacks come at the end.
 const COLLAPSE_OVER = 50; // lines; the longest nebius output so far is 22

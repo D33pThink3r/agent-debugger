@@ -122,3 +122,22 @@ CREATE TABLE IF NOT EXISTS analyses (
     started_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at  TIMESTAMPTZ
 );
+
+-- A step's hint (#65, "Where should I look"), made by the Swiss AI model (hints.py) on request:
+-- one row per step, keyed by the run and the step's position. hint is the checked JSON object
+-- (why, look, line), set only when status is done: a hint is asked for once, and only a failed
+-- ask starts again, with no hint. A finished phase search deletes the run's hints, since they
+-- were made from the phases it replaces. error and error_status are set when the ask failed,
+-- as in the phases table.
+CREATE TABLE IF NOT EXISTS step_hints (
+    run_id       INTEGER     NOT NULL REFERENCES runs (id) ON DELETE CASCADE,
+    position     INTEGER     NOT NULL,
+    status       TEXT        NOT NULL CHECK (status IN ('running', 'done', 'failed')),
+    hint         JSONB,
+    model        TEXT        NOT NULL,
+    error        TEXT,
+    error_status INTEGER,
+    started_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at  TIMESTAMPTZ,
+    PRIMARY KEY (run_id, position)
+);
