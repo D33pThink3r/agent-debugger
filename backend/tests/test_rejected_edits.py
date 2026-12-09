@@ -213,6 +213,7 @@ def test_rejected_edit_flag_and_existing_error_streak_keep_separate_verdicts(mon
     )
     monkeypatch.setattr(db, "save_flags", save_flags)
     monkeypatch.setattr(db, "list_flags", lambda run_id: list(stored.values()))
+    monkeypatch.setattr(db, "get_phases", lambda run_id, stale_after: None)
     monkeypatch.setattr(db, "set_flag_verdict", set_verdict)
 
     first = client.get("/api/runs/7/flags")

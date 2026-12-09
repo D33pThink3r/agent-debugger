@@ -7,7 +7,7 @@ import {
 } from "@tabler/icons-react";
 import { getStepTitle, stepNumber } from "./aens";
 import type { Flag, OutcomeSummary } from "./api";
-import { flagEntryId, flagLabel } from "./flags";
+import { flagEntryId, flagLabelInText } from "./flags";
 import { StatusLine } from "./StatusLine";
 import {
   HAIRLINE,
@@ -184,7 +184,7 @@ export function StepFlags({
                   onReveal(flag.id);
                 }}
               >
-                View {flagLabel(flag).toLowerCase()} in Flags
+                View {flagLabelInText(flag)} in Flags
               </Anchor>
             </div>
           </Group>

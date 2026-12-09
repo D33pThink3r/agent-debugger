@@ -6,7 +6,7 @@ import pytest
 import db
 import main
 from conftest import client
-from flags import ERROR_STREAK, Finding, detect_error_streaks
+from flags import AI_PHASES, ERROR_STREAK, Finding, concern_findings, detect_error_streaks
 
 
 def results(*values: str) -> list[dict]:
@@ -43,6 +43,29 @@ def test_a_streak_at_the_end_and_two_streaks_are_both_found():
     )
 
     assert [f.step_positions for f in found] == [[0, 1, 2], [4, 5, 6, 7]]
+
+
+def phase(first_step: int, last_step: int, concern: str | None) -> dict:
+    """A phase as the AI model's answer gives it (other fields left out)."""
+    return {"first_step": first_step, "last_step": last_step, "concern": concern}
+
+
+def test_a_concern_is_a_flag_on_its_phases_steps_with_the_text_stripped():
+    found = concern_findings([phase(2, 4, "  Never ran the tests \n")])
+
+    assert found == [Finding(AI_PHASES, [1, 2, 3], "Never ran the tests")]
+
+
+def test_phases_without_a_concern_or_with_a_blank_one_give_no_flag():
+    found = concern_findings(
+        [phase(1, 1, None), phase(2, 2, ""), phase(3, 3, "  \n"), phase(4, 5, "Looped")]
+    )
+
+    assert found == [Finding(AI_PHASES, [3, 4], "Looped")]
+
+
+def test_no_stored_phases_give_no_flags():
+    assert concern_findings(None) == []
 
 
 # A stored run as db.get_run returns it: two error commands and an edit rejected for a
@@ -110,6 +133,7 @@ def stored(monkeypatch: pytest.MonkeyPatch) -> list:
         db, "save_flags", lambda run_id, findings: saved.append((run_id, findings))
     )
     monkeypatch.setattr(db, "list_flags", lambda run_id: [STORED_FLAG])
+    monkeypatch.setattr(db, "get_phases", lambda run_id, stale_after: None)
     return saved
 
 

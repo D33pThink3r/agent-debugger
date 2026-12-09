@@ -49,6 +49,7 @@ import {
 import { createHoverStore } from "./hoverStore";
 import { PANEL_ICONS, PanelToggle } from "./PanelToggle";
 import { runRoutePath, withStep, type RunRoute } from "./routes";
+import type { GraphJump } from "./RunGraph";
 import { RunFlags, type FlagPanelHandle } from "./RunFlags";
 import { RunOverview } from "./RunOverview";
 import { RunEvaluation } from "./RunEvaluation";
@@ -212,6 +213,9 @@ export function RunView({ run, route }: RunViewProps) {
   // The graph's centre node, set by the graph while it is shown.
   const centreNodeRef = useRef<HTMLButtonElement>(null);
   const [fullFromGraph, setFullFromGraph] = useState(false);
+  // The step a flag points at, for the graph to open its box and pan to (#60). Its seq
+  // changes on each jump, so the graph reacts to a repeat of the same step too.
+  const [graphJump, setGraphJump] = useState<GraphJump | null>(null);
   const card = useRememberedOpen("graphCard");
   // The Flags panel's content, shown or hidden on both of a run's pages, and kept between
   // visits, as the card beside the graph is.
@@ -236,14 +240,33 @@ export function RunView({ run, route }: RunViewProps) {
     [setCentre],
   );
 
+  // A flag's step, chosen from a flag: the graph opens that step's box and pans to it (#60).
+  // The sequence number makes a jump to the same step again a new jump.
+  const jumpGraph = useCallback(
+    (index: number) =>
+      setGraphJump((previous) => ({ index, seq: (previous?.seq ?? 0) + 1 })),
+    [],
+  );
+
+  // A step button in a flag's evidence, in the Flags panel: as selectStep, and the same jump.
+  const selectEvidenceStep = useCallback(
+    (index: number) => {
+      selectStep(index);
+      jumpGraph(index);
+    },
+    [selectStep, jumpGraph],
+  );
+
   function startAtStep(index: number) {
     setSelectedFlagId(null);
     jumpToStep(index);
   }
 
   function selectFlag(flag: Flag) {
+    const step = firstFlagStep(flag);
     setSelectedFlagId(flag.id);
-    jumpToStep(firstFlagStep(flag));
+    jumpToStep(step);
+    jumpGraph(step);
   }
 
   function goToPrevious() {
@@ -452,6 +475,7 @@ export function RunView({ run, route }: RunViewProps) {
                   aens={aens}
                   runId={run.id}
                   centre={centre}
+                  jump={graphJump}
                   hover={hover}
                   onSelect={selectStep}
                   onOpenFull={() => openFull(true)}
@@ -525,7 +549,7 @@ export function RunView({ run, route }: RunViewProps) {
           ref={flagPanel}
           {...runFlags}
           centre={centre}
-          onSelectStep={selectStep}
+          onSelectStep={selectEvidenceStep}
           open={flagsPanel.open}
           onToggle={flagsPanel.toggle}
         />

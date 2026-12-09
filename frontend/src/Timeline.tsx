@@ -12,7 +12,7 @@ import { clamp, useElementSize } from "@mantine/hooks";
 import { IconFlag, IconFlagFilled } from "@tabler/icons-react";
 import { getAenTitle, isTask, stepNumber, type Aen } from "./aens";
 import type { Flag } from "./api";
-import { describeFlagSteps, firstFlagStep, flagLabel } from "./flags";
+import { describeFlagSteps, firstFlagStep, flagLabelInText } from "./flags";
 import { useHovered, type HoverStore } from "./hoverStore";
 import { KINDS } from "./stepKinds";
 import { getResult } from "./stepResults";
@@ -372,7 +372,7 @@ export function Timeline({
                   {findings.map((flag) => {
                     const range = describeFlagSteps(flag);
                     const rejected = flag.verdict === "rejected";
-                    const label = `Failure flag: ${flagLabel(flag).toLowerCase()}, ${range}${rejected ? ", rejected" : ""}`;
+                    const label = `Failure flag: ${flagLabelInText(flag)}, ${range}${rejected ? ", rejected" : ""}`;
                     const FlagIcon = rejected ? IconFlag : IconFlagFilled;
                     return (
                       <Tooltip

@@ -2,6 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { stepNumber } from "./aens";
 import { listFlags, type Flag } from "./api";
 import { useLoad } from "./hooks";
+import { lowerFirst } from "./text";
+
+// The detector of the flags the AI finds from a run's phases (#60). Its flags are judgements
+// of an AI model, not rules, so they are told apart from the rules' flags.
+export const AI_PHASES_DETECTOR = "ai_phases";
 
 const DETECTOR_LABELS: Record<string, string> = {
   error_streak: "Error streak",
@@ -9,10 +14,22 @@ const DETECTOR_LABELS: Record<string, string> = {
   error_cascade: "Error cascade",
   path_not_found: "Path not found",
   reverted_edit: "Reverted edit",
+  [AI_PHASES_DETECTOR]: "AI concern",
 };
+
+export function isAiFlag(flag: Flag) {
+  return flag.detector === AI_PHASES_DETECTOR;
+}
 
 export function flagLabel(flag: Flag) {
   return DETECTOR_LABELS[flag.detector] ?? flag.detector;
+}
+
+// The label inside a sentence: its first letter lower-cased, unless it starts with "AI", so
+// "error streak" and "AI concern".
+export function flagLabelInText(flag: Flag) {
+  const label = flagLabel(flag);
+  return label.startsWith("AI") ? label : lowerFirst(label);
 }
 
 export function flagEntryId(id: number) {

@@ -122,6 +122,9 @@ it("puts a contained error streak below the rejected edits and keeps its control
   const streakRow = within(rejectedRow)
     .getByText(streak.summary)
     .closest("li")!;
+  expect(
+    within(streakRow).getByRole("heading", { level: 4, name: "Error streak" }),
+  ).toBeTruthy();
   const evidence = within(streakRow).getByRole("button", { name: "Step 17" });
   expect(evidence.getAttribute("aria-current")).toBe("step");
   fireEvent.click(evidence);
@@ -204,4 +207,51 @@ it("puts an error streak below an error cascade that has all its steps", async (
       name: "Also found by: error streak",
     }),
   ).toBeInstanceOf(HTMLButtonElement);
+});
+
+it("labels an AI concern as the AI's, beside a rule's flag, and takes a verdict", async () => {
+  const concern: Flag = {
+    id: 8,
+    detector: "ai_phases",
+    step_positions: [4, 5],
+    summary: "The agent edited the test file before it read the failure.",
+    verdict: null,
+  };
+  const rule: Flag = {
+    id: 9,
+    detector: "error_streak",
+    step_positions: [0, 1, 2],
+    summary: "Steps 1 to 3 failed one after another",
+    verdict: null,
+  };
+  vi.mocked(listFlags).mockResolvedValue([concern, rule]);
+  vi.mocked(setFlagVerdict).mockResolvedValue({
+    ...concern,
+    verdict: "confirmed",
+  });
+  render(
+    <MantineProvider theme={theme} cssVariablesResolver={resolver} env="test">
+      <MemoryRouter>
+        <RunFlagsPanel onSelectStep={vi.fn()} />
+      </MemoryRouter>
+    </MantineProvider>,
+  );
+
+  const concernRow = (await screen.findByText(concern.summary)).closest("li")!;
+  expect(within(concernRow).getByText("AI concern")).toBeTruthy();
+  expect(
+    within(concernRow).getByRole("heading", { level: 3, name: "AI concern" }),
+  ).toBeTruthy();
+  expect(within(concernRow).queryByText("Error streak")).toBeNull();
+  const ruleRow = screen.getByText(rule.summary).closest("li")!;
+  expect(within(ruleRow).getByText("Error streak")).toBeTruthy();
+  expect(within(ruleRow).queryByText("AI concern")).toBeNull();
+  // The AI concern stays a top-level flag, with its own buttons.
+  expect(screen.getAllByRole("listitem")).toEqual([concernRow, ruleRow]);
+
+  fireEvent.click(within(concernRow).getByRole("button", { name: "Confirm" }));
+  expect(
+    await within(concernRow).findByRole("button", { name: "Undo" }),
+  ).toBeTruthy();
+  expect(setFlagVerdict).toHaveBeenCalledWith(concern.id, "confirmed");
 });

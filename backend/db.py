@@ -1,14 +1,13 @@
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict
+from typing import TypedDict
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-if TYPE_CHECKING:
-    import flags
+import flags
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 SCHEMA_FILE = Path(__file__).parent / "schema.sql"
@@ -449,16 +448,23 @@ def set_phases_progress(
 
 def finish_phases(run_id: int, started_at: datetime, phases: list[dict]) -> None:
     """Store a run's checked phases (phases.find_phases) and mark them done, in place of the
-    phases found before. Does nothing if the phase search is no longer running (it failed,
+    phases found before. The run's AI flags (flags.AI_PHASES) go with the phases they came
+    from, and their verdicts with them: the next flags read writes the new ones. Both change
+    in one transaction. Does nothing if the phase search is no longer running (it failed,
     or a newer search started since)."""
     with connect() as conn:
-        conn.execute(
+        updated = conn.execute(
             """
             UPDATE phases SET status = 'done', phases = %s, finished_at = now()
             WHERE run_id = %s AND status = 'running' AND started_at = %s
             """,
             (Jsonb(strip_nul_json(phases)), run_id, started_at),
-        )
+        ).rowcount
+        if updated == 1:
+            conn.execute(
+                "DELETE FROM flags WHERE run_id = %s AND detector = %s",
+                (run_id, flags.AI_PHASES),
+            )
 
 
 def fail_phases(run_id: int, started_at: datetime, error: str, error_status: int) -> None:

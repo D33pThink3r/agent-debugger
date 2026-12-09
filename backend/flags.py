@@ -579,6 +579,26 @@ def find_flags(steps: list[dict], task: str = "") -> list[Finding]:
     ]
 
 
+AI_PHASES = "ai_phases"
+
+
+def concern_findings(found: list[dict] | None) -> list[Finding]:
+    """A finding for each phase the AI model gave a concern, with the phase's steps as the
+    evidence and the concern as the summary. The AI model's phases count as one more detector
+    (GLOSSARY.md, "Detector"), so their flags sit next to the rule flags. found is the run's
+    stored phases (db.get_phases), or None if none were found. A phase with no concern, or a
+    blank one, gives no flag."""
+    return [
+        Finding(
+            AI_PHASES,
+            list(range(phase["first_step"] - 1, phase["last_step"])),
+            phase["concern"].strip(),
+        )
+        for phase in found or []
+        if isinstance(phase["concern"], str) and phase["concern"].strip()
+    ]
+
+
 def keep_current(stored: list[dict], findings: list[Finding]) -> list[dict]:
     """The stored flags that today's detectors still find. A flag a changed rule no longer
     finds stays in the database with its verdict, as labelled data for measuring the

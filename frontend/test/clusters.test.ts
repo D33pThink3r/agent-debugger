@@ -6,6 +6,7 @@ import {
   describeStepList,
   getClusterGraph,
   getGraphTarget,
+  openForJump,
   PHASE_KIND_LABELS,
 } from "../src/clusters";
 // The fixtures are read as text: the tsconfig doesn't allow importing JSON directly.
@@ -292,6 +293,33 @@ describe("countMatching", () => {
     // Only step 2 is dimmed, so steps 1, 3 and 4 count.
     const dimmed = [true, false, true, false, false];
     expect(countMatching([1, 2, 3, 4], dimmed)).toBe(3);
+  });
+});
+
+describe("openForJump", () => {
+  // AEN 0 is the task (-1); AENs 1 and 2 are in box 0, AEN 3 in box 1.
+  const clusterOf = [-1, 0, 0, 1];
+
+  it("opens the closed box of the jumped step", () => {
+    expect([...openForJump(new Set(), clusterOf, 2)]).toEqual([0]);
+    expect([...openForJump(new Set([0]), clusterOf, 3)]).toEqual([0, 1]);
+  });
+
+  it("returns the same set when the box is open already, or for the task", () => {
+    const open = new Set([0]);
+    expect(openForJump(open, clusterOf, 1)).toBe(open);
+    expect(openForJump(open, clusterOf, 0)).toBe(open);
+  });
+
+  it("doesn't change the open boxes for the task's own step", () => {
+    const open = new Set<number>();
+    expect(openForJump(open, clusterOf, 0)).toBe(open);
+  });
+
+  it("never mutates the set it is given", () => {
+    const open = new Set<number>();
+    openForJump(open, clusterOf, 3);
+    expect(open.size).toBe(0);
   });
 });
 
