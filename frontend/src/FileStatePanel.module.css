@@ -1,0 +1,46 @@
+/* The files as a real list (§1 semantics), each set apart by a hairline like the flags
+   (§2 Gestalt, §2 consistency). */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.file {
+  padding-block: var(--mantine-spacing-sm);
+  border-top: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+}
+
+.file:last-child {
+  padding-bottom: 0;
+}
+
+/* A file view is up to about 100 lines: it scrolls inside the panel instead of pushing the
+   flags far down. The focus outline stays visible (§1 keyboard). */
+.lines {
+  max-height: 24rem;
+  overflow: auto;
+  padding: var(--mantine-spacing-xs);
+  border: var(--mosaic-border-width) solid var(--mosaic-color-hairline);
+  border-radius: var(--mantine-radius-sm);
+}
+
+/* Line numbers in a fixed column with digits of equal width, so the code lines up. The
+   theme's dimmed colour, which the theme keeps at 4.5:1 on the surface (§1 contrast). */
+.number {
+  flex-shrink: 0;
+  min-width: 4ch;
+  text-align: end;
+  color: var(--mantine-color-dimmed);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+/* A run of lines the log never printed: a quiet row of its own, so the gap is visible and
+   never read as code (§3 honesty). */
+.gap {
+  display: block;
+  padding-block: 2px;
+  color: var(--mantine-color-dimmed);
+  font-style: italic;
+}

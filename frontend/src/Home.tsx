@@ -90,7 +90,9 @@ export default function Home() {
           >
             Move from the task to the last step with the arrows, the keyboard or
             the timeline's playhead, whose strip shows every step's result. Each
-            step says what the agent did and how it ended.
+            step says what the agent did and how it ended. Under the timeline,
+            the files the agent opened follow the step, each marked recorded,
+            reconstructed or unknown.
           </Feature>
           <Feature title="See a run as its phases" drawing={<GraphDrawing />}>
             The boxes show what the agent was doing, and the arrows show where

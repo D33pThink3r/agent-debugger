@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+
+import { MantineProvider } from "@mantine/core";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import type { Step } from "../src/api";
+import { FileStatePanel } from "../src/FileStatePanel";
+import { resolver, theme } from "../src/theme";
+import { stubMatchMedia } from "./matchMedia";
+
+beforeAll(() => {
+  stubMatchMedia(() => false);
+});
+
+afterEach(cleanup);
+
+const steps: Step[] = [
+  {
+    position: 0,
+    kind: "function_call",
+    text: "",
+    command: "open /repo/app.py",
+    // Lines 1 and 2 of 5: lines 3 to 5 were never printed.
+    output: "[File: /repo/app.py (5 lines total)]\n1:import os\n2:print(os)",
+    result: "success",
+  },
+  {
+    position: 1,
+    kind: "command",
+    text: "",
+    command: "sed -i 's/os/sys/' app.py",
+    output: "",
+    result: "success",
+  },
+];
+
+function renderPanel(centre: number, onSelectStep = vi.fn()) {
+  render(
+    <MantineProvider theme={theme} cssVariablesResolver={resolver}>
+      <FileStatePanel
+        steps={steps}
+        centre={centre}
+        onSelectStep={onSelectStep}
+        open
+        onToggle={() => {}}
+      />
+    </MantineProvider>,
+  );
+  return onSelectStep;
+}
+
+it("says no file is shown yet while the task is selected", () => {
+  renderPanel(0);
+  expect(screen.getByText(/no file is shown yet/)).toBeTruthy();
+});
+
+it("shows a recorded file's lines and names the lines the log never printed", () => {
+  renderPanel(1);
+  expect(screen.getByText("Recorded")).toBeTruthy();
+  expect(screen.getByText("import os")).toBeTruthy();
+  expect(screen.getByText("Lines 3–5 not shown")).toBeTruthy();
+  expect(screen.getByText("2 of 5 lines known")).toBeTruthy();
+});
+
+it("marks the file unknown after a command that may change it, with its step", () => {
+  const onSelectStep = renderPanel(2);
+  expect(screen.getByText("Unknown")).toBeTruthy();
+  expect(screen.queryByText("import os")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Step 2" }));
+  expect(onSelectStep).toHaveBeenCalledWith(2);
+});

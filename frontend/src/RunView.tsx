@@ -31,6 +31,7 @@ import { getRunOutcome, type Flag, type Run } from "./api";
 import { getEditDiff } from "./editDiff";
 import { AenCard } from "./AenCard";
 import { ErrorMessage } from "./ErrorMessage";
+import { FileStatePanel } from "./FileStatePanel";
 import { FullContent } from "./FullContent";
 import {
   FlagNavigation,
@@ -215,6 +216,7 @@ export function RunView({ run, route }: RunViewProps) {
   // The Flags panel's content, shown or hidden on both of a run's pages, and kept between
   // visits, as the card beside the graph is.
   const flagsPanel = useRememberedOpen("flags");
+  const filesPanel = useRememberedOpen("files");
   const cardId = useId();
 
   const previous: Aen | undefined = aens[centre - 1];
@@ -500,6 +502,20 @@ export function RunView({ run, route }: RunViewProps) {
       {route === "run" && aens.length > 1 && (
         <Box mt="sm">
           <RunOverview aens={aens} />
+        </Box>
+      )}
+      {/* The files at the selected step (#16), above the flags, because they follow the step
+          while the flags cover the whole run. Not on the compact graph page, which gives
+          its room to the graph (#47). */}
+      {!compactGraph && run.steps.length > 0 && (
+        <Box mt="sm">
+          <FileStatePanel
+            steps={run.steps}
+            centre={centre}
+            onSelectStep={selectStep}
+            open={filesPanel.open}
+            onToggle={filesPanel.toggle}
+          />
         </Box>
       )}
       {/* On the compact graph page too, a scroll under the graph (#56). The page snaps to
