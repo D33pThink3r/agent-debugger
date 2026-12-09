@@ -81,55 +81,72 @@ interface ConfirmPopupProps {
   onConfirm: () => void;
   title: string; // a question, such as "Find phases again?"
   confirmLabel: string; // the action's own words, the same as the button that opened it
+  cancelLabel?: string; // the safe choice's words, "Cancel" unless it leads somewhere
   children: ReactNode; // what the action does and what it replaces
 }
 
 // "Are you sure?" before an action that can't be undone and takes a while (Demir, #62): a new
 // phase search or analysis runs the AI model for a minute or more and replaces what is stored.
-// The popup and prompt above, with Cancel first and focused, so Enter or a hasty click keeps
-// what is there (§2 error prevention). The action's button repeats its words, not "OK".
-// trigger draws the control that opens it, given the function that does: a button, or an
-// ErrorMessage's "Try again". The × is named for what it closes, not a second "Cancel".
-export function ConfirmFirst({
-  trigger,
+// The popup and prompt above, with the safe choice first and focused, so Enter or a hasty click
+// keeps what is there (§2 error prevention). The action's button repeats its words, not "OK".
+// The × is named for what it closes, not a second "Cancel". Controlled: the page opens it from
+// its own state (the graph page's "Find phases?", #64). Closing it any way but the action's
+// button (the safe choice, Esc, the ×, a click outside) calls onClose; the action's button calls
+// only onConfirm, and the page closes it.
+export function ConfirmPopup({
+  opened,
+  onClose,
   onConfirm,
   title,
   confirmLabel,
+  cancelLabel = "Cancel",
   children,
+}: ConfirmPopupProps & { opened: boolean; onClose: () => void }) {
+  return (
+    <Popup
+      opened={opened}
+      onClose={onClose}
+      title={title}
+      size="md"
+      closeLabel="Close the question"
+    >
+      <PopupPrompt
+        align="start"
+        actions={
+          <>
+            <Button variant="default" onClick={onClose} data-autofocus>
+              {cancelLabel}
+            </Button>
+            <Button onClick={onConfirm}>{confirmLabel}</Button>
+          </>
+        }
+      >
+        {children}
+      </PopupPrompt>
+    </Popup>
+  );
+}
+
+// ConfirmPopup opened by a control: trigger draws it, given the function that opens the popup:
+// a button, or an ErrorMessage's "Try again".
+export function ConfirmFirst({
+  trigger,
+  onConfirm,
+  ...props
 }: ConfirmPopupProps & { trigger: (ask: () => void) => ReactNode }) {
   const [opened, setOpened] = useState(false);
-  const onClose = () => setOpened(false);
   return (
     <>
       {trigger(() => setOpened(true))}
-      <Popup
+      <ConfirmPopup
+        {...props}
         opened={opened}
-        onClose={onClose}
-        title={title}
-        size="md"
-        closeLabel="Close the question"
-      >
-        <PopupPrompt
-          align="start"
-          actions={
-            <>
-              <Button variant="default" onClick={onClose} data-autofocus>
-                Cancel
-              </Button>
-              <Button
-                onClick={() => {
-                  onClose();
-                  onConfirm();
-                }}
-              >
-                {confirmLabel}
-              </Button>
-            </>
-          }
-        >
-          {children}
-        </PopupPrompt>
-      </Popup>
+        onClose={() => setOpened(false)}
+        onConfirm={() => {
+          setOpened(false);
+          onConfirm();
+        }}
+      />
     </>
   );
 }

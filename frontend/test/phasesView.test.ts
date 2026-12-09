@@ -48,6 +48,7 @@ function input(overrides: Partial<PhasesInput> = {}): PhasesInput {
     requestError: null,
     login: "logged-in",
     stopped: false,
+    confirmed: true,
     ...overrides,
   };
 }
@@ -185,6 +186,22 @@ describe("getPhasesView", () => {
     expect(view).toEqual({ kind: "starting", text: "Finding phases …" });
   });
 
+  // #64: the search never starts by itself; the page asks first.
+  it("logged in with no phases, before the visitor said yes, waits for the question", () => {
+    const view = getPhasesView(input({ answer: answer(), confirmed: false }));
+    expect(view).toEqual({
+      kind: "unstarted",
+      text: "This run has no phases yet",
+    });
+  });
+
+  it("logged out with no phases still offers the login, not the question", () => {
+    const view = getPhasesView(
+      input({ answer: answer(), login: "logged-out", confirmed: false }),
+    );
+    expect(view.kind).toBe("logged-out");
+  });
+
   // Rule 5: a search runs and there are no phases yet.
   it("shows the writing progress while waiting", () => {
     const view = getPhasesView(
@@ -281,6 +298,16 @@ describe("getProgressText", () => {
 describe("shouldStartSearch", () => {
   it("is true for a logged-in person with no search and no phases", () => {
     expect(shouldStartSearch(input({ answer: answer() }), false)).toBe(true);
+  });
+
+  // #64: no search before the visitor clicked "Find phases"; one after.
+  it("is false until the visitor said yes", () => {
+    expect(
+      shouldStartSearch(input({ answer: answer(), confirmed: false }), false),
+    ).toBe(false);
+    expect(
+      shouldStartSearch(input({ answer: answer(), confirmed: true }), false),
+    ).toBe(true);
   });
 
   // Logged out must never start one: no request to Swiss AI.

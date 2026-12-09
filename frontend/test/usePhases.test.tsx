@@ -94,13 +94,37 @@ it("shows logged out and never starts a search when no phases are stored", async
   expect(startRunPhases).not.toHaveBeenCalled();
 });
 
-it("starts a search once when logged in, polls while it runs and stops when done", async () => {
+// #64: the search never starts by itself.
+it("asks first when logged in and no phases are stored, and sends no POST", async () => {
+  vi.mocked(getRunPhases).mockResolvedValue(answer());
+
+  const { result } = renderHook(() => usePhases(1));
+  await advance(4000);
+
+  expect(result.current.view.kind).toBe("unstarted");
+  expect(startRunPhases).not.toHaveBeenCalled();
+});
+
+it("start sends one POST", async () => {
+  vi.mocked(getRunPhases).mockResolvedValue(answer());
+  vi.mocked(startRunPhases).mockResolvedValue(running);
+
+  const { result } = renderHook(() => usePhases(1));
+  await advance(0);
+  act(() => result.current.start());
+  await advance(0);
+
+  expect(startRunPhases).toHaveBeenCalledTimes(1);
+  expect(result.current.view.kind).toBe("waiting");
+});
+
+it("starts a search once when opened with findPhases, polls while it runs and stops when done", async () => {
   vi.mocked(getRunPhases)
     .mockResolvedValueOnce(answer())
     .mockResolvedValueOnce(done);
   vi.mocked(startRunPhases).mockResolvedValue(running);
 
-  const { result } = renderHook(() => usePhases(1));
+  const { result } = renderHook(() => usePhases(1, true));
   await advance(0);
 
   expect(startRunPhases).toHaveBeenCalledTimes(1);
@@ -138,9 +162,10 @@ it("stops polling on cancel and waits again with a POST on showProgress", async 
   expect(result.current.view.kind).toBe("waiting");
 });
 
-it("shows the default reason when a GET fails without detail, and retry POSTs", async () => {
-  vi.mocked(getRunPhases).mockRejectedValue(new ApiError(500, null));
-  vi.mocked(startRunPhases).mockResolvedValue(done);
+it("shows the default reason when a GET fails without detail, and retry reads again, then asks", async () => {
+  vi.mocked(getRunPhases)
+    .mockRejectedValueOnce(new ApiError(500, null))
+    .mockResolvedValueOnce(answer());
 
   const { result } = renderHook(() => usePhases(1));
   await advance(0);
@@ -149,7 +174,24 @@ it("shows the default reason when a GET fails without detail, and retry POSTs", 
     kind: "failed",
     text: "The phases could not be loaded. Check the connection and try again",
   });
+
+  act(() => result.current.retry());
+  await advance(0);
+
+  expect(getRunPhases).toHaveBeenCalledTimes(2);
   expect(startRunPhases).not.toHaveBeenCalled();
+  expect(result.current.view.kind).toBe("unstarted");
+});
+
+it("retry after a failed search starts it again at once", async () => {
+  vi.mocked(getRunPhases).mockResolvedValue(
+    answer({ status: "failed", error: "The model timed out" }),
+  );
+  vi.mocked(startRunPhases).mockResolvedValue(done);
+
+  const { result } = renderHook(() => usePhases(1));
+  await advance(0);
+  expect(result.current.view.kind).toBe("failed");
 
   act(() => result.current.retry());
   await advance(0);
@@ -187,7 +229,7 @@ it("drops a late answer from the run it was asked for after the run changes", as
     .mockResolvedValueOnce(answer({ status: null }));
   vi.mocked(startRunPhases).mockResolvedValue(running);
 
-  const { result, rerender } = renderHook(({ id }) => usePhases(id), {
+  const { result, rerender } = renderHook(({ id }) => usePhases(id, true), {
     initialProps: { id: 1 },
   });
   rerender({ id: 2 });

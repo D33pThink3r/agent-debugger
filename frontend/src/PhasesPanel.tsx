@@ -6,6 +6,7 @@ import { useMotion } from "./hooks";
 import { useReturnState } from "./loginReturn";
 import type { PhasesView } from "./phasesView";
 import { ROUTES } from "./routes";
+import { FIND_PHASES_COST, FIND_PHASES_QUESTION } from "./text";
 import { SECONDARY_BUTTON } from "./theme";
 import classes from "./PhasesPanel.module.css";
 
@@ -17,12 +18,14 @@ export default function PhasesPanel({
   onCancel,
   onShowProgress,
   onRetry,
+  onStart,
 }: {
   view: Exclude<PhasesView, { kind: "done" }>;
   minHeight: number; // the graph's least height, in px, so the page keeps its shape
   onCancel: () => void;
   onShowProgress: () => void;
   onRetry: () => void;
+  onStart: () => void; // "Find phases" (#64)
 }) {
   const returnState = useReturnState();
   // Under reduced motion useMotion's duration is 0: the spinner stops, and a still dot stands
@@ -76,6 +79,21 @@ export default function PhasesPanel({
           <Button {...SECONDARY_BUTTON} onClick={onShowProgress}>
             Show progress
           </Button>
+        )}
+
+        {/* Behind the "Find phases?" question (#64), so the graph's place is never blank,
+            and the way to start if the question was dismissed without leaving. */}
+        {view.kind === "unstarted" && (
+          <>
+            {/* What the button costs, as the waiting state says what happens (§2
+                consistency). */}
+            <Text size="sm" c="dimmed" ta="center">
+              {FIND_PHASES_COST}
+            </Text>
+            <Button {...SECONDARY_BUTTON} onClick={onStart}>
+              {FIND_PHASES_QUESTION.confirmLabel}
+            </Button>
+          </>
         )}
 
         {view.kind === "logged-out" && (

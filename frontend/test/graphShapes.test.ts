@@ -26,11 +26,11 @@ describe("getFitZoom", () => {
     expect(getFitZoom(run, frame)).toBe(GRAPH.minFitZoom);
   });
 
-  it("opens at 75 %, not lower, when the run doesn't fit there", () => {
-    expect(GRAPH.minFitZoom).toBe(0.75);
-    // Fits at 50 %, which is above minZoom but below the fit's floor.
+  it("opens at 35 %, not lower, when the run doesn't fit there", () => {
+    expect(GRAPH.minFitZoom).toBe(0.35);
+    // Fits at 25 %, below the fit's floor.
     expect(
-      getFitZoom({ width: 2000, height: 400 }, { width: 1000, height: 400 }),
+      getFitZoom({ width: 4000, height: 400 }, { width: 1000, height: 400 }),
     ).toBe(GRAPH.minFitZoom);
     expect(
       getFitZoom({ width: 10000, height: 400 }, { width: 1000, height: 400 }),
