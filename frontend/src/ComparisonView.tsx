@@ -14,6 +14,7 @@ import {
   SimpleGrid,
   Stack,
   Text,
+  Title,
   useMantineTheme,
 } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
@@ -337,7 +338,12 @@ export function ComparisonView({
           </Panel>
         </SimpleGrid>
 
+        {/* Named as the phases view is, so the view shown is said, not only the other one on
+            the button (§2 visibility of system status). */}
         <Stack gap="sm">
+          <Title order={2} fz="h3">
+            Steps
+          </Title>
           <SegmentedControl
             aria-label="Show rows"
             data={PAIR_FILTERS}
