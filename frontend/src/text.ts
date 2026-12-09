@@ -150,3 +150,8 @@ export function joinList(items: string[]): string {
   if (items.length === 1) return items[0];
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
+
+// The words inside a sentence: "Step 9" becomes "step 9", "Only in Run B" "only in Run B".
+export function lowerFirst(text: string): string {
+  return text.slice(0, 1).toLowerCase() + text.slice(1);
+}

@@ -340,3 +340,16 @@ export function getGraphTarget(
   if (index === 0 || cluster < 0) return { kind: "task" };
   return open.has(cluster) ? { kind: "step", index } : { kind: "box", cluster };
 }
+
+// The open boxes after a jump to AEN `index`, a flag's step: its box opens when it is closed,
+// so the step's node is there to pan to. The same set comes back when nothing changes, and
+// the task, or a step in no box, opens nothing.
+export function openForJump(
+  open: Set<number>,
+  clusterOf: number[],
+  index: number,
+): Set<number> {
+  const cluster = clusterOf[index] ?? -1;
+  if (cluster < 0 || open.has(cluster)) return open;
+  return new Set(open).add(cluster);
+}

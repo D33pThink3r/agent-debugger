@@ -19,6 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import db
+import flags
 import main
 
 # Without "with", TestClient doesn't run the app's lifespan, so no database is needed.
@@ -292,6 +293,10 @@ def database(monkeypatch: pytest.MonkeyPatch) -> dict:
             row.update(
                 status="done", phases=phases, finished_at=datetime.now(timezone.utc)
             )
+            # As the SQL: the run's AI flags, and their verdicts, go with the phases.
+            fake["flags"][run_id] = [
+                f for f in fake["flags"].get(run_id, []) if f["detector"] != flags.AI_PHASES
+            ]
 
     def fake_fail_phases(run_id: int, started_at: datetime, error: str, error_status: int) -> None:
         row = fake["phases"].get(run_id)

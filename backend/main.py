@@ -881,6 +881,7 @@ def list_run_flags(run_id: RunIdPath):
     The detectors run on every request, and a finding not stored yet is saved, so runs
     imported before a detector existed get its flags too. A finding already stored keeps
     its verdict. A stored flag the detectors no longer find (a rule changed) isn't listed.
+    The run's AI phase concerns (#60) are flags too, from its stored phases (current_flags).
     Reading needs no login, like the run itself. 404 if the run doesn't exist.
     """
     run = find_run(run_id)
@@ -890,11 +891,14 @@ def list_run_flags(run_id: RunIdPath):
 
 def current_flags(run_id: int, steps: list[dict], task: str) -> list[dict]:
     """A stored run's current failure flags, as GET /api/runs/{id}/flags lists them: the
-    detectors run on its steps (with their results, add_results), new findings are saved,
-    and the stored flags they still find are returned with their verdicts. Answers 503 if
-    the database is down."""
+    detectors run on its steps (with their results, add_results), and the concerns of its
+    stored phases (flags.concern_findings) are added to them. New findings are saved, and
+    the stored flags they still find are returned with their verdicts. Answers 503 if the
+    database is down."""
     findings = flags.find_flags(steps, task)
     with database_errors():
+        phase_search = db.get_phases(run_id, PHASES_STALE_AFTER)
+        findings += flags.concern_findings(phase_search["phases"] if phase_search else None)
         db.save_flags(run_id, findings)
         stored = db.list_flags(run_id)
     return flags.keep_current(stored, findings)

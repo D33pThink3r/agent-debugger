@@ -25,6 +25,7 @@ import type { Aen } from "./aens";
 import type { RunPhases } from "./api";
 import {
   getClusterGraph,
+  openForJump,
   type ArrowStyle,
   type ClusterGraph,
 } from "./clusters";
@@ -94,10 +95,17 @@ import {
 import { usePhases } from "./usePhases";
 import classes from "./RunGraph.module.css";
 
+// A step a flag points at (#60), for the graph to open its box and pan to. The seq makes a
+// repeat of the same step a new jump. RunView imports it as a type, so RunGraph stays lazy.
+export type GraphJump = { index: number; seq: number };
+
 interface RunGraphProps {
   aens: Aen[];
   runId: number; // the run's id, for its phases (usePhases)
   centre: number; // the centre AEN's index, shared with the cards and the timeline
+  // A step a flag points at (#60): its box opens if closed, and the view pans to the step.
+  // The seq makes a repeat of the same step a new jump.
+  jump?: GraphJump | null;
   hover: HoverStore; // the AEN under the pointer, here or on the timeline
   onSelect: (index: number) => void;
   onOpenFull: () => void; // opens the centre AEN's Full content
@@ -144,6 +152,7 @@ interface Shown {
 function GraphCanvas({
   aens,
   centre,
+  jump,
   hover,
   onSelect,
   onOpenFull,
@@ -166,6 +175,11 @@ function GraphCanvas({
   // Set with the first view, so the compact page's zoom readout can start from it.
   const [viewShown, setViewShown] = useState(false);
   const focusNext = useRef(false);
+  // A jump to a step in a closed box (#60): the view waits for the box to open and the glide
+  // to end, then pans to the step, and not to the closed box first. The seq of the last jump
+  // taken starts at the jump the canvas mounted with, so a stale one isn't taken again.
+  const pendingReveal = useRef(false);
+  const jumpTaken = useRef(jump?.seq);
 
   // The open boxes (#59). A new graph starts with none open: reset during render, so the
   // layout never runs with the boxes of the last graph.
@@ -239,7 +253,12 @@ function GraphCanvas({
     let frame = 0;
     const step = () => {
       const t = Math.min(1, (performance.now() - start) / CLUSTER_GRAPH.openMs);
-      put(interpolatePositions(from.positions, target, 1 - (1 - t) ** 3));
+      // The last frame is the target itself: `shown.positions === target` means the glide ended.
+      put(
+        t >= 1
+          ? target
+          : interpolatePositions(from.positions, target, 1 - (1 - t) ** 3),
+      );
       if (t < 1) frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
@@ -355,6 +374,16 @@ function GraphCanvas({
     handlers.current = { onSelect, onOpenFull, revealCentre, showFit, toggle };
   });
 
+  // A flag's step (#60) opens its box when it is closed, so the step has a node to pan to. It
+  // is declared before the centre effect below, so it runs first in the same commit. The
+  // reveal waits for the box and the glide (the effect after the centre effect).
+  useEffect(() => {
+    if (!jump || jump.seq === jumpTaken.current) return;
+    jumpTaken.current = jump.seq;
+    pendingReveal.current = true;
+    setOpen((current) => openForJump(current, graph.clusterOf, jump.index));
+  }, [jump, graph]);
+
   // The centre AEN stays in view wherever it moves from: the timeline, a card's arrow, a
   // key or a click (#15: the graph and the timeline stay in sync). The first view appears
   // in place, once the layout is there; later pans glide, unless motion is reduced
@@ -369,8 +398,32 @@ function GraphCanvas({
       setViewShown(true);
       return;
     }
-    handlers.current.revealCentre();
+    // A pending jump pans once the glide has ended, below.
+    if (!pendingReveal.current) handlers.current.revealCentre();
   }, [ready, hasLayout, width, height, centre]);
+
+  // The jump's pan (#60), once the jumped step's box is open and the glide has ended, so the
+  // view moves to the step and not to the closed box. In the jump's own commit `open` still
+  // has the box closed, so this waits; the next render opens it and starts the glide. A jump
+  // that opens nothing (the task, or a box that is open already) pans at once. If the canvas
+  // isn't ready yet, the reveal stays pending until it is.
+  useEffect(() => {
+    if (!pendingReveal.current) return;
+    const cluster = jump ? (graph.clusterOf[jump.index] ?? -1) : -1;
+    const opened = cluster < 0 || open.has(cluster);
+    if (
+      !opened ||
+      !ready ||
+      layout === null ||
+      target === null ||
+      shown?.positions !== target ||
+      width === 0 ||
+      height === 0
+    )
+      return;
+    pendingReveal.current = false;
+    handlers.current.revealCentre();
+  }, [jump, graph, open, target, shown, layout, ready, width, height]);
 
   const state = useMemo<GraphState>(
     () => ({

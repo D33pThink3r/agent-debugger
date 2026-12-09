@@ -2,7 +2,7 @@
 // #19); these are the words the comparison and the run library show for it.
 import { getStepTitle } from "./aens";
 import type { StepPair } from "./api";
-import { CHOOSE, NO_OTHER_RUN, plural } from "./text";
+import { CHOOSE, lowerFirst, NO_OTHER_RUN, plural } from "./text";
 
 // A comparison is of exactly two runs, A and B, in the address's order.
 export const COMPARED_COUNT = 2;
@@ -39,11 +39,6 @@ export function describePair(pair: StepPair): string {
   const only = getPairPosition(pair, side);
   if (only === null) throw new Error("A pair has at least one step.");
   return `${getStepTitle(only)}, ${lowerFirst(describeOnlyIn(side))}`;
-}
-
-// The words inside a sentence: "Step 9" becomes "step 9", "Only in Run B" "only in Run B".
-function lowerFirst(text: string): string {
-  return text[0].toLowerCase() + text.slice(1);
 }
 
 // "No matching step in Run A": across from a step only the other run has.

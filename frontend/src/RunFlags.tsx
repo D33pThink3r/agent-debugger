@@ -19,6 +19,7 @@ import {
 import {
   IconArrowBackUp,
   IconCheck,
+  IconRobot,
   IconX,
   type TablerIcon,
 } from "@tabler/icons-react";
@@ -36,6 +37,7 @@ import { ErrorMessage } from "./ErrorMessage";
 import {
   flagEntryId,
   flagLabel,
+  isAiFlag,
   STREAK_PARENTS,
   type useRunFlags,
 } from "./flags";
@@ -51,6 +53,8 @@ import { ICON, WEIGHT, WRAP } from "./theme";
 import classes from "./RunFlags.module.css";
 
 // Keep API order for the top-level flags, with streaks under the finding that covers them.
+// An AI flag is never a parent here: STREAK_PARENTS lists only the rules, so an error streak
+// is never nested under an AI concern, and an AI concern always stays a top-level flag.
 function groupFlags(flags: Flag[]) {
   const parents = STREAK_PARENTS.flatMap((detector) =>
     flags
@@ -161,8 +165,10 @@ export function RunFlags({
     >
       <Stack gap="sm">
         <Group justify="space-between" gap="xs">
-          {/* A heading, so screen readers can jump to the flags (§1 semantics). */}
-          <Text component="h2" size="sm" c="dimmed" fw={WEIGHT.regular} m={0}>
+          {/* A heading, so screen readers can jump to the flags (§1 semantics). In text ink,
+              not dimmed, so it reads as the panel's heading, and under the flags' 18 px headings
+              in size, so it stays a quiet title (§2 visual hierarchy). */}
+          <Text component="h2" fz="md" fw={WEIGHT.medium} m={0}>
             Flags
           </Text>
           <Group gap="md" wrap="nowrap">
@@ -209,6 +215,7 @@ export function RunFlags({
                           <FlagRow
                             key={streak.id}
                             flag={streak}
+                            headingLevel={4}
                             {...rowProps}
                           />
                         ))}
@@ -227,14 +234,22 @@ export function RunFlags({
 
 interface FlagRowProps {
   flag: Flag;
+  headingLevel?: 3 | 4; // 3 for a top-level flag, 4 for a streak nested under one
   centre: number;
   onSelectStep: (index: number) => void;
   onSaved: (flag: Flag) => void;
   children?: ReactNode;
 }
 
+// A flag's heading element and size by its level: a top-level flag's h3, a streak's h4.
+const HEADINGS = {
+  3: { component: "h3", fz: "lg" },
+  4: { component: "h4", fz: "md" },
+} as const;
+
 function FlagRow({
   flag,
+  headingLevel = 3,
   centre,
   onSelectStep,
   onSaved,
@@ -255,9 +270,22 @@ function FlagRow({
           inside a group is smaller than between groups). */}
       <Stack gap="sm">
         <Stack gap="xxs">
-          <Text size="sm" c="dimmed">
-            {flagLabel(flag)}
-          </Text>
+          {/* The label is the flag's heading, larger and stronger than the summary, so where
+              each flag begins reads first (§2 visual hierarchy). Headings stay in order: Flags
+              h2, a flag h3, a nested streak h4 (§1 semantics). The icon and word: an AI flag is
+              never mistaken for a rule's, and the icon is never the only cue (§1 colour and
+              icon, §2 icons have a text label). */}
+          <Group gap="xxs" wrap="nowrap" align="center">
+            {isAiFlag(flag) && <IconRobot {...ICON} aria-hidden />}
+            <Text
+              component={HEADINGS[headingLevel].component}
+              m={0}
+              fz={HEADINGS[headingLevel].fz}
+              fw={WEIGHT.strong}
+            >
+              {flagLabel(flag)}
+            </Text>
+          </Group>
           <Text id={summaryId} style={WRAP}>
             {flag.summary}
           </Text>

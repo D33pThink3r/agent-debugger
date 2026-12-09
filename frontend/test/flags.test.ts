@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import type { Flag } from "../src/api";
-import { compareFlagStarts, describeFlagSteps, flagLabel } from "../src/flags";
+import {
+  compareFlagStarts,
+  describeFlagSteps,
+  flagLabel,
+  flagLabelInText,
+  isAiFlag,
+} from "../src/flags";
 
 function flag(step_positions: number[]): Flag {
   return {
@@ -37,6 +43,22 @@ it("puts a streak's parent before the streak at the same start", () => {
     cascade,
     streak,
   ]);
+});
+
+it("names an AI concern as its own detector, and only that one", () => {
+  const concern = { ...flag([3]), detector: "ai_phases" };
+  const streak = { ...flag([3]), detector: "error_streak" };
+  expect(isAiFlag(concern)).toBe(true);
+  expect(isAiFlag(streak)).toBe(false);
+  expect(flagLabel(concern)).toBe("AI concern");
+  expect(flagLabel(streak)).toBe("Error streak");
+});
+
+it("lower-cases a rule's label inside a sentence, but keeps AI", () => {
+  const concern = { ...flag([3]), detector: "ai_phases" };
+  const streak = { ...flag([3]), detector: "error_streak" };
+  expect(flagLabelInText(streak)).toBe("error streak");
+  expect(flagLabelInText(concern)).toBe("AI concern");
 });
 
 it("names the reverted edit flag in words (#25)", () => {
