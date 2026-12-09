@@ -9,8 +9,8 @@ import {
   useMantineTheme,
 } from "@mantine/core";
 import {
-  IconFileCheck,
   IconFilePencil,
+  IconFileText,
   IconFileUnknown,
   type TablerIcon,
 } from "@tabler/icons-react";
@@ -32,7 +32,9 @@ import classes from "./FileStatePanel.module.css";
 // Each label has an icon and a word, never colour alone (§1). No colour at all: colour shows
 // a step's result, and a label says how much the log tells, not whether anything failed.
 const ORIGINS: Record<FileOrigin, { icon: TablerIcon; word: string }> = {
-  recorded: { icon: IconFileCheck, word: "Recorded" },
+  // A plain file for printed lines: the check icon means a successful result (§1 colour
+  // and icons, "Applied to the run screen").
+  recorded: { icon: IconFileText, word: "Recorded" },
   reconstructed: { icon: IconFilePencil, word: "Reconstructed" },
   unknown: { icon: IconFileUnknown, word: "Unknown" },
 };
@@ -71,7 +73,7 @@ export function FileStatePanel({
         <Group justify="space-between" gap="xs">
           {/* A heading, so screen readers can jump to the files (§1 semantics). */}
           <Text component="h2" size="sm" c="dimmed" fw={WEIGHT.regular} m={0}>
-            {index < 0 ? "Files" : `Files after step ${centre}`}
+            {index < 0 ? "Files" : `Files after Step ${centre}`}
           </Text>
           <Group gap="md" wrap="nowrap">
             <Figure dimmed>{plural(files.length, "file")}</Figure>
@@ -100,6 +102,7 @@ export function FileStatePanel({
                 <FileRow
                   key={file.path}
                   file={file}
+                  centre={centre}
                   linesShown={shown[file.path] ?? ownPaths.has(file.path)}
                   onToggleLines={() =>
                     setShown((current) => ({
@@ -122,6 +125,7 @@ export function FileStatePanel({
 
 interface FileRowProps {
   file: FileState;
+  centre: number;
   linesShown: boolean;
   onToggleLines: () => void;
   onSelectStep: (centre: number) => void;
@@ -129,64 +133,85 @@ interface FileRowProps {
 
 function FileRow({
   file,
+  centre,
   linesShown,
   onToggleLines,
   onSelectStep,
 }: FileRowProps) {
   const linesId = useId();
   const { icon: Icon, word } = ORIGINS[file.origin];
-  // A step's AEN is its index + 1, and that is also the number people read (aens.ts).
-  const stepButton = (index: number) => (
-    <Button
-      size="xs"
-      variant="default"
-      style={TABULAR}
-      onClick={() => onSelectStep(index + 1)}
-    >
-      Step {index + 1}
-    </Button>
+  // The flags' step buttons (§2 consistency): a step's AEN is its index + 1, which is also
+  // the number people read (aens.ts). The step being read is marked by aria-current and
+  // the filled style, not by colour alone (§1).
+  const stepButton = (index: number) => {
+    const current = index + 1 === centre;
+    return (
+      <Button
+        size="xs"
+        variant={current ? "filled" : "default"}
+        aria-current={current ? "step" : undefined}
+        style={TABULAR}
+        onClick={() => onSelectStep(index + 1)}
+      >
+        Step {index + 1}
+      </Button>
+    );
+  };
+  const words = (text: string) => (
+    <Text size="sm" c="dimmed">
+      {text}
+    </Text>
   );
 
   return (
     <li className={classes.file}>
-      <Stack gap="xs">
-        <Group
-          gap="sm"
-          wrap="nowrap"
-          align="flex-start"
-          justify="space-between"
-        >
-          <Text size="sm" ff="monospace" style={WRAP}>
-            {file.path}
-          </Text>
-          <Group gap="xxs" wrap="nowrap" style={{ flexShrink: 0 }}>
-            <Icon {...ICON} aria-hidden />
-            <Text size="sm" fw={WEIGHT.medium}>
-              {word}
+      {/* 4 px inside the header, 12 px before the lines, as a flag is grouped
+          (§2 Gestalt: space inside a group is smaller than between groups). */}
+      <Stack gap="sm">
+        <Stack gap="xxs">
+          <Group
+            gap="sm"
+            wrap="nowrap"
+            align="flex-start"
+            justify="space-between"
+          >
+            <Text size="sm" ff="monospace" style={WRAP}>
+              {file.path}
             </Text>
+            <Group gap="xxs" wrap="nowrap" style={{ flexShrink: 0 }}>
+              <Icon {...ICON} aria-hidden />
+              <Text size="sm" fw={WEIGHT.medium}>
+                {word}
+              </Text>
+            </Group>
           </Group>
-        </Group>
 
-        {/* Where the label comes from, with the steps to check it (§2 visibility of
-            system status). The buttons are the flags' step buttons (§2 consistency). */}
-        <Group gap="xs" wrap="wrap">
-          <Text size="sm" c="dimmed">
-            {explain(file)}
-          </Text>
-          {file.origin === "unknown" && file.changedAt !== null
-            ? stepButton(file.changedAt)
-            : stepButton(file.shownAt)}
-          {file.origin === "reconstructed" &&
-            file.changedAt !== null &&
-            file.changedAt !== file.shownAt && (
+          {/* Where the label comes from, with the steps to check it (§2 visibility of
+              system status). */}
+          <Group gap="xs" wrap="wrap">
+            {file.origin === "unknown" && file.changedAt !== null ? (
               <>
-                <Text size="sm" c="dimmed">
-                  last edit
-                </Text>
+                {words(
+                  file.unknownReason === "edit-result"
+                    ? "Edit result not recorded in"
+                    : "May have been changed by a command in",
+                )}
                 {stepButton(file.changedAt)}
               </>
+            ) : (
+              <>
+                {words("Printed by")}
+                {stepButton(file.shownAt)}
+                {file.origin === "reconstructed" && file.changedAt !== null && (
+                  <>
+                    {words("then edited by")}
+                    {stepButton(file.changedAt)}
+                  </>
+                )}
+              </>
             )}
-        </Group>
+          </Group>
+        </Stack>
 
         {file.origin !== "unknown" && file.total !== null && (
           <>
@@ -210,15 +235,6 @@ function FileRow({
       </Stack>
     </li>
   );
-}
-
-function explain(file: FileState): string {
-  if (file.origin === "recorded") return "As printed by";
-  if (file.origin === "reconstructed")
-    return "Edits replayed on the view printed by";
-  return file.unknownReason === "edit-result"
-    ? "Not recorded whether the edit was applied in"
-    : "May have been changed by a command in";
 }
 
 // The known lines in order, with a row for every run of lines the log never printed, so a

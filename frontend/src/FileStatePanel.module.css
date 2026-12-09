@@ -40,7 +40,6 @@
    never read as code (§3 honesty). */
 .gap {
   display: block;
-  padding-block: 2px;
+  padding-block: var(--mantine-spacing-xxs);
   color: var(--mantine-color-dimmed);
-  font-style: italic;
 }

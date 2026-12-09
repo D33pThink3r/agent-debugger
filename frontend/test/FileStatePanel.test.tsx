@@ -60,6 +60,10 @@ it("shows a recorded file's lines and names the lines the log never printed", ()
   expect(screen.getByText("import os")).toBeTruthy();
   expect(screen.getByText("Lines 3–5 not shown")).toBeTruthy();
   expect(screen.getByText("2 of 5 lines known")).toBeTruthy();
+  // Printed by the selected step itself: its button is marked, like the flags' (§1, §2).
+  expect(screen.getByText("Printed by")).toBeTruthy();
+  const button = screen.getByRole("button", { name: "Step 1" });
+  expect(button.getAttribute("aria-current")).toBe("step");
 });
 
 it("marks the file unknown after a command that may change it, with its step", () => {
