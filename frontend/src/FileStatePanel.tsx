@@ -27,6 +27,7 @@ import {
   type FileOrigin,
   type FileState,
   type KnownLines,
+  type UnknownReason,
 } from "./fileState";
 import { foldedProps, PANEL_ICONS, PanelToggle } from "./PanelToggle";
 import { StepButton } from "./StepButton";
@@ -42,6 +43,14 @@ const ORIGINS: Record<FileOrigin, { icon: TablerIcon; word: string }> = {
   recorded: { icon: IconFileText, word: "Recorded" },
   reconstructed: { icon: IconFilePencil, word: "Reconstructed" },
   unknown: { icon: IconFileUnknown, word: "Unknown" },
+};
+
+// Why a file is unknown, each followed by its step's button. "No output recorded" is the
+// glossary's "edit with no recorded output".
+const UNKNOWN_WORDS: Record<UnknownReason, string> = {
+  "no-output": "No output recorded for the edit in",
+  "unreadable-edit": "Changed by an edit that can't be read in",
+  command: "May have been changed by a command in",
 };
 
 interface FileStatePanelProps {
@@ -70,7 +79,9 @@ export function FileStatePanel({
   // Lines shown or hidden by hand; the step's own file shows them until then
   // (§2 overview first, details on demand).
   const [shown, setShown] = useState<Record<string, boolean>>({});
-  const isShown = (path: string) => shown[path] ?? ownPaths.has(path);
+  // Kept per step, so a later step that prints a file shows its lines again (decision 3).
+  const shownKey = (path: string) => `${index}:${path}`;
+  const isShown = (path: string) => shown[shownKey(path)] ?? ownPaths.has(path);
 
   // Every state has its own words (§2 states). A source that never prints a file, such as
   // a SWE-chat session, says so instead of "no file yet".
@@ -126,7 +137,7 @@ export function FileStatePanel({
                   onToggleLines={() =>
                     setShown((current) => ({
                       ...current,
-                      [file.path]: !isShown(file.path),
+                      [shownKey(file.path)]: !isShown(file.path),
                     }))
                   }
                 />
@@ -172,11 +183,7 @@ function FileSource({
     case "unknown":
       return (
         <>
-          {dimmedText(
-            file.reason === "edit-result"
-              ? "Edit result not recorded in"
-              : "May have been changed by a command in",
-          )}
+          {dimmedText(UNKNOWN_WORDS[file.reason])}
           {stepButton(file.changedAt)}
           {editedAfter(file.editedAt)}
         </>

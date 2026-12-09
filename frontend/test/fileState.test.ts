@@ -143,7 +143,22 @@ describe("getFilesAt: labels", () => {
     ]);
     expect(file).toMatchObject({
       origin: "unknown",
-      reason: "edit-result",
+      reason: "no-output",
+      changedAt: 1,
+    });
+  });
+
+  it("never joins the view of an edit whose command can't be read", () => {
+    const unreadable = (output: string) =>
+      step({ kind: "edit", command: "str_replace app.py a b", output });
+    const printed = filesAt([open(["a"], 2), unreadable(view(["b"], 2, 2))]);
+    expect(printed[0]).toMatchObject({ origin: "recorded", shownAt: [1] });
+    expect(lineList(printed[0])).toEqual([[2, "b"]]);
+
+    const silent = filesAt([open(["a"]), unreadable("File updated.")]);
+    expect(silent[0]).toMatchObject({
+      origin: "unknown",
+      reason: "unreadable-edit",
       changedAt: 1,
     });
   });
@@ -198,8 +213,18 @@ describe("getFilesAt: shell commands", () => {
     "echo x 1> app.py",
     "echo x &> app.py",
     "git checkout app.py",
+    "FOO=1 sed -i 's/a/b/' app.py",
+    "sudo -u bob rm app.py",
+    "env FOO=1 rm app.py",
+    "time rm app.py",
   ])("marks the named file unknown after `%s`", (command) => {
     expect(originsAfter(command)).toEqual({ [PATH]: "unknown" });
+  });
+
+  it("still counts a heredoc's redirect", () => {
+    expect(originsAfter("cat <<EOF > app.py\nprint(1)\nEOF")).toEqual({
+      [PATH]: "unknown",
+    });
   });
 
   it("matches a file without a dot in its name", () => {
@@ -223,6 +248,7 @@ describe("getFilesAt: shell commands", () => {
     "patch -p1 < fix.diff",
     "sed -i 's/a/b/' *.py",
     "find . -name '*.py' | xargs sed -i 's/a/b/'",
+    "find . -name '*.py' | xargs -n 1 sed -i 's/a/b/'",
   ])("marks every file unknown after `%s`", (command) => {
     const paths = [PATH, "/repo/b.py"];
     expect(originsAfter(command, paths)).toEqual({
@@ -241,6 +267,8 @@ describe("getFilesAt: shell commands", () => {
     "python app.py 2>&1",
     "python app.py > out.txt",
     "ls -la",
+    "sudo -u bob python app.py",
+    "cat <<EOF > notes.txt\nrm app.py\ngit reset --hard\nEOF",
   ])("keeps files recorded after the read-only `%s`", (command) => {
     expect(originsAfter(command)).toEqual({ [PATH]: "recorded" });
   });

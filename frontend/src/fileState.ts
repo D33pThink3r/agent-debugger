@@ -21,9 +21,10 @@ import {
 // The same three words as an edit's old lines in Full content (§2 consistency).
 export type FileOrigin = EditOrigin;
 
-// Why a file is unknown: an edit whose result wasn't recorded, or a shell command that may
-// have changed it.
-export type UnknownReason = "edit-result" | "command";
+// Why a file is unknown: an edit with no recorded output (GLOSSARY.md), so whether it was
+// applied is unknown; an edit whose command can't be read, so it can't be replayed; or a
+// shell command that may have changed it.
+export type UnknownReason = "no-output" | "unreadable-edit" | "command";
 
 interface FileBase {
   path: string; // as the outputs show it, often absolute: /repo/src/widget.py
@@ -71,9 +72,17 @@ const CREATE = /^create\s/;
 // shown as recorded would be a false claim. A command counts by its first word, so
 // `grep "mock.patch"` doesn't count as patch. A script that writes a file isn't caught.
 const SIMPLE_COMMANDS = /;|&&|\|\||\||\n/; // where one command ends and the next begins
-const WRAPPERS = new Set(["sudo", "xargs", "env", "time", "nohup"]); // run the next word
+// Words that run another command: their options can take values (sudo -u bob, xargs -n 1),
+// so the command they run is the first word below that the rules know.
+const WRAPPERS = new Set(["sudo", "xargs", "env", "time", "nohup"]);
 const CHANGES_NAMED = new Set(["mv", "cp", "rm", "touch", "truncate", "tee"]);
 const IN_PLACE = new Set(["sed", "perl"]); // only with -i, -pi, -Ei or --in-place
+const KNOWN_PROGRAMS = new Set([...CHANGES_NAMED, ...IN_PLACE, "git", "patch"]);
+// A variable set for one command: FOO=1 sed -i …
+const ASSIGNMENT = /^\w+=/;
+// A heredoc's body is text, not commands: from <<EOF to the line with EOF alone.
+const HEREDOC =
+  /<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g;
 const IN_PLACE_FLAG = /^-[a-zA-Z]*i|^--in-place/;
 // git commands that rewrite the working tree; checkout and restore only the files they name
 const GIT_CHANGES_ALL = new Set([
@@ -111,32 +120,37 @@ function matchPaths(raw: string, seen: Iterable<string>): string[] {
 
 /** What one simple command (no ; && || |) does to the seen files. */
 function simpleCommandEvents(text: string, seen: Set<string>): FileEvent[] {
+  const all: FileEvent[] = [{ type: "unknown-all", reason: "command" }];
   let words = text.trim().split(/\s+/).filter(Boolean);
+  while (words.length > 0 && ASSIGNMENT.test(words[0])) words = words.slice(1);
   let viaXargs = false;
-  while (words.length > 0 && WRAPPERS.has(cleanToken(words[0]))) {
-    viaXargs ||= cleanToken(words[0]) === "xargs";
-    words = words.slice(1);
-    while (words[0]?.startsWith("-")) words = words.slice(1);
+  if (words.length > 0 && WRAPPERS.has(cleanToken(words[0]))) {
+    const at = words.findIndex((word) => KNOWN_PROGRAMS.has(cleanToken(word)));
+    viaXargs = words
+      .slice(0, at === -1 ? undefined : at)
+      .some((word) => cleanToken(word) === "xargs");
+    // A wrapped command the rules don't know only counts for its redirects.
+    words = at === -1 ? [""] : words.slice(at);
   }
   if (words.length === 0) return [];
   const program = cleanToken(words[0]);
   const args = words.slice(1);
-  const all: FileEvent[] = [{ type: "unknown-all", reason: "command" }];
   const named = [...new Set(args.flatMap((arg) => matchPaths(arg, seen)))];
 
   if (program === "patch") return all;
+  const [sub, next] = args;
+  const gitCheckout =
+    program === "git" && (sub === "checkout" || sub === "restore");
   if (program === "git") {
-    const [sub, next] = args;
     if (GIT_CHANGES_ALL.has(sub)) return all;
     if (sub === "stash" && !GIT_READS_STASH.has(next)) return all;
-    if ((sub === "checkout" || sub === "restore") && named.length === 0)
-      return all;
+    if (gitCheckout && named.length === 0) return all;
   }
 
   const changes =
     CHANGES_NAMED.has(program) ||
     (IN_PLACE.has(program) && args.some((arg) => IN_PLACE_FLAG.test(arg))) ||
-    (program === "git" && (args[0] === "checkout" || args[0] === "restore"));
+    gitCheckout;
   // The files come from a glob or from the previous command, so any file may change.
   if (changes && (viaXargs || args.some((arg) => GLOB.test(arg)))) return all;
 
@@ -158,24 +172,28 @@ function simpleCommandEvents(text: string, seen: Set<string>): FileEvent[] {
 
 /** The events of a shell command: what each of its simple commands does, then "shell". */
 function commandEvents(command: string, seen: Set<string>): FileEvent[] {
+  // Only a heredoc's first line is a command: its redirect (> file) still counts.
+  const withoutBodies = command.replace(HEREDOC, (heredoc) =>
+    heredoc.slice(0, heredoc.indexOf("\n")),
+  );
   return [
-    ...command
+    ...withoutBodies
       .split(SIMPLE_COMMANDS)
       .flatMap((text) => simpleCommandEvents(text, seen)),
     { type: "shell" },
   ];
 }
 
-/** The events of an edit on the file it works on. */
+/** The events of an edit on the file it works on; edit is null when its command can't be read. */
 function editEvents(
   step: Step,
-  edit: EditCommand,
+  edit: EditCommand | null,
   views: FileView[],
   path: string,
 ): FileEvent[] {
   const applied = getApplied(step);
   if (applied === "unknown")
-    return [{ type: "unknown", path, reason: "edit-result" }];
+    return [{ type: "unknown", path, reason: "no-output" }];
   if (applied === "no") {
     // A rejected edit prints the file as if it had been applied: only the original code
     // after it shows the real file.
@@ -184,8 +202,12 @@ function editEvents(
       ? [{ type: "view", path: original.path, view: original, changed: false }]
       : [{ type: "use", path }];
   }
-  // An applied edit usually prints the changed file; without that, it is replayed.
-  if (views.length === 0) return [{ type: "edit", path, edit }];
+  // An applied edit usually prints the changed file; without that, it is replayed, and an
+  // edit that can't be read can't be replayed.
+  if (views.length === 0)
+    return edit === null
+      ? [{ type: "unknown", path, reason: "unreadable-edit" }]
+      : [{ type: "edit", path, edit }];
   return views.map((view) => ({
     type: "view",
     path: view.path,
@@ -205,12 +227,14 @@ export function getFileEvents(steps: Step[]): FileEvent[][] {
   return steps.map((step) => {
     const views = parseFileViews(step.output ?? "");
     const command = step.command ?? "";
-    const edit = step.kind === "edit" ? parseEditCommand(command) : null;
     let events: FileEvent[];
 
-    if (edit !== null) {
+    // Every edit step counts as an edit, even one whose command can't be read: its view
+    // must never join an older one (decision 1).
+    if (step.kind === "edit") {
       // An edit with no file open and none printed changes a file the log never names.
       const path = views[0]?.path ?? openFile;
+      const edit = parseEditCommand(command);
       events = path === null ? [] : editEvents(step, edit, views, path);
     } else {
       const created = step.kind === "function_call" && CREATE.test(command);

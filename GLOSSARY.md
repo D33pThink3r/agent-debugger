@@ -108,7 +108,7 @@ _Avoid_: Patch, write
 An edit the editor refused because it would introduce a syntax error.
 
 **File state**:
-A file as it was after a step, put together from what the outputs printed and the edits made since, with a label for how much the log tells: **recorded** (the lines are as an output printed them, and nothing changed the file since), **reconstructed** (later edits replayed on a printed view) or **unknown** (an edit with no recorded result, or a shell command, may have changed it). The log rarely holds a whole file, so the lines it never printed are shown as gaps.
+A file as it was after a step, put together from what the outputs printed and the edits made since, with a label for how much the log tells: **recorded** (the lines are as an output printed them, and nothing changed the file since), **reconstructed** (later edits replayed on a printed view) or **unknown** (an edit with no recorded output, an edit that can't be read, or a shell command may have changed it). The log rarely holds a whole file, so the lines it never printed are shown as gaps.
 _Avoid_: File contents, snapshot (both suggest the whole file is known)
 
 **Reason**:

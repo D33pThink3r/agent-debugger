@@ -97,3 +97,27 @@ it("says when a run's source never prints a file", () => {
   );
   expect(screen.getByText(/source doesn't print file views/)).toBeTruthy();
 });
+
+it("shows a step's own file's lines again on a later step, after they were hidden", () => {
+  const view = (n: number) => ({
+    ...steps[0],
+    output: `[File: /repo/app.py (5 lines total)]\n${n}:line ${n}`,
+  });
+  const twoViews: Step[] = [view(1), view(2)];
+  const Panel = ({ centre }: { centre: number }) => (
+    <MantineProvider theme={theme} cssVariablesResolver={resolver}>
+      <FileStatePanel
+        steps={twoViews}
+        centre={centre}
+        onSelectStep={() => {}}
+        open
+        onToggle={() => {}}
+      />
+    </MantineProvider>
+  );
+  const { rerender } = render(<Panel centre={1} />);
+  fireEvent.click(screen.getByRole("button", { name: "Hide lines" }));
+  expect(screen.getByRole("button", { name: "Show lines" })).toBeTruthy();
+  rerender(<Panel centre={2} />);
+  expect(screen.getByRole("button", { name: "Hide lines" })).toBeTruthy();
+});
