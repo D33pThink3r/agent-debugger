@@ -2,11 +2,11 @@ import { useEffect, useId, useState } from "react";
 import {
   Anchor,
   Button,
-  Group,
   Stack,
   Text,
   Title,
   UnstyledButton,
+  VisuallyHidden,
 } from "@mantine/core";
 import { IconArrowDown } from "@tabler/icons-react";
 import { Link } from "react-router";
@@ -56,16 +56,20 @@ import classes from "./PhaseComparison.module.css";
 const COMPARE_FAILED =
   "The phases could not be compared. Check the connection and try again";
 
+// The reason shown when the backend found a run without phases although the page had them.
+const PHASES_CHANGED = "The phases changed while they were compared. Try again";
+
 // The phase comparison as loaded for one pair of phase searches (its key), so an answer for
 // earlier phases is never shown with later ones.
 type Loaded =
   { key: string; comparison: PhaseComparison } | { key: string; error: string };
 
-// What the phase comparison needs to ask for: a key that changes whenever either run's phases
-// do (a search finishes), or null while either run has no phases.
+// What the phase comparison needs to ask for: a key that changes only when either run's
+// phases do, or null while either run has no phases. Made from the phases themselves, so a
+// search that starts or fails without new phases keeps the rows, and the focus on them.
 function getComparisonKey(states: PhasesState[]): string | null {
   if (states.some((state) => state.answer?.phases == null)) return null;
-  return states.map((state) => state.answer?.finished_at ?? "").join("|");
+  return JSON.stringify(states.map((state) => state.answer?.phases));
 }
 
 // One run's phase in a row: a button with its kind (icon and word, §2 icons), its steps and
@@ -90,33 +94,45 @@ function PhaseCell({
     );
   }
   const KindIcon = PHASE_ICONS[phase.kind];
+  // Only spans inside the button, which may hold no blocks (§1 semantics). The run's name
+  // comes first for screen readers, since the column that says it isn't heard.
   return (
     <UnstyledButton
       className={classes.phase}
       onClick={() => onChoose(side, phase.first_step)}
     >
-      <Stack gap="xxs">
-        <Group gap="xs" wrap="nowrap">
+      <span className={classes.phaseBody}>
+        <span className={classes.phaseTitle}>
           <KindIcon {...ICON} aria-hidden />
-          <Text fw={WEIGHT.strong}>
+          <Text component="span" fw={WEIGHT.strong}>
+            <VisuallyHidden component="span">
+              {getRunName(side)},{" "}
+            </VisuallyHidden>
             {getPhaseTitle(index)} · {PHASE_KIND_LABELS[phase.kind]}
           </Text>
-        </Group>
-        <Text size="sm" c="dimmed" ff="monospace" style={TABULAR}>
+        </span>
+        <Text
+          component="span"
+          size="sm"
+          c="dimmed"
+          ff="monospace"
+          display="block"
+          style={TABULAR}
+        >
           {describePhaseSteps(phase)}
         </Text>
-        <Text size="sm" style={WRAP}>
+        <Text component="span" size="sm" display="block" style={WRAP}>
           {phase.summary}
         </Text>
         {/* What the button does, in words, so the card says it can be chosen (§2 icons). In
             the muted ink, so the coral stays the divergence's (comparison decision 7). */}
-        <Group gap="xs" className={classes.go}>
+        <span className={`${classes.phaseTitle} ${classes.go}`}>
           <IconArrowDown {...ICON} aria-hidden />
-          <Text size="sm" fw={WEIGHT.medium}>
+          <Text component="span" size="sm" fw={WEIGHT.medium}>
             Go to step {phase.first_step}
           </Text>
-        </Group>
-      </Stack>
+        </span>
+      </span>
     </UnstyledButton>
   );
 }
@@ -201,18 +217,23 @@ export function PhaseComparisonSection({
   onChoose: ChooseStep;
 }) {
   const headingId = useId();
+  // A run compared with itself has one state for both sides, so a search found for Run A is
+  // Run B's too, and its button can't start a second, paid search for the same phases.
+  const sameRun = runs[0].id === runs[1].id;
   const phasesA = usePhases(runs[0].id);
-  const phasesB = usePhases(runs[1].id);
+  const ownPhasesB = usePhases(runs[1].id);
+  const phasesB = sameRun ? phasesA : ownPhasesB;
   const phases = [phasesA, phasesB];
   const analysisA = useAnalysis(runs[0].id);
-  const analysisB = useAnalysis(runs[1].id);
+  const ownAnalysisB = useAnalysis(runs[1].id);
+  const analysisB = sameRun ? analysisA : ownAnalysisB;
   const analyses = [analysisA, analysisB];
   const hasAnalysis = analyses.some((state) => state.view.kind === "done");
 
   // The analyses name phases in their off-track link: they get the phases loaded here, as the
   // graph page passes its own (RunView).
   const { syncPhases: syncA } = analysisA;
-  const { syncPhases: syncB } = analysisB;
+  const { syncPhases: syncB } = ownAnalysisB;
   useEffect(() => syncA(phasesA.answer), [syncA, phasesA.answer]);
   useEffect(() => syncB(phasesB.answer), [syncB, phasesB.answer]);
 
@@ -266,13 +287,21 @@ export function PhaseComparisonSection({
       {key === null ? (
         <Columns
           a={<MissingPhases side={0} state={phasesA} />}
-          b={<MissingPhases side={1} state={phasesB} />}
+          b={sameRun ? <span /> : <MissingPhases side={1} state={phasesB} />}
         />
       ) : shown === null ? (
         <StatusLine>Comparing phases …</StatusLine>
-      ) : "error" in shown ? (
-        <ErrorMessage onRetry={() => setAttempt((n) => n + 1)}>
-          {shown.error}
+      ) : "error" in shown || shown.comparison.pairs === null ? (
+        // Try again goes back to "Comparing phases …", so a retry that fails the same way
+        // still shows it was tried (§2 feedback). No pairs means the backend found a run
+        // without phases although this page had them: they changed in between.
+        <ErrorMessage
+          onRetry={() => {
+            setLoaded(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          {"error" in shown ? shown.error : PHASES_CHANGED}
         </ErrorMessage>
       ) : (
         <PhaseRows comparison={shown.comparison} onChoose={choose} />

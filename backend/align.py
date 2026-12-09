@@ -106,15 +106,31 @@ def compare_steps(steps_a: list[dict], steps_b: list[dict]) -> dict:
     return {"pairs": pairs, "first_divergence": find_first_divergence(pairs)}
 
 
+def path_parts(path: str) -> list[str]:
+    """A file path's parts, without "." parts, empty parts and a leading "/" or "./", so the
+    model's ways of writing one file ("./src/a.py", "src//a.py") give the same parts."""
+    return [part for part in path.strip().split("/") if part not in ("", ".")]
+
+
+def same_file(a: str, b: str) -> bool:
+    """Whether two paths a phase names are the same file: the same parts, or the shorter path's
+    parts end the longer one's, whole parts only. The model may write a path from the repo root
+    in one run ("astropy/io/fits.py") and from the container's ("/testbed/astropy/io/fits.py")
+    in the other. "fits.py" is the same file as "astropy/io/fits.py", but "s.py" isn't."""
+    parts_a, parts_b = path_parts(a), path_parts(b)
+    shorter, longer = sorted((parts_a, parts_b), key=len)
+    return bool(shorter) and longer[len(longer) - len(shorter) :] == shorter
+
+
 def phases_match(a: dict, b: dict) -> bool:
     """Whether two phases (phases.check_phases) do the same work, so that they pair up in the
-    phase comparison (#63): the same kind, and at least one file both work on. When either
-    phase names no files, its kind alone decides."""
+    phase comparison (#63): the same kind, and at least one file both work on (same_file).
+    When either phase names no files, its kind alone decides."""
     if a["kind"] != b["kind"]:
         return False
     if not a["files"] or not b["files"]:
         return True
-    return not set(a["files"]).isdisjoint(b["files"])
+    return any(same_file(x, y) for x in a["files"] for y in b["files"])
 
 
 def longest_matching(

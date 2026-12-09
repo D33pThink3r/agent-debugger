@@ -34,6 +34,20 @@
   background-color: var(--mosaic-color-hover);
 }
 
+/* The card's lines, as spans (a button holds no blocks): stacked with the cards' small gap. */
+.phaseBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xxs);
+}
+
+/* An icon beside its words: the kind and the phase's title, and "Go to step 5". */
+.phaseTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
 /* "Go to step 5": what choosing the card does, in the muted ink, so the coral stays the
    divergence's (comparison decision 7). Hover brings it to the text colour. */
 .go {

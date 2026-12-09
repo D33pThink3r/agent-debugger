@@ -182,6 +182,16 @@ def get_run(run_id: int) -> dict | None:
     return {**run, "steps": steps}
 
 
+def get_instance_id(run_id: int) -> str | None:
+    """Return a run's task (instance_id), or None if the run doesn't exist. Without its steps,
+    for a check that only needs to know which task a run is of."""
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT instance_id FROM runs WHERE id = %s", (run_id,)
+        ).fetchone()
+    return None if row is None else row["instance_id"]
+
+
 def get_steps(run_id: int) -> list[dict]:
     """Return a stored run's steps in order, as get_run returns them: none if the run
     doesn't exist."""

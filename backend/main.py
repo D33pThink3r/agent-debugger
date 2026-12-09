@@ -710,7 +710,13 @@ def compare_run_phases(a: RunIdQuery, b: RunIdQuery):
 
     404 if either run doesn't exist, 422 if they are runs of different tasks.
     """
-    find_runs_of_one_task(a, b)
+    with database_errors():
+        # Only the runs' tasks, not their steps: the phases are all this compares.
+        tasks = [db.get_instance_id(run_id) for run_id in (a, b)]
+    if None in tasks:
+        raise HTTPException(status_code=404, detail=RUN_NOT_FOUND_MESSAGE)
+    if tasks[0] != tasks[1]:
+        raise HTTPException(status_code=422, detail=DIFFERENT_TASKS_MESSAGE)
     with database_errors():
         found = [db.get_phases(run_id, PHASES_STALE_AFTER) for run_id in (a, b)]
     phases_a, phases_b = (None if stored is None else stored["phases"] for stored in found)

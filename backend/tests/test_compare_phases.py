@@ -25,10 +25,14 @@ def stored_phase(kind: str, first_step: int, *files: str) -> dict:
 
 
 @pytest.fixture
-def phases(monkeypatch: pytest.MonkeyPatch) -> dict[int, list[dict] | None]:
+def phases(monkeypatch: pytest.MonkeyPatch, runs) -> dict[int, list[dict] | None]:
     """Stand in for db.get_phases: each run's stored phases by run id, or None for a search
-    that found none yet. A run that isn't here never had a search. Tests store theirs."""
+    that found none yet. A run that isn't here never had a search. Tests store theirs. Also
+    stands in for db.get_instance_id, from the runs the tests store."""
     stored: dict[int, list[dict] | None] = {}
+    monkeypatch.setattr(
+        db, "get_instance_id", lambda run_id: runs[run_id]["instance_id"] if run_id in runs else None
+    )
 
     def fake_get_phases(run_id: int, stale_after) -> dict | None:
         if run_id not in stored:
@@ -100,3 +104,15 @@ def test_runs_of_different_tasks_are_422(runs, phases):
 
     assert response.status_code == 422
     assert response.json() == {"detail": main.DIFFERENT_TASKS_MESSAGE}
+
+
+def test_the_steps_are_not_read(runs, phases, monkeypatch):
+    runs[1] = stored_run(1, "task-1", "submit")
+    runs[2] = stored_run(2, "task-1", "submit")
+
+    def no_steps(run_id: int):
+        raise AssertionError("The phase comparison read a run's steps")
+
+    monkeypatch.setattr(db, "get_run", no_steps)
+
+    assert compare_phases(a=1, b=2).status_code == 200

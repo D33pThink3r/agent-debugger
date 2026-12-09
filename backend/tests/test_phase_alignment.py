@@ -1,6 +1,8 @@
 """The alignment of two runs' phases (#63): phases_match and compare_phases in align.py."""
 
-from align import compare_phases, phases_match
+import pytest
+
+from align import compare_phases, phases_match, same_file
 
 
 def phase(kind: str, *files: str) -> dict:
@@ -29,6 +31,40 @@ def test_kind_alone_decides_when_a_phase_has_no_files():
     assert phases_match(phase("verify"), phase("verify"))
     assert phases_match(phase("verify"), phase("verify", "tests/test_a.py"))
     assert not phases_match(phase("verify"), phase("wrap_up"))
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("astropy/io/fits.py", "astropy/io/fits.py"),
+        ("/testbed/astropy/io/fits.py", "astropy/io/fits.py"),
+        ("./astropy/io/fits.py", "astropy//io/fits.py"),
+        ("fits.py", "/testbed/astropy/io/fits.py"),
+    ],
+)
+def test_the_same_file_written_two_ways_is_the_same_file(a, b):
+    assert same_file(a, b)
+    assert same_file(b, a)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("astropy/io/fits.py", "astropy/io/ascii.py"),
+        ("s.py", "astropy/io/fits.py"),  # whole parts only
+        ("io/fits.py", "astropy/other/fits.py"),
+        ("", "fits.py"),
+    ],
+)
+def test_different_files_are_not_the_same_file(a, b):
+    assert not same_file(a, b)
+
+
+def test_phases_match_on_a_file_written_from_another_root():
+    assert phases_match(
+        phase("change", "/testbed/astropy/io/fits.py"),
+        phase("change", "astropy/io/fits.py"),
+    )
 
 
 def test_runs_with_matching_phases_have_no_first_divergence():

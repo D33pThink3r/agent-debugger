@@ -85,7 +85,7 @@ The first place where two aligned runs of the same task stop doing the same thin
 _Avoid_: Fork point, split, first difference
 
 **Matching phases**:
-Two phases, one from each of two runs of the same task, that count as doing the same work when their phases are aligned: the same kind, and at least one file both work on. When either names no files, the kind alone decides. Found by a rule, with no AI model asked, although the phases themselves come from one.
+Two phases, one from each of two runs of the same task, that count as doing the same work when their phases are aligned: the same kind, and at least one file both work on. Two paths name the same file when one ends with the other, whole parts only, since the model may write a path from the repo's root in one run and from the container's in the other (`/testbed/astropy/io/fits.py` and `astropy/io/fits.py`). When either names no files, the kind alone decides. Found by a rule, with no AI model asked, although the phases themselves come from one.
 _Avoid_: Same phase, equal phases
 
 **AEN (agent execution node)**:
