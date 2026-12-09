@@ -14,7 +14,6 @@ import {
   SimpleGrid,
   Stack,
   Text,
-  Title,
   useMantineTheme,
 } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
@@ -25,7 +24,7 @@ import {
 import { AenCard } from "./AenCard";
 import { getTaskSummary } from "./aens";
 import type { Comparison, Run, Step, StepPair } from "./api";
-import { useLocation } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { ComparedFullContent } from "./ComparedFullContent";
 import {
   Columns,
@@ -42,12 +41,11 @@ import {
   getRunName,
   isDifference,
   RUN_SIDES,
-  type ChooseStep,
   type RunSide,
 } from "./comparison";
 import { useMotion } from "./hooks";
+import { readCompareStep } from "./routes";
 import { Panel } from "./RunOverview";
-import { PhaseComparisonSection } from "./PhaseComparison";
 import { OpenRunLink, RunMark, RunResultLine } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
 import { plural } from "./text";
@@ -139,6 +137,21 @@ export function EmptyComparison() {
           minHeight={COMPARISON.rowEstimate}
         />
       ))}
+    </Stack>
+  );
+}
+
+// Both runs are of one task: its name and title once, over both columns, under the page's
+// title and dropdowns (ComparePage), on both of the comparison's views.
+export function TaskHeading({ run }: { run: Run }) {
+  return (
+    <Stack gap="xxs">
+      <Text ff="monospace" style={WRAP}>
+        {run.instance_id}
+      </Text>
+      <Text size="sm" c="dimmed">
+        {getTaskSummary(run.task)}
+      </Text>
     </Stack>
   );
 }
@@ -255,14 +268,20 @@ export function ComparisonView({
     if (divergence !== null) jumpTo(divergence);
   }
 
-  // Choosing a phase, or an analysis's off-track link: the row with that run's step. Phases
-  // count steps from 1, positions from 0.
-  const jumpToStep: ChooseStep = (side, step) => {
-    const index = findStepRow(pairs, side, step - 1);
-    if (index === -1) return false;
-    jumpTo(pairs[index]);
-    return true;
-  };
+  // The phases view opens this view at a run's step (?run=B&step=12, #63): its row, with the
+  // focus on it, on every such address, also after a reload. Steps count from 1, positions
+  // from 0; a step the run doesn't have opens the view at its top.
+  const [searchParams] = useSearchParams();
+  const askedStep = readCompareStep(searchParams);
+  const askedSide = askedStep?.side;
+  const askedNumber = askedStep?.step;
+  useEffect(() => {
+    if (askedSide === undefined || askedNumber === undefined) return;
+    const index = findStepRow(pairs, askedSide, askedNumber - 1);
+    if (index !== -1) jumpTo(pairs[index]);
+    // jumpTo only sets state; a new address is what asks for a new jump.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locationKey, askedSide, askedNumber, pairs]);
 
   function getStep(pair: StepPair, side: RunSide): Step | null {
     const position = getPairPosition(pair, side);
@@ -288,16 +307,7 @@ export function ComparisonView({
   return (
     <Stack gap="sm">
       <Stack ref={overview.ref} gap="lg">
-        {/* Both runs are of one task: its name and title once, over both columns, under
-            the page's title and dropdowns (ComparePage). */}
-        <Stack gap="xxs">
-          <Text ff="monospace" style={WRAP}>
-            {runs[0].instance_id}
-          </Text>
-          <Text size="sm" c="dimmed">
-            {getTaskSummary(runs[0].task)}
-          </Text>
-        </Stack>
+        <TaskHeading run={runs[0]} />
 
         <SimpleGrid {...SIDE_BY_SIDE}>
           <Panel title="First divergence">
@@ -327,12 +337,7 @@ export function ComparisonView({
           </Panel>
         </SimpleGrid>
 
-        <PhaseComparisonSection runs={runs} onChoose={jumpToStep} />
-
         <Stack gap="sm">
-          <Title order={2} fz="h3">
-            Steps
-          </Title>
           <SegmentedControl
             aria-label="Show rows"
             data={PAIR_FILTERS}

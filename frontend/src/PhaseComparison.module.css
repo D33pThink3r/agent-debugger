@@ -19,7 +19,11 @@
    read as one comparison (§2 consistency). It is a button: hover tints it, and keyboard focus
    keeps Mantine's focus ring (UnstyledButton), so focus never relies on the tint (§1). */
 .phase {
-  display: block;
+  /* A column from the top: a button centres its content vertically by default, which put a
+     shorter card's text lower than its neighbour's. */
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
   width: 100%;
   height: 100%;
   padding: var(--mantine-spacing-md);

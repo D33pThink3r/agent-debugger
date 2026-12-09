@@ -119,7 +119,11 @@ export default function App() {
           {/* A page with the run sidebar is listed in RunSidebar.tsx. */}
           <Route path={ROUTES.run} element={<RunPage route="run" />} />
           <Route path={ROUTES.graph} element={<RunPage route="graph" />} />
-          <Route path={ROUTES.compare} element={<ComparePage />} />
+          <Route path={ROUTES.compare} element={<ComparePage view="steps" />} />
+          <Route
+            path={ROUTES.comparePhases}
+            element={<ComparePage view="phases" />}
+          />
           <Route path={ROUTES.login} element={<LoginPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

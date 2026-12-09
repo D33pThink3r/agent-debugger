@@ -9,7 +9,7 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { IconArrowDown } from "@tabler/icons-react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { AnalysisSummary } from "./AnalysisSummary";
 import {
   comparePhases,
@@ -38,12 +38,13 @@ import {
   Mark,
   MissingItem,
 } from "./ComparisonParts";
+import { TaskHeading } from "./ComparisonView";
 import { ErrorMessage } from "./ErrorMessage";
 import { useReturnState } from "./loginReturn";
 import { PHASE_ICONS } from "./phaseKinds";
 import PhasesPanel from "./PhasesPanel";
 import { ConfirmFirst } from "./Popup";
-import { ROUTES } from "./routes";
+import { compareStepPath, ROUTES } from "./routes";
 import { StatusLine } from "./StatusLine";
 import { FIND_PHASES_COST, FIND_PHASES_QUESTION } from "./text";
 import { useAnalysis, type AnalysisState } from "./useAnalysis";
@@ -391,6 +392,27 @@ function PhaseRows({
           );
         })}
       </ol>
+    </Stack>
+  );
+}
+
+// The comparison's phases view (/compare/A/B/phases): the task, then the two runs lined up by
+// their phases. Choosing a phase, or an analysis's off-track link, opens the steps view at that
+// run's step (?run=B&step=12), with the focus on its row, as the graph page opens the run
+// screen at its step. A step the run doesn't have stays here and says so.
+export function PhasesView({ runs }: { runs: Run[] }) {
+  const navigate = useNavigate();
+  const choose: ChooseStep = (side, step) => {
+    const hasStep = runs[side].steps.some((s) => s.position === step - 1);
+    if (hasStep) {
+      void navigate(compareStepPath(runs[0].id, runs[1].id, side, step));
+    }
+    return hasStep;
+  };
+  return (
+    <Stack gap="lg">
+      <TaskHeading run={runs[0]} />
+      <PhaseComparisonSection runs={runs} onChoose={choose} />
     </Stack>
   );
 }

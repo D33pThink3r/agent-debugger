@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   comparePath,
+  compareStepPath,
+  compareViewPath,
   getChosenRuns,
   getPageRuns,
+  matchCompareView,
   matchRunRoute,
+  readCompareStep,
   readStep,
   runRoutePath,
   withStep,
@@ -21,6 +25,48 @@ describe("comparePath", () => {
   });
 });
 
+describe("compareViewPath and matchCompareView", () => {
+  it("adds /phases for the phases view, and not for the steps view", () => {
+    expect(compareViewPath("phases", 3, 17)).toBe("/compare/3/17/phases");
+    expect(compareViewPath("steps", 3, 17)).toBe("/compare/3/17");
+  });
+
+  it("is the comparison being chosen while it has fewer than two runs", () => {
+    expect(compareViewPath("phases", 3)).toBe("/compare/3");
+    expect(compareViewPath("phases")).toBe("/compare");
+  });
+
+  it("reads the view from the address", () => {
+    expect(matchCompareView("/compare/3/17/phases")).toBe("phases");
+    expect(matchCompareView("/compare/3/17")).toBe("steps");
+    expect(matchCompareView("/compare")).toBe("steps");
+    expect(matchCompareView("/runs/3")).toBe("steps");
+  });
+});
+
+describe("compareStepPath and readCompareStep", () => {
+  it("opens the steps view at a run's step, the run by its letter", () => {
+    expect(compareStepPath(3, 17, 1, 12)).toBe("/compare/3/17?run=B&step=12");
+    expect(compareStepPath(3, 17, 0, 1)).toBe("/compare/3/17?run=A&step=1");
+  });
+
+  it("reads the run and step back", () => {
+    const read = (query: string) => readCompareStep(new URLSearchParams(query));
+    expect(read("run=B&step=12")).toEqual({ side: 1, step: 12 });
+    expect(read("run=A&step=1")).toEqual({ side: 0, step: 1 });
+  });
+
+  it("is null without a valid run letter and a step from 1", () => {
+    const read = (query: string) => readCompareStep(new URLSearchParams(query));
+    expect(read("")).toBeNull();
+    expect(read("step=12")).toBeNull();
+    expect(read("run=C&step=12")).toBeNull();
+    expect(read("run=a&step=12")).toBeNull();
+    expect(read("run=B&step=0")).toBeNull();
+    expect(read("run=B&step=1e1")).toBeNull();
+  });
+});
+
 describe("getChosenRuns", () => {
   it("is the runs a comparison's address holds, in order", () => {
     expect(getChosenRuns({})).toEqual([]);
@@ -34,6 +80,13 @@ describe("getChosenRuns", () => {
 });
 
 describe("getPageRuns", () => {
+  it("finds both runs on the phases view too, for the run sidebar", () => {
+    expect(getPageRuns("/compare/3/17/phases")).toEqual({
+      runs: [3, 17],
+      comparison: true,
+    });
+  });
+
   it("is the run of a run page and of its graph page", () => {
     expect(getPageRuns("/runs/5")).toEqual({ runs: [5], comparison: false });
     expect(getPageRuns(runRoutePath("graph", 5))).toEqual({

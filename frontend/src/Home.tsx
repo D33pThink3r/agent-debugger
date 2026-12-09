@@ -117,9 +117,10 @@ export default function Home() {
             drawing={<ComparisonDrawing />}
             wide
           >
-            Put two runs of one task side by side. Their phases line up by kind
-            and by the files they work on, and the first row where they part is
-            marked. Choose a phase to bring that run's steps to it.
+            Put two runs of one task side by side, step by step or phase by
+            phase. Their phases line up by kind and by the files they work on,
+            and the first row where they part is marked. Choose a phase to open
+            that run's steps there.
           </Feature>
         </section>
       </Stack>
