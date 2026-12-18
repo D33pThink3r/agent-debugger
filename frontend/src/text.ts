@@ -61,6 +61,13 @@ export const RUN_SOURCES: Record<
   file: { label: "Run file", inSentence: "run-file" },
 };
 
+// Under the upload's drop zone. Reading runs needs no login (design-principles.md, "Only
+// changes need a login"), so whatever is uploaded becomes public, and a Claude Code
+// transcript holds a person's own prompts, files and command output (§2 error prevention:
+// say it before the upload, not after).
+export const UPLOAD_PRIVACY_NOTE =
+  "Anyone can read imported runs without logging in. Don't upload a transcript or run file that holds secrets or private code.";
+
 // The app's name, in the navbar.
 export const APP_NAME = "Agent Run Debugger";
 

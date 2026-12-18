@@ -6,7 +6,12 @@ import { ErrorIcon, ErrorMessage } from "./ErrorMessage";
 import { FileDropZone } from "./FileDropZone";
 import { OpenRunLink, RunRegion } from "./RunTableParts";
 import { StatusLine } from "./StatusLine";
-import { BACKEND_DOWN_HINT, LOGIN_ENDED_HINT, plural } from "./text";
+import {
+  BACKEND_DOWN_HINT,
+  LOGIN_ENDED_HINT,
+  plural,
+  UPLOAD_PRIVACY_NOTE,
+} from "./text";
 import {
   ERROR_TEXT_COLOR,
   ICON,
@@ -141,7 +146,13 @@ export function RunUpload({ onImported }: RunUploadProps) {
     // More space between the dropzone and the results than inside the results, so the status
     // line reads as part of the list it describes (§2 Gestalt grouping), as in the run library.
     <Stack gap="lg">
-      <FileDropZone onFiles={handleFiles} />
+      {/* The note sits with the drop zone it is about (§2 Gestalt proximity). */}
+      <Stack gap="xs">
+        <FileDropZone onFiles={handleFiles} />
+        <Text size="sm" c="dimmed">
+          {UPLOAD_PRIVACY_NOTE}
+        </Text>
+      </Stack>
 
       <Stack gap="sm">
         <StatusLine>{items.length > 0 && describeUpload(items)}</StatusLine>
