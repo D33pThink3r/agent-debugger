@@ -57,57 +57,18 @@ Open a failed run, and within a few clicks Mosaic answers four questions, each w
 
 ## NLP: the error-cascade detector
 
-*Designed and built by Can Yörükçüoğlu (issue #26). Code: [`backend/cascade.py`](backend/cascade.py). Design decisions: "Error cascade decisions (#26)" in [`docs/design-principles.md`](docs/design-principles.md).*
+A failing agent often hits the **same error again and again**, with other steps in between, and never fixes it. Existing tools only count failures in a row. Mosaic compares the error messages themselves ([`backend/cascade.py`](backend/cascade.py)), in two local, deterministic steps:
 
-**The problem it solves.** A failing agent often hits the *same* error again and again, with successful steps in between, and never fixes it. Existing tools miss this: [trajlens](https://github.com/vipul21435/trajlens), for example, calls a cascade "four or more *consecutive* failed steps" and never compares the error messages. Mosaic compares **the errors themselves**, so it finds an error that comes back at Steps 1, 29, 32 and 41, and keeps different errors apart even when their text looks alike.
+1. **Information extraction:** from each failed step, take the key error line, its type (e.g. `ImportError`) and its *identity*: quoted names, URL, HTTP status, file paths, test id, and the function that raised it.
+2. **Text similarity:** turn the key error lines into vectors of character 3- to 5-gram counts and compare them by cosine similarity.
 
-### How it works
+Failures join one chain only with the same type, the same identity and a similarity of at least 0.6. That way `No module named 'numpy'` and `'pandas'` stay apart even though their text is alike. This approach was chosen over TF-IDF, sentence embeddings and an LLM, which would blur the names that tell errors apart, or be slow and non-deterministic.
 
-The detector runs in two local, deterministic steps:
-
-**1. Information extraction.** From each failed step's output, it takes:
-- the **key error line**: pytest's last `FAILED test - message` line, otherwise a traceback's final exception line, otherwise a "not found" line;
-- the **error type**, e.g. `ImportError` or `requests.exceptions.HTTPError`;
-- the error's **identity**, the fields that say *which thing* failed: quoted names, HTTP status, URL (without its query), file paths, the missing file or command, the test id, and the file and function that raised it.
-
-Parts that change between runs of the same failing command (memory addresses, temporary directories, long numbers) are normalised first.
-
-**2. Text similarity.** Key error lines are turned into vectors of **character 3- to 5-gram counts** (scikit-learn `CountVectorizer`, `char_wb`) and compared by **cosine similarity**. Character n-grams tolerate a changed line number or slightly different wording, where whole words would not.
-
-**Matching rule.** A failure joins a chain only when it has the **same error type**, the **same identity** (compared exactly) and a **similarity of at least 0.6** with the chain's *first* failure. Comparing against the first failure, not the latest, keeps a chain from drifting. A chain needs at least 3 failures: one retry is normal, two repeats mean the agent never fixed it.
-
-```
-"ModuleNotFoundError: No module named 'numpy'"   ┐ similar text (~0.7),
-"ModuleNotFoundError: No module named 'pandas'"  ┘ different identity → kept apart
-
-"HTTPError: 403 Client Error: Forbidden for url: https://api.x/y"   ┐ same type, identity
-… same error at Steps 29, 32 and 41 …                               ┘ and text → one cascade
-```
-
-The resulting flag quotes the evidence: *"The error first seen at Step 1 came back at Steps 29, 32 and 41: …"*.
-
-### Design choices
-
-| Option considered | Why not |
-|---|---|
-| **TF-IDF** | An IDF fitted on a run's own failures lets an unrelated failure change a pair's score. Plain counts depend only on the two lines being compared |
-| **Sentence embeddings** | They lowercase and blur exactly the names that tell errors apart (`'numpy'` vs `'pandas'`), and need more memory |
-| **An LLM** | Slow, rate-limited, not deterministic, and it sends logs to an outside service |
-| **Log templates (e.g. Drain)** | They group `No module named <*>` across modules, the opposite of what is needed |
-
-The guiding principle is **precision over recall**: a wrong flag costs more trust than a missed one, so the detector abstains when unsure. An error with no identity matches nothing.
-
-### Performance
-
-Every regular expression starts only at a line or token start, and output lines are cut to 1,000 characters first, so a step is read in **linear time**. This cut the worst case from **36 seconds to milliseconds** (for example, on 100 KB of a single token), which matters because flags are recomputed on every request.
-
-### Results
-
-Checked on **200 nebius runs**: 631 key error lines, **32 error cascades in 25 runs, linking 363 steps, 214 of which no other flag covered**. On review, every chain was one recurring error. (This is an author review, not a labelled evaluation.)
+**Results:** on 200 runs, the detector found 32 cascades linking 363 steps, 214 of which no other flag caught. Linear-time extraction cut the worst case from 36 seconds to milliseconds.
 
 ## Comparing runs by phases
 
-*Also built by Can (issue #63), code in [`backend/align.py`](backend/align.py).* Two runs' AI phases are lined up at `/compare/<A>/<B>/phases`, without a new AI request. Two phases match when they have the same kind and share a file. Because that match is not an equality, a **longest-common-subsequence** alignment pairs them, and the page marks the **first phase divergence**. In the worked example, the runs part at Phase 2: the solved run starts changing code while the failed one is still reproducing the bug.
+Two runs' AI phases are lined up side by side without a new AI request. Phases match when they have the same kind and share a file, a **longest-common-subsequence** alignment pairs them, and the page marks the **first phase divergence**.
 
 ## Worked example
 
@@ -125,11 +86,9 @@ Task `ppizarror__pygame-menu-357` asks the agent to stop a `RangeSlider` asserti
 
 ## Team
 
-| Member | Main contributions |
-|---|---|
-| **Can Yörükçüoğlu** | NLP error-cascade detector (#26); comparison by phases (#63); failure-flag framework with stored verdicts (#22); reverted-edit detector (#25); file-state panel (#16); step-card design and card variants (#1, #8–#12); first graph (#15) |
-| **Yiğit Uyanık** | Data path: nebius and SWE-chat importers, run library, debugger evidence (patch, hidden tests, reference fix, outcome summary), alignment and comparison API, rejected-edit and path-not-found detectors |
-| **Demir Aydınoğlu** | Repository setup and design principles, run screen and timeline, deployment, login, graph page, comparison view, and the AI features (Swiss AI client, phases, cluster graph, AI concerns and analysis) |
+- **Can Yörükçüoğlu:** NLP error-cascade detector, comparison by phases, failure flags, step cards
+- **Yiğit Uyanık:** data import, debugger evidence, run comparison API
+- **Demir Aydınoğlu:** run screen and timeline, deployment, AI features and cluster graph
 
 ---
 
