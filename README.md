@@ -31,7 +31,7 @@ No account is needed to browse runs. API documentation: [be.mosaic.ivia.isginf.c
 
 Claude Code records every session as a transcript in `~/.claude/projects/<project>/<session-id>.jsonl`. Upload one under **Import runs → Upload files**, and Mosaic shows that session like any other run: step by step, with its timeline, failure flags (including the NLP error-cascade detector) and comparison. In the file dialog, press **Cmd+Shift+G** and type `~/.claude/projects` to reach the hidden folder.
 
-> **Note:** this feature is on `main` here and is being reviewed by the team before it reaches the live app. To try it now, run Mosaic locally (see [Local development](#local-development)). On the live app, anyone can read uploaded runs without logging in, so don't upload transcripts that contain secrets or private code.
+> **Note:** uploading needs a login with the team's login key. On the [live app](https://mosaic.ivia.isginf.ch), anyone can read uploaded runs without logging in, so don't upload transcripts that contain secrets or private code.
 
 ## The problem
 
