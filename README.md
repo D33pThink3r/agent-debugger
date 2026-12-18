@@ -2,9 +2,30 @@
 
 **A web-based debugger for coding-agent runs.** Mosaic imports recorded runs of coding agents (such as SWE-agent or Claude Code), replays them step by step, flags the steps where things went wrong, and shows *why* a run failed, with evidence you can click.
 
-- **Live app:** https://mosaic.ivia.isginf.ch
-- **API documentation:** https://be.mosaic.ivia.isginf.ch/docs
-- Team project (A5, "Agent Run Debugger") for *Fundamentals of Web Engineering*, ETH Zürich, 2026.
+### 👉 Try it live: **[mosaic.ivia.isginf.ch](https://mosaic.ivia.isginf.ch)**
+
+No account is needed to browse runs. API documentation: [be.mosaic.ivia.isginf.ch/docs](https://be.mosaic.ivia.isginf.ch/docs).
+
+*Team project (A5, "Agent Run Debugger") for Fundamentals of Web Engineering, ETH Zürich, 2026.*
+
+## Quick start: how to use it
+
+**1. Open a run.** Go to the **[run library](https://mosaic.ivia.isginf.ch/runs)** and click any run. A good first one is **[run 13](https://mosaic.ivia.isginf.ch/runs/13)**, a failed SWE-agent run of 36 steps (the worked example below).
+
+**2. Read the run.** The run screen shows one step as a large card in the centre, with its neighbours at the sides.
+- Move through the steps with the **← / → arrow keys**, or by clicking or dragging the **timeline** below the cards. Green segments are successful steps, red ones errors, and flags mark suspicious steps.
+- Click **Start here** to jump straight to the step that wrote the code in the agent's final patch.
+- Use **Next flag / Previous flag** to go through the problems Mosaic found. The **Flags** panel explains each one with its evidence, e.g. *"The error first seen at Step 1 came back at Steps 29, 32 and 41"*.
+- Click **Full content** on a card to see a step's whole command and output.
+- The address keeps the step (`?step=N`), so you can copy the link to share exactly what you're looking at.
+
+**3. See why it failed.** For benchmark runs, the evidence sections show which hidden test failed, which hunk of the patch came from which step, and how far that change was from the correct fix.
+
+**4. See the big picture.** Open the **Graph** page of a run to see it grouped into phases (explore, reproduce, change, verify), with loops and returns to earlier work.
+
+**5. Compare two runs.** Open **[Comparison](https://mosaic.ivia.isginf.ch/compare)** in the navbar and pick two runs of the same task, or open **[run 13 vs. run 14](https://mosaic.ivia.isginf.ch/compare/13/14)** directly: the failed run next to a solved one. **Jump to divergence** shows where they first went different ways, and the **Phases** view compares them phase by phase.
+
+> **Importing new runs, confirming or rejecting flags, and AI features** (phases, "Where should I look?", AI analysis) need a login with the team's demo key. Browsing the runs already imported, and every rule-based flag, works without one.
 
 ## The problem
 
