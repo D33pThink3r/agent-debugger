@@ -10,7 +10,9 @@ NEBIUS = {"nebius_row": 3, "swe_chat_session": None, "claude_code_transcript": F
 SWE_CHAT = {
     "nebius_row": None, "swe_chat_session": "s-1", "claude_code_transcript": False, "score": 72.0
 }
-FILE = {"nebius_row": None, "swe_chat_session": None, "claude_code_transcript": False, "score": None}
+FILE = {
+    "nebius_row": None, "swe_chat_session": None, "claude_code_transcript": False, "score": None
+}
 
 
 def summary(run_id: int, columns: dict) -> dict:

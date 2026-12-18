@@ -32,21 +32,21 @@ ARTIFACT_COLUMNS: dict[ArtifactName, tuple[str, str]] = {
 READABLE: frozenset[Availability] = frozenset({"present", "truncated"})
 
 
-# Sources whose runs have no final patch, evaluation log or hidden tests: SWE-chat sessions
-# and Claude Code transcripts.
-NO_HIDDEN_TESTS_SOURCES = frozenset({"swe-chat", "claude-code"})
+# Sources whose runs are Claude Code transcripts (from SWE-chat or uploaded): they never have a
+# final patch or an evaluation log, so no hidden tests either.
+TRANSCRIPT_SOURCES = frozenset({"swe-chat", "claude-code"})
 
 
 def get_availability(run: dict, source: str, name: ArtifactName) -> Availability:
     """Whether an artifact of a stored run (db.get_artifact_columns) can be read:
 
     - not_fetched: a dataset run imported before outcomes were stored; refresh it.
-    - missing: fetched, but the run has none. Always for NO_HIDDEN_TESTS_SOURCES.
+    - missing: fetched, but the run has none. Always for TRANSCRIPT_SOURCES.
     - empty: fetched, but only whitespace.
     - truncated: fetched, but Hugging Face cut it short: only its start is stored.
     - present: fetched whole.
     """
-    if source in NO_HIDDEN_TESTS_SOURCES:
+    if source in TRANSCRIPT_SOURCES:
         return "missing"
     if source == "nebius" and run["outcome_fetched_at"] is None:
         return "not_fetched"

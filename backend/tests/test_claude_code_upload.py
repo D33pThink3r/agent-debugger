@@ -32,7 +32,17 @@ def saved(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     """Stand in for db.save_run: each saved run gets the next id, 1 first."""
     runs: list[dict] = []
 
-    def fake_save_run(nebius_row, run, task, steps, *, claude_code_transcript=False, artifacts=None):
+    def fake_save_run(
+        nebius_row,
+        run,
+        task,
+        steps,
+        *,
+        swe_chat_session=None,
+        claude_code_transcript=False,
+        score=None,
+        artifacts=None,
+    ):
         runs.append(
             {
                 "nebius_row": nebius_row,
