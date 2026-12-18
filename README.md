@@ -27,6 +27,12 @@ No account is needed to browse runs. API documentation: [be.mosaic.ivia.isginf.c
 
 > **Importing new runs, confirming or rejecting flags, and AI features** (phases, "Where should I look?", AI analysis) need a login with the team's demo key. Browsing the runs already imported, and every rule-based flag, works without one.
 
+## Debug your own Claude Code sessions
+
+Claude Code records every session as a transcript in `~/.claude/projects/<project>/<session-id>.jsonl`. Upload one under **Import runs → Upload files**, and Mosaic shows that session like any other run: step by step, with its timeline, failure flags (including the NLP error-cascade detector) and comparison. In the file dialog, press **Cmd+Shift+G** and type `~/.claude/projects` to reach the hidden folder.
+
+> **Note:** this feature is on `main` here and is being reviewed by the team before it reaches the live app. To try it now, run Mosaic locally (see [Local development](#local-development)). On the live app, anyone can read uploaded runs without logging in, so don't upload transcripts that contain secrets or private code.
+
 ## The problem
 
 Coding agents are evaluated on benchmarks like SWE-bench: the agent gets a GitHub issue, explores a repository, edits files and submits a patch, which hidden tests then judge. One run easily spans dozens to hundreds of steps of reasoning, shell commands, tool calls and edits. When it fails, the raw log shows *what* the agent did, but not *which step mattered*: a command can succeed while editing the wrong code, and an agent can hit errors, recover and still solve the task. Today, finding the culprit means scrolling through raw JSON.
@@ -46,7 +52,7 @@ Open a failed run, and within a few clicks Mosaic answers four questions, each w
 
 | Feature | What it does |
 |---|---|
-| **Import** | Runs from [nebius/SWE-agent-trajectories](https://huggingface.co/datasets/nebius/SWE-agent-trajectories) (80,036 SWE-agent runs), Claude Code sessions from [SALT-NLP/SWE-chat](https://huggingface.co/datasets/SALT-NLP/SWE-chat), and uploaded run files, all mapped onto one schema |
+| **Import** | Runs from [nebius/SWE-agent-trajectories](https://huggingface.co/datasets/nebius/SWE-agent-trajectories) (80,036 SWE-agent runs), Claude Code sessions from [SALT-NLP/SWE-chat](https://huggingface.co/datasets/SALT-NLP/SWE-chat), uploaded run files, and **your own Claude Code transcripts** (`.jsonl`), all mapped onto one schema |
 | **Run screen and timeline** | One step at a time as a large card (edits with word-level diffs, commands with highlighted key lines, tool calls with their arguments), a timeline coloured by result, keyboard navigation, and shareable `?step=N` links |
 | **Failure flags** | Four rule-based detectors: **error cascades** (NLP, below), rejected edits, path not found, and reverted edits. Flags that several sources agree on are merged and ranked first, and each can be confirmed or rejected |
 | **AI phases and cluster graph** | An LLM on the Swiss AI inference service (CSCS) splits a run into phases (explore, reproduce, change, verify), marks loops and returns, and raises concerns, always labelled as the AI's |
