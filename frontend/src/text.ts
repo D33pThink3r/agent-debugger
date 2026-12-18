@@ -49,7 +49,7 @@ export function formatScore(score: number): string {
 }
 
 // Where a run came from: its name in a control or a column (label), and inside a sentence
-// such as "2 uploaded runs" (inSentence). The import popup's dataset switch uses the same
+// such as "2 run-file runs" (inSentence). The import popup's dataset switch uses the same
 // names, so a run is called what it was called when it was imported.
 export const RUN_SOURCES: Record<
   RunSource,
@@ -58,7 +58,7 @@ export const RUN_SOURCES: Record<
   nebius: { label: "nebius", inSentence: "nebius" },
   "swe-chat": { label: "SWE-chat", inSentence: "SWE-chat" },
   "claude-code": { label: "Claude Code", inSentence: "Claude Code" },
-  file: { label: "Uploaded", inSentence: "uploaded" },
+  file: { label: "Run file", inSentence: "run-file" },
 };
 
 // The app's name, in the navbar.

@@ -75,7 +75,7 @@ function matchesFilter(
 }
 
 // The line above the table: "4 runs", "1 solved run", "2 failed SWE-chat runs",
-// "No uploaded runs" or "No runs yet".
+// "No run-file runs" or "No runs yet".
 function describeRuns(
   shown: number,
   total: number,

@@ -65,11 +65,11 @@ export function FileDropZone({ onFiles }: FileDropZoneProps) {
               may only hold inline content. */}
           <IconFileUpload {...DROP_ICON} className={classes.icon} aria-hidden />
           <Text span fw={WEIGHT.medium}>
-            Drop files here, or choose files
+            Drop files here, or choose them
           </Text>
           <Text span size="sm" c="dimmed">
-            Run files (.json) or Claude Code transcripts (.jsonl), one run per
-            file
+            Run files (.json) or Claude Code transcripts (.jsonl, in
+            ~/.claude/projects), one run per file
           </Text>
         </UnstyledButton>
       )}

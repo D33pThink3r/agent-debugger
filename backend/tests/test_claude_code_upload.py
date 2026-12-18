@@ -103,7 +103,7 @@ def test_a_transcript_without_a_prompt_is_not_imported(saved):
     result = upload("empty.jsonl", only_assistant)
 
     assert result["id"] is None
-    assert result["error"] == "The session has no user prompt"
+    assert result["error"] == main.TRANSCRIPT_NO_PROMPT_MESSAGE
     assert saved == []
 
 
@@ -112,8 +112,8 @@ def test_a_jsonl_file_without_messages_is_told_it_has_no_prompt(saved):
     # run file that "is not valid JSON".
     summary_only = json.dumps({"type": "summary", "summary": "Fix the tests"}).encode()
 
-    assert upload("summary.jsonl", summary_only)["error"] == "The session has no user prompt"
-    assert upload("empty.jsonl", b"")["error"] == "The session has no user prompt"
+    assert upload("summary.jsonl", summary_only)["error"] == main.TRANSCRIPT_NO_PROMPT_MESSAGE
+    assert upload("empty.jsonl", b"")["error"] == main.TRANSCRIPT_NO_PROMPT_MESSAGE
     assert saved == []
 
 
@@ -127,7 +127,7 @@ def test_a_bad_transcript_fails_only_its_own_file(saved):
 
     assert [(r["filename"], r["id"], r["error"]) for r in results] == [
         ("one.jsonl", 1, None),
-        ("empty.jsonl", None, "The session has no user prompt"),
+        ("empty.jsonl", None, main.TRANSCRIPT_NO_PROMPT_MESSAGE),
         ("run.json", 2, None),
         ("two.jsonl", 3, None),
     ]

@@ -370,6 +370,12 @@ MAX_UPLOAD_FILE_BYTES = MAX_UPLOAD_FILE_MB * 1024 * 1024
 
 
 IMPORT_FAILED_MESSAGE = "The run could not be imported"
+# An uploaded transcript without a prompt: what is wrong, and which file to choose instead.
+# A SWE-chat session keeps swe_chat's own message.
+TRANSCRIPT_NO_PROMPT_MESSAGE = (
+    "This transcript has no message from you. "
+    "Choose a Claude Code transcript where you asked Claude Code something."
+)
 
 
 def import_uploaded_file(data: bytes, filename: str | None) -> int:
@@ -388,8 +394,8 @@ def import_uploaded_file(data: bytes, filename: str | None) -> int:
         return import_run(read_run_file(data))
     try:
         transcript = swe_chat.parse_transcript(data)
-    except NotImportableError as e:
-        raise NebiusError(str(e)) from e
+    except NotImportableError as e:  # parse_transcript's only reason: no prompt
+        raise NebiusError(TRANSCRIPT_NO_PROMPT_MESSAGE) from e
     # Stored in nebius's shape, as a SWE-chat session: instance_id is the transcript's session
     # id (or the file's name if no line names one), the task is the first prompt. A
     # transcript has no score, so it isn't counted as solved, as an unscored SWE-chat
