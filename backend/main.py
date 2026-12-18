@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta
 from functools import lru_cache
+from pathlib import PurePath
 from typing import Annotated, NamedTuple, TypeVar
 
 import httpx
@@ -370,6 +371,35 @@ MAX_UPLOAD_FILE_BYTES = MAX_UPLOAD_FILE_MB * 1024 * 1024
 IMPORT_FAILED_MESSAGE = "The run could not be imported"
 
 
+def import_uploaded_file(data: bytes, filename: str | None) -> int:
+    """Store an uploaded file as a run and return its id: a Claude Code transcript (.jsonl,
+    swe_chat.is_transcript), or else a run file in nebius's shape (import_run). Raises
+    NebiusError with the reason the file can't be read."""
+    if not swe_chat.is_transcript(data):
+        return import_run(read_run_file(data))
+    try:
+        transcript = swe_chat.parse_transcript(data)
+    except NotImportableError as e:
+        raise NebiusError(str(e)) from e
+    # Stored in nebius's shape, as a SWE-chat session: instance_id is the session (or the
+    # file's name if no line names one), the task is the first prompt. An uploaded session
+    # has no score, so it isn't counted as solved, as an unscored SWE-chat session isn't.
+    session_id = swe_chat.get_session_id(data)
+    run = {
+        "instance_id": session_id or PurePath(filename or "session").stem,
+        "model_name": transcript.model_name or swe_chat.CLAUDE_CODE,
+        "target": False,
+        "exit_status": None,
+    }
+    return db.save_run(
+        None,
+        run,
+        transcript.task,
+        transcript.steps,
+        claude_code_session=session_id or run["instance_id"],
+    )
+
+
 @app.post("/api/runs/import/files", dependencies=[LOGIN_REQUIRED])
 def import_run_files(files: list[UploadFile]):
     # Each file is imported on its own, and the results are in the order of the files.
@@ -392,7 +422,7 @@ def import_run_files(files: list[UploadFile]):
             if len(data) > MAX_UPLOAD_FILE_BYTES:
                 error = f"The file is larger than {MAX_UPLOAD_FILE_MB} MB"
             else:
-                run_id = import_run(read_run_file(data))
+                run_id = import_uploaded_file(data, file.filename)
         except NebiusError as e:
             error = str(e)
         except DATABASE_DOWN_ERRORS:
@@ -608,12 +638,15 @@ def import_swe_chat_session(response: Response, row: int = Path(ge=0)):
 
 
 def get_source(run: dict) -> str:
-    """Where a stored run came from: "nebius", "swe-chat" or "file" (an uploaded run file).
-    Not stored, but read from the columns that say: a run has at most one of them."""
+    """Where a stored run came from: "nebius", "swe-chat", "claude-code" (an uploaded Claude
+    Code transcript) or "file" (an uploaded run file). Not stored, but read from the columns
+    that say: a run has at most one of them."""
     if run["nebius_row"] is not None:
         return "nebius"
     if run["swe_chat_session"] is not None:
         return "swe-chat"
+    if run.get("claude_code_session") is not None:
+        return "claude-code"
     return "file"
 
 
@@ -621,6 +654,7 @@ def add_source(run: dict) -> None:
     """Replace the run's source columns with its source. The answer keeps its score."""
     run["source"] = get_source(run)
     del run["nebius_row"], run["swe_chat_session"]
+    run.pop("claude_code_session", None)
 
 
 @app.get("/api/runs")

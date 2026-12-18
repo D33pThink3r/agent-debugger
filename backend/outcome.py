@@ -32,16 +32,22 @@ ARTIFACT_COLUMNS: dict[ArtifactName, tuple[str, str]] = {
 READABLE: frozenset[Availability] = frozenset({"present", "truncated"})
 
 
+# Sources whose runs are Claude Code sessions: no final patch, evaluation log or hidden tests.
+# An uploaded session has no score, so its judgement is "Unscored", as an unscored SWE-chat
+# session's.
+SESSION_SOURCES = frozenset({"swe-chat", "claude-code"})
+
+
 def get_availability(run: dict, source: str, name: ArtifactName) -> Availability:
     """Whether an artifact of a stored run (db.get_artifact_columns) can be read:
 
     - not_fetched: a dataset run imported before outcomes were stored; refresh it.
-    - missing: fetched, but the run has none. Always for a SWE-chat run.
+    - missing: fetched, but the run has none. Always for a Claude Code session (SESSION_SOURCES).
     - empty: fetched, but only whitespace.
     - truncated: fetched, but Hugging Face cut it short: only its start is stored.
     - present: fetched whole.
     """
-    if source == "swe-chat":
+    if source in SESSION_SOURCES:
         return "missing"
     if source == "nebius" and run["outcome_fetched_at"] is None:
         return "not_fetched"
@@ -58,8 +64,9 @@ def get_availability(run: dict, source: str, name: ArtifactName) -> Availability
 
 def get_judgement(run: dict, source: str) -> dict:
     """How the source judged the run. nebius and run files: by the hidden tests, with no
-    score. SWE-chat: by its AI score (null if the session has none: "Unscored")."""
-    if source == "swe-chat":
+    score. SWE-chat: by its AI score (null if the session has none: "Unscored"). An
+    uploaded Claude Code session: never scored, so "Unscored"."""
+    if source in SESSION_SOURCES:
         return {"solved": run["solved"], "score": run["score"], "basis": "ai_score"}
     return {"solved": run["solved"], "score": None, "basis": "hidden_tests"}
 

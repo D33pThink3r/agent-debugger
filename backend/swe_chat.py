@@ -305,6 +305,40 @@ def read_assistant_blocks(message: dict) -> list[tuple[str, ...]]:
     return blocks
 
 
+def read_lines(data: bytes) -> list[dict]:
+    """The JSON objects of a JSONL file, one per line; a line that isn't one is skipped, as
+    parse_transcript skips it."""
+    lines = []
+    for raw_line in data.split(b"\n"):
+        try:
+            line = json.loads(raw_line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(line, dict):
+            lines.append(line)
+    return lines
+
+
+def is_transcript(data: bytes) -> bool:
+    """Whether an uploaded file is a Claude Code transcript: a line of it is a "user" or
+    "assistant" line with a message (the lines parse_transcript reads). A nebius run file is
+    one JSON object with a "trajectory", never such a line."""
+    return any(
+        line.get("type") in ("user", "assistant") and isinstance(line.get("message"), dict)
+        for line in read_lines(data)
+    )
+
+
+def get_session_id(data: bytes) -> str | None:
+    """The session id a Claude Code transcript's lines carry ("sessionId"), or None if no
+    line has one."""
+    for line in read_lines(data):
+        session_id = line.get("sessionId")
+        if isinstance(session_id, str) and session_id:
+            return strip_nul(clean(session_id))
+    return None
+
+
 class Transcript(NamedTuple):
     task: str
     model_name: str | None  # None if no assistant line names a model

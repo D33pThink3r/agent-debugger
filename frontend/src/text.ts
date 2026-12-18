@@ -57,6 +57,7 @@ export const RUN_SOURCES: Record<
 > = {
   nebius: { label: "nebius", inSentence: "nebius" },
   "swe-chat": { label: "SWE-chat", inSentence: "SWE-chat" },
+  "claude-code": { label: "Claude Code", inSentence: "Claude Code" },
   file: { label: "Uploaded", inSentence: "uploaded" },
 };
 

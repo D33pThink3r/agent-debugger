@@ -24,6 +24,9 @@ _Avoid_: Row (in the UI), remote run
 A `.json` file that holds one run, in the same shape as a dataset run. Uploading the same run file twice stores two runs.
 _Avoid_: Trajectory file, upload (for the file)
 
+**Claude Code transcript**:
+A `.jsonl` file in which Claude Code records one session, uploaded like a run file and read as a SWE-chat session's transcript is. It is stored as one run with no score and no hidden tests, so it counts as a failed run. Its session id (or, without one, the file's name) is the run's `instance_id`. Uploading the same transcript twice stores two runs.
+
 **SWE-chat session**:
 One coding session in the SWE-chat dataset (SALT-NLP/SWE-chat on Hugging Face, gated: the backend needs `HF_TOKEN`), a row of its `sessions` table with a transcript file. Only Claude Code sessions can be imported, each as one run: importing a session twice keeps one stored run. Its first prompt is the run's task, and its session id is the run's `instance_id`.
 _Avoid_: Chat, conversation, dataset run (that is nebius's)
@@ -33,7 +36,7 @@ What lets one browser change data (import runs, message agents) after logging in
 _Avoid_: Session (alone: a SWE-chat session is something else), account, user
 
 **Source**:
-Where a stored run came from: `nebius` (a dataset run), `swe-chat` (a SWE-chat session) or `file` (a run file). Not stored: the backend reads it from the run's columns.
+Where a stored run came from: `nebius` (a dataset run), `swe-chat` (a SWE-chat session), `claude-code` (a Claude Code transcript) or `file` (a run file). Not stored: the backend reads it from the run's columns.
 _Avoid_: Origin, provider, dataset (for a run file)
 
 **Score**:

@@ -75,12 +75,14 @@ def save_run(
     steps: list[dict],
     *,
     swe_chat_session: str | None = None,
+    claude_code_session: str | None = None,
     score: float | None = None,
     artifacts: dict | None = None,
 ) -> int:
     """Store a run in nebius's shape and its steps in one transaction and return the run's id.
     nebius_row is None for a run that doesn't come from the dataset, such as an uploaded file.
-    swe_chat_session and score are set only for a run imported from SWE-chat. A step may have
+    swe_chat_session and score are set only for a run imported from SWE-chat, and
+    claude_code_session only for an uploaded Claude Code transcript. A step may have
     "is_error" (True or False, from sources that say); without it, it is stored as null.
 
     artifacts is the run's final patch and evaluation log (nebius.get_artifacts), for a run
@@ -89,17 +91,18 @@ def save_run(
     with connect() as conn:
         row = conn.execute(
             """
-            INSERT INTO runs (nebius_row, swe_chat_session, instance_id, task, model_name,
-                              solved, exit_status, score,
+            INSERT INTO runs (nebius_row, swe_chat_session, claude_code_session, instance_id,
+                              task, model_name, solved, exit_status, score,
                               generated_patch, eval_logs, generated_patch_truncated,
                               eval_logs_truncated, outcome_fetched_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                     CASE WHEN %s THEN now() END)
             RETURNING id
             """,
             (
                 nebius_row,
                 strip_nul(swe_chat_session),
+                strip_nul(claude_code_session),
                 strip_nul(run["instance_id"]),
                 strip_nul(task),
                 strip_nul(run["model_name"]),
@@ -154,7 +157,7 @@ def list_runs() -> list[dict]:
         return conn.execute(
             """
             SELECT runs.id, runs.instance_id, runs.task, runs.solved, runs.imported_at,
-                   runs.score, runs.nebius_row, runs.swe_chat_session,
+                   runs.score, runs.nebius_row, runs.swe_chat_session, runs.claude_code_session,
                    COUNT(steps.id) AS step_count
             FROM runs
             LEFT JOIN steps ON steps.run_id = runs.id
@@ -171,7 +174,7 @@ def get_run(run_id: int) -> dict | None:
         run = conn.execute(
             """
             SELECT id, instance_id, task, model_name, solved, exit_status, imported_at,
-                   score, nebius_row, swe_chat_session
+                   score, nebius_row, swe_chat_session, claude_code_session
             FROM runs
             WHERE id = %s
             """,
@@ -220,7 +223,8 @@ def get_artifact_columns(run_id: int) -> dict | None:
     with connect() as conn:
         return conn.execute(
             """
-            SELECT id, nebius_row, swe_chat_session, instance_id, model_name, solved, score,
+            SELECT id, nebius_row, swe_chat_session, claude_code_session, instance_id, model_name,
+                   solved, score,
                    exit_status, generated_patch, eval_logs, generated_patch_truncated,
                    eval_logs_truncated, outcome_fetched_at, task
             FROM runs

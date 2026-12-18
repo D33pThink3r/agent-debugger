@@ -48,7 +48,7 @@ export function FileDropZone({ onFiles }: FileDropZoneProps) {
   return (
     <FileButton
       multiple
-      accept=".json,application/json"
+      accept=".json,.jsonl,application/json"
       resetRef={resetRef}
       onChange={handleChosen}
     >
@@ -68,7 +68,8 @@ export function FileDropZone({ onFiles }: FileDropZoneProps) {
             Drop run files here, or choose files
           </Text>
           <Text span size="sm" c="dimmed">
-            JSON files, one run per file
+            SWE-agent runs (.json) or Claude Code sessions (.jsonl), one per
+            file
           </Text>
         </UnstyledButton>
       )}

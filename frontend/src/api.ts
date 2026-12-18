@@ -25,9 +25,9 @@ export interface Run {
   steps: Step[];
 }
 
-// Where a stored run came from, as backend/main.py get_source says: a dataset, or an
-// uploaded run file.
-export type RunSource = "nebius" | "swe-chat" | "file";
+// Where a stored run came from, as backend/main.py get_source says: a dataset, an uploaded
+// Claude Code transcript (.jsonl), or an uploaded run file.
+export type RunSource = "nebius" | "swe-chat" | "claude-code" | "file";
 
 // One row of the run library: a run without its task text and steps.
 export type RunSummary = Pick<
