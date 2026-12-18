@@ -13,7 +13,7 @@ The name of a run in the ATIF file format. Used only when talking about that for
 _Avoid_: Using it for the run in the UI or in our own discussion
 
 **Import**:
-To store a run in our database, from a dataset run or a run file, so the app can show it.
+To store a run in our database, from a dataset run, a SWE-chat session, a run file or a Claude Code transcript, so the app can show it.
 _Avoid_: Load, add, ingest
 
 **Dataset run**:
@@ -26,6 +26,7 @@ _Avoid_: Trajectory file, upload (for the file)
 
 **Claude Code transcript**:
 A `.jsonl` file in which Claude Code records one session, uploaded like a run file and read as a SWE-chat session's transcript is. It is stored as one run with no score and no hidden tests, so it counts as a failed run. Its session id (or, without one, the file's name) is the run's `instance_id`. Uploading the same transcript twice stores two runs.
+_Avoid_: Run file (that is the `.json` shape), Claude Code session (a SWE-chat session is something else), log
 
 **SWE-chat session**:
 One coding session in the SWE-chat dataset (SALT-NLP/SWE-chat on Hugging Face, gated: the backend needs `HF_TOKEN`), a row of its `sessions` table with a transcript file. Only Claude Code sessions can be imported, each as one run: importing a session twice keeps one stored run. Its first prompt is the run's task, and its session id is the run's `instance_id`.
@@ -40,7 +41,7 @@ Where a stored run came from: `nebius` (a dataset run), `swe-chat` (a SWE-chat s
 _Avoid_: Origin, provider, dataset (for a run file)
 
 **Score**:
-How well the source itself judged a run went, kept as a number: for a SWE-chat session, its `session_success` (0 to 100). A score of 70 or more counts as a solved run, less or none as a failed run. Runs from nebius and run files have none.
+How well the source itself judged a run went, kept as a number: for a SWE-chat session, its `session_success` (0 to 100). A score of 70 or more counts as a solved run, less or none as a failed run. Runs from nebius, run files and Claude Code transcripts have none.
 _Avoid_: Success rate, grade, rating
 
 **Import popup**:

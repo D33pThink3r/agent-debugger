@@ -157,11 +157,7 @@ export function RunUpload({ onImported }: RunUploadProps) {
           // The files and their statuses read as one group (§2 Gestalt grouping).
           <RunRegion>
             <Box p="md">
-              <List
-                listStyleType="none"
-                spacing="sm"
-                aria-label="Chosen run files"
-              >
+              <List listStyleType="none" spacing="sm" aria-label="Chosen files">
                 {items.map((item) => (
                   <List.Item key={item.key}>
                     <Text fw={WEIGHT.medium} style={WRAP}>

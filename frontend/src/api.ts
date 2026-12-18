@@ -330,7 +330,7 @@ export interface RunOutcome {
   judgement: {
     solved: boolean;
     score: number | null;
-    basis: "hidden_tests" | "ai_score";
+    basis: "hidden_tests" | "ai_score" | "none"; // "none": a Claude Code transcript
   };
   exit_status: string | null;
   artifacts: Record<ArtifactName, ArtifactInfo>;

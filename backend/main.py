@@ -375,7 +375,7 @@ def import_uploaded_file(data: bytes, filename: str | None) -> int:
     """Store an uploaded file as a run and return its id: a Claude Code transcript (.jsonl,
     swe_chat.is_transcript), or else a run file in nebius's shape (import_run). Raises
     NebiusError with the reason the file can't be read."""
-    if not swe_chat.is_transcript(data):
+    if not swe_chat.is_transcript(data, filename):
         return import_run(read_run_file(data))
     try:
         transcript = swe_chat.parse_transcript(data)
@@ -384,9 +384,8 @@ def import_uploaded_file(data: bytes, filename: str | None) -> int:
     # Stored in nebius's shape, as a SWE-chat session: instance_id is the session (or the
     # file's name if no line names one), the task is the first prompt. An uploaded session
     # has no score, so it isn't counted as solved, as an unscored SWE-chat session isn't.
-    session_id = swe_chat.get_session_id(data)
     run = {
-        "instance_id": session_id or PurePath(filename or "session").stem,
+        "instance_id": transcript.session_id or PurePath(filename or "session").stem,
         "model_name": transcript.model_name or swe_chat.CLAUDE_CODE,
         "target": False,
         "exit_status": None,
@@ -396,7 +395,7 @@ def import_uploaded_file(data: bytes, filename: str | None) -> int:
         run,
         transcript.task,
         transcript.steps,
-        claude_code_session=session_id or run["instance_id"],
+        claude_code_session=run["instance_id"],
     )
 
 
@@ -645,7 +644,7 @@ def get_source(run: dict) -> str:
         return "nebius"
     if run["swe_chat_session"] is not None:
         return "swe-chat"
-    if run.get("claude_code_session") is not None:
+    if run["claude_code_session"] is not None:
         return "claude-code"
     return "file"
 
@@ -653,8 +652,7 @@ def get_source(run: dict) -> str:
 def add_source(run: dict) -> None:
     """Replace the run's source columns with its source. The answer keeps its score."""
     run["source"] = get_source(run)
-    del run["nebius_row"], run["swe_chat_session"]
-    run.pop("claude_code_session", None)
+    del run["nebius_row"], run["swe_chat_session"], run["claude_code_session"]
 
 
 @app.get("/api/runs")
@@ -794,7 +792,8 @@ def get_run_outcome(run_id: RunIdPath):
     "evaluation", "patch", "reference", "reference_comparison", "summary"}.
 
     judgement is {"solved", "score", "basis"}: basis "hidden_tests" for nebius and run files
-    (score null), "ai_score" for SWE-chat (its score, or null if unscored). artifacts has
+    (score null), "ai_score" for SWE-chat (its score, or null if unscored), "none" for a
+    Claude Code transcript (score null). artifacts has
     "final_patch" and "eval_log", each {"status", "chars"}: status as
     outcome.get_availability, chars the stored text's length, or null without one.
     evaluation is the hidden tests' results (evaluation.parse_evaluation), null without a
@@ -802,7 +801,8 @@ def get_run_outcome(run_id: RunIdPath):
     true} if the final patch can't be read as a diff, null without one. reference is the
     task's reference fix and how the run's hidden tests did on its target and kept tests
     (reference.describe_reference): for nebius runs and run files, fetched from Hugging
-    Face the first time and stored; null for SWE-chat runs, and while Hugging Face fails,
+    Face the first time and stored; null for SWE-chat runs and Claude Code transcripts, and
+    while Hugging Face fails,
     which doesn't fail this answer. A new final-patch file the reference fix creates too is
     never a scratch file.
 
@@ -845,7 +845,8 @@ def outcome_flags(run_id: int, steps: list[dict], task: str) -> list[dict] | Non
 
 def find_reference(run: dict, source: str) -> dict | None:
     """The reference fix of a stored run's task (reference.get_reference), or None: for a
-    SWE-chat run, or while Hugging Face fails. Answers 503 if the database is down."""
+    SWE-chat run or a Claude Code transcript, or while Hugging Face fails. Answers 503 if the
+    database is down."""
     if source not in reference.REFERENCE_SOURCES:
         return None
     with database_errors():
@@ -1222,7 +1223,8 @@ REFERENCE_UNAVAILABLE_MESSAGE = "The reference fix couldn't be fetched from Hugg
 
 def find_analysis_reference(run_id: int) -> dict | None:
     """The reference fix of a stored run's task (find_reference), for its analysis. Answers 404
-    if the run doesn't exist, or it has no reference fix to compare with: a SWE-chat run, or a
+    if the run doesn't exist, or it has no reference fix to compare with: a SWE-chat run or a
+    Claude Code transcript, or a
     task the dataset has no row for. None while Hugging Face fails, which the caller answers."""
     run = find_artifact_columns(run_id)
     source = get_source(run)
@@ -1282,7 +1284,7 @@ def get_run_analysis(run_id: RunIdPath):
     error_status for a failure, started_at and finished_at, then analysis: the last one found,
     so while a rerun runs or after a failed one it is still shown. Reading needs no login, like
     the run itself. 404 if the run doesn't exist, or has no reference fix to compare with (a
-    SWE-chat run, or a task the dataset has no row for)."""
+    SWE-chat run or a Claude Code transcript, or a task the dataset has no row for)."""
     find_analysis_reference(run_id)
     with database_errors():
         stored = db.get_analysis(run_id, ANALYSIS_STALE_AFTER)

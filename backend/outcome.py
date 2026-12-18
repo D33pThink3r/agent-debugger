@@ -32,22 +32,21 @@ ARTIFACT_COLUMNS: dict[ArtifactName, tuple[str, str]] = {
 READABLE: frozenset[Availability] = frozenset({"present", "truncated"})
 
 
-# Sources whose runs are Claude Code sessions: no final patch, evaluation log or hidden tests.
-# An uploaded session has no score, so its judgement is "Unscored", as an unscored SWE-chat
-# session's.
-SESSION_SOURCES = frozenset({"swe-chat", "claude-code"})
+# Sources whose runs have no final patch, evaluation log or hidden tests: Claude Code sessions,
+# from SWE-chat or an uploaded transcript.
+NO_HIDDEN_TESTS_SOURCES = frozenset({"swe-chat", "claude-code"})
 
 
 def get_availability(run: dict, source: str, name: ArtifactName) -> Availability:
     """Whether an artifact of a stored run (db.get_artifact_columns) can be read:
 
     - not_fetched: a dataset run imported before outcomes were stored; refresh it.
-    - missing: fetched, but the run has none. Always for a Claude Code session (SESSION_SOURCES).
+    - missing: fetched, but the run has none. Always for NO_HIDDEN_TESTS_SOURCES.
     - empty: fetched, but only whitespace.
     - truncated: fetched, but Hugging Face cut it short: only its start is stored.
     - present: fetched whole.
     """
-    if source in SESSION_SOURCES:
+    if source in NO_HIDDEN_TESTS_SOURCES:
         return "missing"
     if source == "nebius" and run["outcome_fetched_at"] is None:
         return "not_fetched"
@@ -64,9 +63,11 @@ def get_availability(run: dict, source: str, name: ArtifactName) -> Availability
 
 def get_judgement(run: dict, source: str) -> dict:
     """How the source judged the run. nebius and run files: by the hidden tests, with no
-    score. SWE-chat: by its AI score (null if the session has none: "Unscored"). An
-    uploaded Claude Code session: never scored, so "Unscored"."""
-    if source in SESSION_SOURCES:
+    score. SWE-chat: by its AI score (null if the session has none: "Unscored"). A Claude
+    Code transcript: not judged at all (basis "none"), so not counted as solved."""
+    if source == "claude-code":
+        return {"solved": run["solved"], "score": None, "basis": "none"}
+    if source == "swe-chat":
         return {"solved": run["solved"], "score": run["score"], "basis": "ai_score"}
     return {"solved": run["solved"], "score": None, "basis": "hidden_tests"}
 
@@ -80,7 +81,7 @@ def describe_outcome(
 ) -> dict:
     """The answer of GET /api/runs/{id}/outcome for a stored run (db.get_artifact_columns).
     reference_task is its task's reference fix (reference.get_reference), or None without
-    one: a SWE-chat run, or Hugging Face failed. steps are the run's steps in order
+    one: a SWE-chat run or a Claude Code transcript, or Hugging Face failed. steps are the run's steps in order
     (db.get_steps), which the final patch's hunks are matched against. flags are the run's
     current failure flags with their verdicts, as GET /api/runs/{id}/flags lists them,
     which the summary cites, or None if they couldn't be read."""

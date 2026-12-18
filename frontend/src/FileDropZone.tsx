@@ -65,10 +65,10 @@ export function FileDropZone({ onFiles }: FileDropZoneProps) {
               may only hold inline content. */}
           <IconFileUpload {...DROP_ICON} className={classes.icon} aria-hidden />
           <Text span fw={WEIGHT.medium}>
-            Drop run files here, or choose files
+            Drop files here, or choose files
           </Text>
           <Text span size="sm" c="dimmed">
-            SWE-agent runs (.json) or Claude Code sessions (.jsonl), one per
+            Run files (.json) or Claude Code transcripts (.jsonl), one run per
             file
           </Text>
         </UnstyledButton>

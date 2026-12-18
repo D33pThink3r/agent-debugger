@@ -156,6 +156,7 @@ def stored_run(run_id: int, source: str = "nebius", **columns) -> dict:
         "id": run_id,
         "nebius_row": run_id if source == "nebius" else None,
         "swe_chat_session": "s-1" if source == "swe-chat" else None,
+        "claude_code_session": f"task-{run_id}" if source == "claude-code" else None,
         "instance_id": f"task-{run_id}",
         "model_name": "test-model",
         "solved": False,

@@ -60,6 +60,7 @@ RUN = {
     "score": None,
     "nebius_row": 1,
     "swe_chat_session": None,
+    "claude_code_session": None,
     "steps": [
         {
             "position": 0,

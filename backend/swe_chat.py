@@ -319,30 +319,25 @@ def read_lines(data: bytes) -> list[dict]:
     return lines
 
 
-def is_transcript(data: bytes) -> bool:
-    """Whether an uploaded file is a Claude Code transcript: a line of it is a "user" or
-    "assistant" line with a message (the lines parse_transcript reads). A nebius run file is
-    one JSON object with a "trajectory", never such a line."""
+def is_transcript(data: bytes, filename: str | None) -> bool:
+    """Whether an uploaded file is a Claude Code transcript: its name ends in .jsonl, or a
+    line of it is a "user" or "assistant" line with a message (the lines parse_transcript
+    reads). A nebius run file is one JSON object with a "trajectory", never such a line. By
+    name too, so a .jsonl without such lines is told it has no prompt, not that it isn't
+    JSON."""
+    if filename is not None and filename.lower().endswith(".jsonl"):
+        return True
     return any(
         line.get("type") in ("user", "assistant") and isinstance(line.get("message"), dict)
         for line in read_lines(data)
     )
 
 
-def get_session_id(data: bytes) -> str | None:
-    """The session id a Claude Code transcript's lines carry ("sessionId"), or None if no
-    line has one."""
-    for line in read_lines(data):
-        session_id = line.get("sessionId")
-        if isinstance(session_id, str) and session_id:
-            return strip_nul(clean(session_id))
-    return None
-
-
 class Transcript(NamedTuple):
     task: str
     model_name: str | None  # None if no assistant line names a model
     steps: list[dict]
+    session_id: str | None = None  # the lines' "sessionId"; None if no line has one
 
 
 def parse_transcript(data: bytes) -> Transcript:
@@ -364,6 +359,7 @@ def parse_transcript(data: bytes) -> Transcript:
     """
     task: str | None = None
     model_name: str | None = None
+    session_id: str | None = None
     steps: list[dict] = []
     calls: dict[str, dict] = {}  # each tool call's step, by tool_use id
     reason: list[str] = []  # the agent's text since its last step
@@ -405,7 +401,11 @@ def parse_transcript(data: bytes) -> Transcript:
         # Python to read, such as thousands of "[".
         except (ValueError, RecursionError):
             continue
-        if not isinstance(line, dict) or line.get("type") not in ("user", "assistant"):
+        if not isinstance(line, dict):
+            continue
+        if session_id is None and isinstance(line.get("sessionId"), str) and line["sessionId"]:
+            session_id = strip_nul(clean(line["sessionId"]))
+        if line.get("type") not in ("user", "assistant"):
             continue
         if any(line.get(flag) is True for flag in SKIPPED_FLAGS):
             continue
@@ -476,4 +476,4 @@ def parse_transcript(data: bytes) -> Transcript:
     flush_reason()
     if task is None:
         raise NotImportableError("The session has no user prompt")
-    return Transcript(task, model_name, steps)
+    return Transcript(task, model_name, steps, session_id)

@@ -48,12 +48,17 @@ def saved(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     return runs
 
 
-def upload(name: str, data: bytes) -> dict:
+def upload_all(*files: tuple[str, bytes]) -> list[dict]:
     response = client.post(
-        "/api/runs/import/files", files=[("files", (name, data, "application/x-ndjson"))]
+        "/api/runs/import/files",
+        files=[("files", (name, data, "application/x-ndjson")) for name, data in files],
     )
     assert response.status_code == 200
-    [result] = response.json()
+    return response.json()
+
+
+def upload(name: str, data: bytes) -> dict:
+    [result] = upload_all((name, data))
     return result
 
 
@@ -92,10 +97,44 @@ def test_a_transcript_without_a_prompt_is_not_imported(saved):
     assert saved == []
 
 
+def test_a_jsonl_file_without_messages_is_told_it_has_no_prompt(saved):
+    # Only Claude Code's bookkeeping lines: read as a transcript because of its name, not as a
+    # run file that "is not valid JSON".
+    summary_only = json.dumps({"type": "summary", "summary": "Fix the tests"}).encode()
+
+    assert upload("summary.jsonl", summary_only)["error"] == "The session has no user prompt"
+    assert upload("empty.jsonl", b"")["error"] == "The session has no user prompt"
+    assert saved == []
+
+
+def test_a_bad_transcript_fails_only_its_own_file(saved):
+    results = upload_all(
+        ("one.jsonl", TRANSCRIPT),
+        ("empty.jsonl", b""),
+        ("run.json", json.dumps(nebius_run("run-a")).encode()),
+        ("two.jsonl", TRANSCRIPT),
+    )
+
+    assert [(r["filename"], r["id"], r["error"]) for r in results] == [
+        ("one.jsonl", 1, None),
+        ("empty.jsonl", None, "The session has no user prompt"),
+        ("run.json", 2, None),
+        ("two.jsonl", 3, None),
+    ]
+    assert [s["claude_code_session"] for s in saved] == ["one", None, "two"]
+
+
 def test_a_run_file_is_still_read_as_a_nebius_run():
-    assert not swe_chat.is_transcript(json.dumps(nebius_run("a")).encode())
-    assert not swe_chat.is_transcript(json.dumps(nebius_run("a"), indent=2).encode())
-    assert swe_chat.is_transcript(TRANSCRIPT)
+    run_file = json.dumps(nebius_run("a")).encode()
+    assert not swe_chat.is_transcript(run_file, "a.json")
+    assert not swe_chat.is_transcript(json.dumps(nebius_run("a"), indent=2).encode(), "a.json")
+    assert swe_chat.is_transcript(TRANSCRIPT, "session.json")  # by its lines
+    assert swe_chat.is_transcript(b"", "session.JSONL")  # by its name
+
+
+def test_the_transcript_names_its_session():
+    assert swe_chat.parse_transcript(with_session_id(TRANSCRIPT, "abc")).session_id == "abc"
+    assert swe_chat.parse_transcript(TRANSCRIPT).session_id is None
 
 
 def test_the_source_of_an_uploaded_session_is_claude_code():
@@ -105,11 +144,11 @@ def test_the_source_of_an_uploaded_session_is_claude_code():
     assert run == {"source": "claude-code"}
 
 
-def test_an_uploaded_session_has_no_artifacts_and_is_unscored():
+def test_an_uploaded_session_has_no_artifacts_and_no_judgement():
     run = {"solved": False, "score": None}
     assert outcome.get_availability(run, "claude-code", "final_patch") == "missing"
     assert outcome.get_judgement(run, "claude-code") == {
         "solved": False,
         "score": None,
-        "basis": "ai_score",
+        "basis": "none",
     }
