@@ -1,0 +1,14 @@
+{
+  "name": "mosaic-tools",
+  "owner": {
+    "name": "Mosaic team"
+  },
+  "description": "Claude Code plugins for Mosaic, the coding-agent run debugger",
+  "plugins": [
+    {
+      "name": "mosaic",
+      "source": "./plugins/mosaic",
+      "description": "Upload the current Claude Code transcript to Mosaic and get a link to its run"
+    }
+  ]
+}

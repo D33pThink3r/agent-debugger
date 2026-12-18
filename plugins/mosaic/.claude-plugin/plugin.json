@@ -1,0 +1,8 @@
+{
+  "name": "mosaic",
+  "version": "0.1.0",
+  "description": "Upload the current Claude Code transcript to Mosaic, the coding-agent run debugger, and get a link to its run",
+  "author": {
+    "name": "Mosaic team"
+  }
+}

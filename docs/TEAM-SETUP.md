@@ -249,6 +249,17 @@ This shows the team which tickets can start now. Run `/clear` before your next t
 
 Use `/tdd` on its own only when you want to build a single behaviour test-first without a ticket. A new feature still gets its own branch, for example `feature/export-run`.
 
+## Optional: open your Claude Code sessions in Mosaic (`/mosaic`)
+
+The repo has a Claude Code plugin: `/mosaic` in any Claude Code session uploads that session to Mosaic and prints a link to the run. Install it once per laptop, from the root of your clone:
+
+```
+/plugin marketplace add /absolute/path/to/your/Mosaic/clone
+/plugin install mosaic@mosaic-tools
+```
+
+Set `MOSAIC_LOGIN_KEY` (your local `DEMO_LOGIN_KEY`) in `~/.claude/settings.json` under `"env"`, restart Claude Code, start Mosaic, and type `/mosaic`. Configuration, privacy and limits are in `plugins/mosaic/README.md`.
+
 ## Troubleshooting
 
 - `403 insufficient_granular_scope` in a `glab` command: the token is missing the permission named in the error. Add it to the token, or create a new token.
