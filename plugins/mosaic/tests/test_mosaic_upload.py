@@ -64,12 +64,12 @@ class FakeMosaic:
                     if json.loads(body).get("key") != fake.login_key:
                         self.answer(401, {"detail": "Wrong login key"})
                     else:
-                        cookie = f"{mu.LOGIN_COOKIE}={TOKEN}; HttpOnly; Path=/; SameSite=lax; Secure"
+                        cookie = f"{mu.LOGIN_SESSION_COOKIE}={TOKEN}; HttpOnly; Path=/; SameSite=lax; Secure"
                         self.answer(204, headers=[("Set-Cookie", cookie)])
                 elif self.path == "/auth/logout":
                     self.answer(204)
                 elif self.path == "/api/runs/import/files":
-                    if self.headers.get("Cookie") != f"{mu.LOGIN_COOKIE}={TOKEN}":
+                    if self.headers.get("Cookie") != f"{mu.LOGIN_SESSION_COOKIE}={TOKEN}":
                         self.answer(401, {"detail": "Log in first"})
                     else:
                         self.answer(*fake.upload_answer)
@@ -88,11 +88,11 @@ class FakeMosaic:
         self.server.server_close()
 
 
-def run(argv, env, cwd="/nowhere"):
+def run(argv, env):
     """Run main() and return (exit code, stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = mu.main(argv, env, cwd)
+        code = mu.main(argv, env)
     return code, out.getvalue(), err.getvalue()
 
 
@@ -112,6 +112,16 @@ class SettingsTest(unittest.TestCase):
         )
         self.assertEqual(settings.frontend, "https://mosaic.ivia.isginf.ch")
         self.assertEqual(settings.api, "https://be.mosaic.ivia.isginf.ch")
+
+    def test_a_local_backend_follows_vite_backend_port(self):
+        settings = mu.read_settings({"MOSAIC_LOGIN_KEY": "k", "VITE_BACKEND_PORT": "8001"})
+        self.assertEqual(settings.api, "http://localhost:8001")
+
+    def test_a_run_is_public_when_either_address_is_remote(self):
+        local = mu.Settings("http://localhost:3000", "http://localhost:8000", "k")
+        self.assertFalse(mu.is_public(local))
+        self.assertTrue(mu.is_public(local._replace(frontend="https://mosaic.example.org")))
+        self.assertTrue(mu.is_public(local._replace(api="https://be.mosaic.example.org")))
 
     def test_an_api_url_can_be_set(self):
         settings = mu.read_settings({"MOSAIC_LOGIN_KEY": "k", "MOSAIC_API_URL": "http://localhost:8001"})
@@ -153,35 +163,35 @@ class FindTranscriptTest(unittest.TestCase):
 
     def test_by_session_id_in_any_project_folder(self):
         path = self.write(f"{SESSION}.jsonl")
-        self.assertEqual(mu.find_transcript(SESSION, self.env, "/elsewhere"), (path, None))
+        self.assertEqual(mu.find_transcript(SESSION, self.env), path)
 
     def test_the_session_id_can_come_from_the_environment(self):
         path = self.write(f"{SESSION}.jsonl")
         env = {**self.env, "CLAUDE_CODE_SESSION_ID": SESSION}
-        self.assertEqual(mu.find_transcript("", env, "/elsewhere"), (path, None))
+        self.assertEqual(mu.find_transcript("", env), path)
 
     def test_a_sub_agent_transcript_is_never_matched(self):
         sub = self.project / SESSION / "subagents"
         sub.mkdir(parents=True)
         (sub / f"{SESSION}.jsonl").write_bytes(TRANSCRIPT)
         with self.assertRaises(mu.MosaicError):
-            mu.find_transcript(SESSION, self.env, "/elsewhere")
+            mu.find_transcript(SESSION, self.env)
 
     def test_a_session_id_that_isnt_a_uuid_is_refused(self):
         with self.assertRaises(mu.MosaicError) as raised:
-            mu.find_transcript("../../etc/passwd", self.env, "/elsewhere")
+            mu.find_transcript("../../etc/passwd", self.env)
         self.assertIn("not a Claude Code session id", str(raised.exception))
 
-    def test_without_a_session_id_the_newest_transcript_is_guessed_with_a_warning(self):
-        self.write("old.jsonl", mtime=1000)
-        newest = self.write("new.jsonl", mtime=2000)
-        path, warning = mu.find_transcript(None, self.env, "/Users/c-mac/agent-debugger")
-        self.assertEqual(path, newest)
-        self.assertIn("newest transcript", warning)
+    def test_without_a_session_id_nothing_is_guessed(self):
+        self.write("newest.jsonl")
+        with self.assertRaises(mu.MosaicError) as raised:
+            mu.find_transcript(None, self.env)
+        self.assertIn("nothing was uploaded", str(raised.exception))
 
-    def test_no_transcript_at_all(self):
-        with self.assertRaises(mu.MosaicError):
-            mu.find_transcript(None, self.env, "/Users/c-mac/other")
+    def test_no_transcript_for_the_session(self):
+        with self.assertRaises(mu.MosaicError) as raised:
+            mu.find_transcript(SESSION, self.env)
+        self.assertIn(f"no Claude Code transcript for session {SESSION}", str(raised.exception))
 
 
 class HelpersTest(unittest.TestCase):
@@ -203,10 +213,10 @@ class HelpersTest(unittest.TestCase):
         self.assertIn(b"\r\n\r\nline\n\r\n", body)
         self.assertTrue(body.endswith(f"--{boundary}--\r\n".encode()))
 
-    def test_session_token_from_set_cookie(self):
-        headers = ["other=1; Path=/", f"{mu.LOGIN_COOKIE}=abc; HttpOnly; Secure; Path=/"]
-        self.assertEqual(mu.session_token(headers), "abc")
-        self.assertIsNone(mu.session_token(["other=1"]))
+    def test_login_session_token_from_set_cookie(self):
+        headers = ["other=1; Path=/", f"{mu.LOGIN_SESSION_COOKIE}=abc; HttpOnly; Secure; Path=/"]
+        self.assertEqual(mu.login_session_token(headers), "abc")
+        self.assertIsNone(mu.login_session_token(["other=1"]))
 
     def test_an_import_error_is_quoted_and_retry_is_suggested(self):
         answer = mu.Answer(200, json.dumps([{"id": None, "error": "Database down", "retry": True}]).encode(), [])
@@ -214,7 +224,7 @@ class HelpersTest(unittest.TestCase):
             mu.read_upload_answer(answer)
         self.assertEqual(
             str(raised.exception),
-            "Mosaic couldn't import the transcript: Database down Try again in a moment.",
+            "Mosaic couldn't import the transcript: Database down; try again in a moment.",
         )
 
     def test_another_status_shows_its_detail(self):
@@ -262,7 +272,7 @@ class UploadTest(unittest.TestCase):
         _, _, headers, body = self.mosaic.requests[2]
         self.assertIn(b'filename="session.jsonl"', body)
         self.assertIn(TRANSCRIPT, body)
-        self.assertEqual(self.mosaic.requests[3][2].get("Cookie"), f"{mu.LOGIN_COOKIE}={TOKEN}")
+        self.assertEqual(self.mosaic.requests[3][2].get("Cookie"), f"{mu.LOGIN_SESSION_COOKIE}={TOKEN}")
 
     def test_the_login_key_is_never_printed(self):
         for env in (self.env, {**self.env, "MOSAIC_LOGIN_KEY": "wrong-secret"}):
@@ -272,7 +282,7 @@ class UploadTest(unittest.TestCase):
     def test_a_wrong_login_key(self):
         code, _, err = self.upload({**self.env, "MOSAIC_LOGIN_KEY": "wrong"})
         self.assertEqual(code, 1)
-        self.assertEqual(err.strip(), "Mosaic refused the login key. Check MOSAIC_LOGIN_KEY.")
+        self.assertEqual(err.strip(), "Mosaic refused the login key; check MOSAIC_LOGIN_KEY.")
         self.assertNotIn(("POST", "/api/runs/import/files"), self.mosaic.paths())
 
     def test_an_import_error_is_shown_and_still_logs_out(self):
@@ -280,7 +290,7 @@ class UploadTest(unittest.TestCase):
         self.mosaic.upload_answer = (200, [{"filename": "s.jsonl", "id": None, "error": message, "retry": False}])
         code, _, err = self.upload()
         self.assertEqual(code, 1)
-        self.assertEqual(err.strip(), f"Mosaic couldn't import the transcript: {message}")
+        self.assertEqual(err.strip(), "Mosaic couldn't import the transcript: This transcript has no message from you.")
         self.assertEqual(self.mosaic.paths()[-1], ("POST", "/auth/logout"))
 
     def test_mosaic_unreachable(self):
@@ -307,7 +317,13 @@ class UploadTest(unittest.TestCase):
         env = {"MOSAIC_LOGIN_KEY": "test123", "MOSAIC_URL": "https://mosaic.example.invalid"}
         code, _, err = self.upload(env)
         self.assertEqual(code, 3)
-        self.assertIn("anyone can read the run without logging in", err)
+        self.assertIn("readable by anyone without a login", err)
+        self.assertEqual(self.mosaic.requests, [])
+
+    def test_a_remote_frontend_with_a_local_backend_also_needs_confirmation(self):
+        env = {**self.env, "MOSAIC_URL": "https://mosaic.example.invalid"}
+        code, _, err = self.upload(env)
+        self.assertEqual(code, 3)
         self.assertEqual(self.mosaic.requests, [])
 
     def test_confirmed_public_upload_goes_ahead(self):
@@ -321,6 +337,12 @@ class UploadTest(unittest.TestCase):
         code, _, err = self.upload({})
         self.assertEqual(code, 1)
         self.assertIn("Set MOSAIC_LOGIN_KEY", err)
+
+    def test_every_error_is_one_sentence(self):
+        for env in ({}, {**self.env, "MOSAIC_LOGIN_KEY": "wrong"}):
+            _, _, err = self.upload(env)
+            self.assertEqual(err.strip().count(". "), 0, err)
+            self.assertTrue(err.strip().endswith("."), err)
 
     def test_a_missing_file(self):
         code, _, err = run(["--transcript", "/no/such/file.jsonl"], self.env)

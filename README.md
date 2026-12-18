@@ -121,8 +121,8 @@ Runs are imported from the [nebius/SWE-agent-trajectories](https://huggingface.c
 | `backend/` | FastAPI + uvicorn on port 8000 |
 | `helm/values.yaml` | Enables `components.frontend` and `components.backend` for the generic chart |
 | `.gitlab-ci.yml` | Prepare → Buildah images → single `helm upgrade` deploy |
-| `plugins/mosaic/` | Claude Code plugin: `/mosaic` uploads the current session to Mosaic (see its [README](plugins/mosaic/README.md)) |
-| `.claude-plugin/marketplace.json` | Makes this repo a Claude Code plugin marketplace: `/plugin install mosaic --marketplace <path or GitLab URL of this repo>` |
+| `plugins/mosaic/` | Claude Code plugin: `/mosaic` uploads the current Claude Code transcript to Mosaic (see its [README](plugins/mosaic/README.md)) |
+| `.claude-plugin/marketplace.json` | Makes this repo a Claude Code plugin marketplace: `/plugin marketplace add <path or GitLab URL of this repo>`, then `/plugin install mosaic@mosaic-tools` |
 
 ## Local development
 
