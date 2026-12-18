@@ -27,11 +27,34 @@ No account is needed to browse runs. API documentation: [be.mosaic.ivia.isginf.c
 
 > **Importing new runs, confirming or rejecting flags, and AI features** (phases, "Where should I look?", AI analysis) need a login with the team's demo key. Browsing the runs already imported, and every rule-based flag, works without one.
 
-## Debug your own Claude Code sessions
+## Debug your own Claude Code sessions with `/mosaic`
 
-Claude Code records every session as a transcript in `~/.claude/projects/<project>/<session-id>.jsonl`. Upload one under **Import runs → Upload files**, and Mosaic shows that session like any other run: step by step, with its timeline, failure flags (including the NLP error-cascade detector) and comparison. In the file dialog, press **Cmd+Shift+G** and type `~/.claude/projects` to reach the hidden folder.
+Type **`/mosaic`** in any Claude Code session, and you get a link to that session in Mosaic: step by step, with its timeline, failed commands and failure flags, including the NLP error-cascade detector.
 
-> **Note:** uploading needs a login with the team's login key. On the [live app](https://mosaic.ivia.isginf.ch), anyone can read uploaded runs without logging in, so don't upload transcripts that contain secrets or private code.
+```
+> /mosaic
+Uploaded 8a47cffc-879c-4d13-a59c-947230de69da.jsonl to Mosaic.
+Run: http://localhost:3000/runs/13
+```
+
+**Set it up once.** It runs privately on your own computer:
+
+1. Start Mosaic locally (see [Local development](#local-development) below).
+2. In Claude Code, install the plugin from this repo:
+   ```
+   /plugin marketplace add D33pThink3r/agent-debugger
+   /plugin install mosaic@mosaic-tools
+   ```
+3. Put your local login key (`DEMO_LOGIN_KEY` from `.env`) into `~/.claude/settings.json`, then restart Claude Code:
+   ```json
+   { "env": { "MOSAIC_LOGIN_KEY": "your-local-key" } }
+   ```
+
+It then works in every project. Settings, privacy and limits (5 MB per transcript) are in [plugins/mosaic/README.md](plugins/mosaic/README.md).
+
+You can also upload a transcript by hand: Claude Code keeps them in `~/.claude/projects/<project>/<session-id>.jsonl`. Use **Import runs → Upload files**, and in the file dialog press **Cmd+Shift+G** and type `~/.claude/projects` to reach the hidden folder.
+
+> **Privacy:** on the [live app](https://mosaic.ivia.isginf.ch), anyone can read imported runs without logging in, and uploading needs the team's login key. Use your own local Mosaic for your sessions: `/mosaic` warns and asks before it uploads anywhere that isn't your computer.
 
 ## The problem
 
@@ -122,7 +145,7 @@ Runs are imported from the [nebius/SWE-agent-trajectories](https://huggingface.c
 | `helm/values.yaml` | Enables `components.frontend` and `components.backend` for the generic chart |
 | `.gitlab-ci.yml` | Prepare → Buildah images → single `helm upgrade` deploy |
 | `plugins/mosaic/` | Claude Code plugin: `/mosaic` uploads the current Claude Code transcript to Mosaic (see its [README](plugins/mosaic/README.md)) |
-| `.claude-plugin/marketplace.json` | Makes this repo a Claude Code plugin marketplace: `/plugin marketplace add <path or GitLab URL of this repo>`, then `/plugin install mosaic@mosaic-tools` |
+| `.claude-plugin/marketplace.json` | Makes this repo a Claude Code plugin marketplace: `/plugin marketplace add D33pThink3r/agent-debugger`, then `/plugin install mosaic@mosaic-tools` |
 
 ## Local development
 
