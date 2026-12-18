@@ -36,7 +36,7 @@ The plugin reads three environment variables. Never write them into a file in a 
 |---|---|---|
 | `MOSAIC_LOGIN_KEY` | none (required) | Mosaic's login key: for a local Mosaic, `DEMO_LOGIN_KEY` from your `.env` |
 | `MOSAIC_URL` | `http://localhost:3000` | Mosaic's frontend; the run link points there |
-| `MOSAIC_API_URL` | `http://localhost:8000` for a local Mosaic (or the port in `VITE_BACKEND_PORT`), otherwise `https://be.<MOSAIC_URL's host>` | Mosaic's backend |
+| `MOSAIC_API_URL` | `http://localhost:8000` for a local Mosaic, otherwise `https://be.<MOSAIC_URL's host>` | Mosaic's backend |
 
 For a local Mosaic, `MOSAIC_LOGIN_KEY` is enough. Set it in your user settings, `~/.claude/settings.json`:
 
@@ -48,13 +48,13 @@ For a local Mosaic, `MOSAIC_LOGIN_KEY` is enough. Set it in your user settings, 
 }
 ```
 
-or with `export MOSAIC_LOGIN_KEY=...` in `~/.zshrc` or `~/.bashrc` before you start `claude`. If you run Mosaic on another frontend port (`VITE_FRONTEND_PORT`), set `MOSAIC_URL` too.
+or with `export MOSAIC_LOGIN_KEY=...` in `~/.zshrc` or `~/.bashrc` before you start `claude`. If you run Mosaic on other ports (`VITE_FRONTEND_PORT`, `VITE_BACKEND_PORT` in its `.env`), set `MOSAIC_URL` and `MOSAIC_API_URL` to match: the plugin doesn't read Mosaic's `.env`.
 
 ## Privacy
 
-Anyone can read the runs on a Mosaic without logging in. A Claude Code transcript holds every prompt of the session, the files Claude read and the output of its commands, which can include secrets. So before uploading to a Mosaic that isn't on your computer (either address), the script stops and `/mosaic` shows a warning and asks you first; only your "Upload" adds `--public-ok`. A script run by Claude can't prove that a person agreed, so the last safeguard is Claude Code's own permission prompt: check the command before you allow it, and don't choose "always allow" for a command with `--public-ok`. A non-local `http://` address is refused, so the login key never travels unencrypted.
+Anyone can read the runs on a Mosaic without logging in. A Claude Code transcript holds every prompt you wrote, the files Claude read and the output of its commands, which can include secrets. So before uploading to a Mosaic that isn't on your computer (either address), the script stops and `/mosaic` shows a warning and asks you first; only your "Upload" adds `--public-ok`. A script run by Claude can't prove that a person agreed, so the last safeguard is Claude Code's own permission prompt: check the command before you allow it, and don't choose "always allow" for a command with `--public-ok`. A non-local `http://` address is refused, so the login key never travels unencrypted.
 
-The script logs out after each upload, and it never prints the login key.
+The script logs out after each upload, and it never prints the login key. It follows no redirect and, for a local Mosaic, ignores any proxy in your environment, so the key and the transcript only go to the address you configured.
 
 ## Limits
 
@@ -71,8 +71,9 @@ The script logs out after each upload, and it never prints the login key.
 | Mosaic can't be reached at … | Start Mosaic (`docker compose up`), or check `MOSAIC_API_URL` |
 | Mosaic refused the login key | Check `MOSAIC_LOGIN_KEY` against `DEMO_LOGIN_KEY` in Mosaic's `.env` |
 | This Claude Code transcript is … MB | The transcript is too long for Mosaic; upload a shorter one |
+| The upload didn't finish … | Open the runs page it names: the run may be there already, so check before trying again |
 
-To upload another transcript, run the script yourself:
+To upload another Claude Code transcript by hand (not a sub-agent's, which Mosaic can't import), run the script yourself:
 
 ```
 python3 plugins/mosaic/scripts/mosaic_upload.py --transcript ~/.claude/projects/<project>/<session-id>.jsonl
