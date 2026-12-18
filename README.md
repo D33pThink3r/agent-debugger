@@ -1,6 +1,118 @@
-# Mosaic: Agent Run Debugger
+# Agent Debugger (Mosaic)
 
-A visual debugger for AI agent runs, with a **React** (Vite, Mantine) frontend, a **FastAPI** backend and **PostgreSQL**, built in GitLab CI and deployed with the [generic helm chart](https://gitlab.inf.ethz.ch/ou-ivia/generic-helm-chart) published as OCI at `harbor.ivia.ch`.
+**A web-based debugger for coding-agent runs.** Mosaic imports recorded runs of coding agents (such as SWE-agent or Claude Code), replays them step by step, flags the steps where things went wrong, and shows *why* a run failed, with evidence you can click.
+
+- **Live app:** https://mosaic.ivia.isginf.ch
+- **API documentation:** https://be.mosaic.ivia.isginf.ch/docs
+- Team project (A5, "Agent Run Debugger") for *Fundamentals of Web Engineering*, ETH Zürich, 2026.
+
+## The problem
+
+Coding agents are evaluated on benchmarks like SWE-bench: the agent gets a GitHub issue, explores a repository, edits files and submits a patch, which hidden tests then judge. One run easily spans dozens to hundreds of steps of reasoning, shell commands, tool calls and edits. When it fails, the raw log shows *what* the agent did, but not *which step mattered*: a command can succeed while editing the wrong code, and an agent can hit errors, recover and still solve the task. Today, finding the culprit means scrolling through raw JSON.
+
+Mosaic is for agent developers who need to see why their agent fails, researchers who evaluate agents across many runs, and teams who review changes made by agents.
+
+## What it answers
+
+Open a failed run, and within a few clicks Mosaic answers four questions, each with a clickable citation:
+
+1. **Which hidden test failed?** The evaluation log is parsed into test results.
+2. **What reached the final patch, and which step wrote it?** Each hunk of the submitted patch is linked to the edit that wrote it, and **Start here** jumps to that step.
+3. **Was that change where the fix belongs?** Each changed file is placed against the task's reference fix: "same region" or "about N lines apart".
+4. **What did a solved run do differently?** A failed run and a solved run of the same task are aligned side by side, and Mosaic names their first divergence.
+
+## Features
+
+| Feature | What it does |
+|---|---|
+| **Import** | Runs from [nebius/SWE-agent-trajectories](https://huggingface.co/datasets/nebius/SWE-agent-trajectories) (80,036 SWE-agent runs), Claude Code sessions from [SALT-NLP/SWE-chat](https://huggingface.co/datasets/SALT-NLP/SWE-chat), and uploaded run files, all mapped onto one schema |
+| **Run screen and timeline** | One step at a time as a large card (edits with word-level diffs, commands with highlighted key lines, tool calls with their arguments), a timeline coloured by result, keyboard navigation, and shareable `?step=N` links |
+| **Failure flags** | Four rule-based detectors: **error cascades** (NLP, below), rejected edits, path not found, and reverted edits. Flags that several sources agree on are merged and ranked first, and each can be confirmed or rejected |
+| **AI phases and cluster graph** | An LLM on the Swiss AI inference service (CSCS) splits a run into phases (explore, reproduce, change, verify), marks loops and returns, and raises concerns, always labelled as the AI's |
+| **Where should I look?** | For long command output, the LLM points at the line worth reading, and the answer is checked against the output |
+| **Run comparison** | Step-by-step alignment of two runs of one task, with the first divergence, plus a comparison by phases |
+| **File state** | Reconstructs files at any step, labelling each region as recorded, reconstructed or unknown |
+| **Accessibility** | Colour is never the only signal, every control works with the keyboard, and the target is WCAG 2.1 AA |
+
+## NLP: the error-cascade detector
+
+*Designed and built by Can Yörükçüoğlu (issue #26). Code: [`backend/cascade.py`](backend/cascade.py). Design decisions: "Error cascade decisions (#26)" in [`docs/design-principles.md`](docs/design-principles.md).*
+
+**The problem it solves.** A failing agent often hits the *same* error again and again, with successful steps in between, and never fixes it. Existing tools miss this: [trajlens](https://github.com/vipul21435/trajlens), for example, calls a cascade "four or more *consecutive* failed steps" and never compares the error messages. Mosaic compares **the errors themselves**, so it finds an error that comes back at Steps 1, 29, 32 and 41, and keeps different errors apart even when their text looks alike.
+
+### How it works
+
+The detector runs in two local, deterministic steps:
+
+**1. Information extraction.** From each failed step's output, it takes:
+- the **key error line**: pytest's last `FAILED test - message` line, otherwise a traceback's final exception line, otherwise a "not found" line;
+- the **error type**, e.g. `ImportError` or `requests.exceptions.HTTPError`;
+- the error's **identity**, the fields that say *which thing* failed: quoted names, HTTP status, URL (without its query), file paths, the missing file or command, the test id, and the file and function that raised it.
+
+Parts that change between runs of the same failing command (memory addresses, temporary directories, long numbers) are normalised first.
+
+**2. Text similarity.** Key error lines are turned into vectors of **character 3- to 5-gram counts** (scikit-learn `CountVectorizer`, `char_wb`) and compared by **cosine similarity**. Character n-grams tolerate a changed line number or slightly different wording, where whole words would not.
+
+**Matching rule.** A failure joins a chain only when it has the **same error type**, the **same identity** (compared exactly) and a **similarity of at least 0.6** with the chain's *first* failure. Comparing against the first failure, not the latest, keeps a chain from drifting. A chain needs at least 3 failures: one retry is normal, two repeats mean the agent never fixed it.
+
+```
+"ModuleNotFoundError: No module named 'numpy'"   ┐ similar text (~0.7),
+"ModuleNotFoundError: No module named 'pandas'"  ┘ different identity → kept apart
+
+"HTTPError: 403 Client Error: Forbidden for url: https://api.x/y"   ┐ same type, identity
+… same error at Steps 29, 32 and 41 …                               ┘ and text → one cascade
+```
+
+The resulting flag quotes the evidence: *"The error first seen at Step 1 came back at Steps 29, 32 and 41: …"*.
+
+### Design choices
+
+| Option considered | Why not |
+|---|---|
+| **TF-IDF** | An IDF fitted on a run's own failures lets an unrelated failure change a pair's score. Plain counts depend only on the two lines being compared |
+| **Sentence embeddings** | They lowercase and blur exactly the names that tell errors apart (`'numpy'` vs `'pandas'`), and need more memory |
+| **An LLM** | Slow, rate-limited, not deterministic, and it sends logs to an outside service |
+| **Log templates (e.g. Drain)** | They group `No module named <*>` across modules, the opposite of what is needed |
+
+The guiding principle is **precision over recall**: a wrong flag costs more trust than a missed one, so the detector abstains when unsure. An error with no identity matches nothing.
+
+### Performance
+
+Every regular expression starts only at a line or token start, and output lines are cut to 1,000 characters first, so a step is read in **linear time**. This cut the worst case from **36 seconds to milliseconds** (for example, on 100 KB of a single token), which matters because flags are recomputed on every request.
+
+### Results
+
+Checked on **200 nebius runs**: 631 key error lines, **32 error cascades in 25 runs, linking 363 steps, 214 of which no other flag covered**. On review, every chain was one recurring error. (This is an author review, not a labelled evaluation.)
+
+## Comparing runs by phases
+
+*Also built by Can (issue #63), code in [`backend/align.py`](backend/align.py).* Two runs' AI phases are lined up at `/compare/<A>/<B>/phases`, without a new AI request. Two phases match when they have the same kind and share a file. Because that match is not an equality, a **longest-common-subsequence** alignment pairs them, and the page marks the **first phase divergence**. In the worked example, the runs part at Phase 2: the solved run starts changing code while the failed one is still reproducing the bug.
+
+## Worked example
+
+Task `ppizarror__pygame-menu-357` asks the agent to stop a `RangeSlider` assertion error. The failed run (36 steps) is compared with a solved one (12 steps):
+
+- **Q1:** the target test `test_invalid_range` failed, 7 others passed.
+- **Q2:** the patch's hunk in `rangeslider.py` was written at **Step 13**, where the agent overwrote the module's docstring instead of the code under test.
+- **Q3:** the change sits about **800 lines** from where the reference fix belongs.
+- **Q4:** the runs diverge at **Step 7**, and 26 of 36 aligned rows differ.
+- **Flags:** 20 consecutive edits (Steps 16–35) were rejected for a syntax error. The AI phases independently marked the same stretch as a loop, so the merged flag is "found by 2 sources".
+
+## Tech stack
+
+**Frontend:** React, Vite, Mantine, React Flow + ELK · **Backend:** FastAPI, Python, scikit-learn · **Database:** PostgreSQL · **Deployment:** Docker, Kubernetes (Helm), GitLab CI · **AI:** Swiss AI inference service (CSCS) · **Tests:** 945 backend (pytest) and 454 frontend (Vitest)
+
+## Team
+
+| Member | Main contributions |
+|---|---|
+| **Can Yörükçüoğlu** | NLP error-cascade detector (#26); comparison by phases (#63); failure-flag framework with stored verdicts (#22); reverted-edit detector (#25); file-state panel (#16); step-card design and card variants (#1, #8–#12); first graph (#15) |
+| **Yiğit Uyanık** | Data path: nebius and SWE-chat importers, run library, debugger evidence (patch, hidden tests, reference fix, outcome summary), alignment and comparison API, rejected-edit and path-not-found detectors |
+| **Demir Aydınoğlu** | Repository setup and design principles, run screen and timeline, deployment, login, graph page, comparison view, and the AI features (Swiss AI client, phases, cluster graph, AI concerns and analysis) |
+
+---
+
+# Development
 
 ## Architecture
 
