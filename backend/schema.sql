@@ -54,10 +54,9 @@ ALTER TABLE runs ADD COLUMN IF NOT EXISTS swe_chat_session TEXT;
 -- of that line, even when the column exists. The name is the one PostgreSQL gave the
 -- inline constraint, so a database that already has it is left alone.
 CREATE UNIQUE INDEX IF NOT EXISTS runs_swe_chat_session_key ON runs (swe_chat_session);
--- For a Claude Code transcript (.jsonl) uploaded as a run: its session id, or the file's
--- name if no line names one (as its instance_id); null for every other run. Not unique: the
--- same transcript can be uploaded again, as a run file can.
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS claude_code_session TEXT;
+-- Whether the run was uploaded as a Claude Code transcript (.jsonl). Its session id is its
+-- instance_id, as for a SWE-chat session.
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS claude_code_transcript BOOLEAN NOT NULL DEFAULT false;
 -- The source's own score for the run, such as SWE-chat's session_success; null if none.
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS score DOUBLE PRECISION;
 -- Whether the source marked the step's result as an error; null if it doesn't say.

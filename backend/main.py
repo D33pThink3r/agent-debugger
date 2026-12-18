@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import os
 import secrets
@@ -375,15 +376,24 @@ def import_uploaded_file(data: bytes, filename: str | None) -> int:
     """Store an uploaded file as a run and return its id: a Claude Code transcript (.jsonl,
     swe_chat.is_transcript), or else a run file in nebius's shape (import_run). Raises
     NebiusError with the reason the file can't be read."""
+    # A run file is one JSON object with a trajectory, whatever its name: read once, as
+    # read_run_file would. Anything else that isn't a transcript gets read_run_file's error.
+    try:
+        parsed = json.loads(data)
+    except (ValueError, RecursionError):
+        parsed = None
+    if isinstance(parsed, dict) and "trajectory" in parsed:
+        return import_run(parsed)
     if not swe_chat.is_transcript(data, filename):
         return import_run(read_run_file(data))
     try:
         transcript = swe_chat.parse_transcript(data)
     except NotImportableError as e:
         raise NebiusError(str(e)) from e
-    # Stored in nebius's shape, as a SWE-chat session: instance_id is the session (or the
-    # file's name if no line names one), the task is the first prompt. An uploaded session
-    # has no score, so it isn't counted as solved, as an unscored SWE-chat session isn't.
+    # Stored in nebius's shape, as a SWE-chat session: instance_id is the transcript's session
+    # id (or the file's name if no line names one), the task is the first prompt. A
+    # transcript has no score, so it isn't counted as solved, as an unscored SWE-chat
+    # session isn't.
     run = {
         "instance_id": transcript.session_id or PurePath(filename or "session").stem,
         "model_name": transcript.model_name or swe_chat.CLAUDE_CODE,
@@ -395,7 +405,7 @@ def import_uploaded_file(data: bytes, filename: str | None) -> int:
         run,
         transcript.task,
         transcript.steps,
-        claude_code_session=run["instance_id"],
+        claude_code_transcript=True,
     )
 
 
@@ -644,7 +654,7 @@ def get_source(run: dict) -> str:
         return "nebius"
     if run["swe_chat_session"] is not None:
         return "swe-chat"
-    if run["claude_code_session"] is not None:
+    if run["claude_code_transcript"]:
         return "claude-code"
     return "file"
 
@@ -652,7 +662,7 @@ def get_source(run: dict) -> str:
 def add_source(run: dict) -> None:
     """Replace the run's source columns with its source. The answer keeps its score."""
     run["source"] = get_source(run)
-    del run["nebius_row"], run["swe_chat_session"], run["claude_code_session"]
+    del run["nebius_row"], run["swe_chat_session"], run["claude_code_transcript"]
 
 
 @app.get("/api/runs")
@@ -793,18 +803,17 @@ def get_run_outcome(run_id: RunIdPath):
 
     judgement is {"solved", "score", "basis"}: basis "hidden_tests" for nebius and run files
     (score null), "ai_score" for SWE-chat (its score, or null if unscored), "none" for a
-    Claude Code transcript (score null). artifacts has
-    "final_patch" and "eval_log", each {"status", "chars"}: status as
-    outcome.get_availability, chars the stored text's length, or null without one.
-    evaluation is the hidden tests' results (evaluation.parse_evaluation), null without a
-    log to read. patch is {"files": patches.parse_patch}, or {"files": null, "unparsed":
-    true} if the final patch can't be read as a diff, null without one. reference is the
-    task's reference fix and how the run's hidden tests did on its target and kept tests
-    (reference.describe_reference): for nebius runs and run files, fetched from Hugging
-    Face the first time and stored; null for SWE-chat runs and Claude Code transcripts, and
-    while Hugging Face fails,
-    which doesn't fail this answer. A new final-patch file the reference fix creates too is
-    never a scratch file.
+    Claude Code transcript (score null). artifacts has "final_patch" and "eval_log", each
+    {"status", "chars"}: status as outcome.get_availability, chars the stored text's length,
+    or null without one. evaluation is the hidden tests' results
+    (evaluation.parse_evaluation), null without a log to read. patch is {"files":
+    patches.parse_patch}, or {"files": null, "unparsed": true} if the final patch can't be
+    read as a diff, null without one. reference is the task's reference fix and how the
+    run's hidden tests did on its target and kept tests (reference.describe_reference): for
+    nebius runs and run files, fetched from Hugging Face the first time and stored; null for
+    SWE-chat runs and Claude Code transcripts, and while Hugging Face fails, which doesn't
+    fail this answer. A new final-patch file the reference fix creates too is never a
+    scratch file.
 
     Each hunk of a non-scratch file has "matching_edits", the applied edits of the run's
     steps (as GET /api/runs/{id} answers them) whose new lines match it, and
@@ -1222,10 +1231,10 @@ REFERENCE_UNAVAILABLE_MESSAGE = "The reference fix couldn't be fetched from Hugg
 
 
 def find_analysis_reference(run_id: int) -> dict | None:
-    """The reference fix of a stored run's task (find_reference), for its analysis. Answers 404
-    if the run doesn't exist, or it has no reference fix to compare with: a SWE-chat run or a
-    Claude Code transcript, or a
-    task the dataset has no row for. None while Hugging Face fails, which the caller answers."""
+    """The reference fix of a stored run's task (find_reference), for its analysis. Answers
+    404 if the run doesn't exist, or it has no reference fix to compare with: a SWE-chat
+    run or a Claude Code transcript, or a task the dataset has no row for. None while
+    Hugging Face fails, which the caller answers."""
     run = find_artifact_columns(run_id)
     source = get_source(run)
     if source not in reference.REFERENCE_SOURCES:

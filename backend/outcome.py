@@ -32,8 +32,8 @@ ARTIFACT_COLUMNS: dict[ArtifactName, tuple[str, str]] = {
 READABLE: frozenset[Availability] = frozenset({"present", "truncated"})
 
 
-# Sources whose runs have no final patch, evaluation log or hidden tests: Claude Code sessions,
-# from SWE-chat or an uploaded transcript.
+# Sources whose runs have no final patch, evaluation log or hidden tests: SWE-chat sessions
+# and Claude Code transcripts.
 NO_HIDDEN_TESTS_SOURCES = frozenset({"swe-chat", "claude-code"})
 
 
@@ -81,10 +81,11 @@ def describe_outcome(
 ) -> dict:
     """The answer of GET /api/runs/{id}/outcome for a stored run (db.get_artifact_columns).
     reference_task is its task's reference fix (reference.get_reference), or None without
-    one: a SWE-chat run or a Claude Code transcript, or Hugging Face failed. steps are the run's steps in order
-    (db.get_steps), which the final patch's hunks are matched against. flags are the run's
-    current failure flags with their verdicts, as GET /api/runs/{id}/flags lists them,
-    which the summary cites, or None if they couldn't be read."""
+    one: a SWE-chat run or a Claude Code transcript, or Hugging Face failed. steps are the
+    run's steps in order (db.get_steps), which the final patch's hunks are matched against.
+    flags are the run's current failure flags with their verdicts, as GET
+    /api/runs/{id}/flags lists them, which the summary cites, or None if they couldn't be
+    read."""
     artifacts = {}
     statuses = {}
     for name, (text_column, _) in ARTIFACT_COLUMNS.items():

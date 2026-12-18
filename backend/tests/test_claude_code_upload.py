@@ -1,5 +1,6 @@
 """POST /api/runs/import/files with a Claude Code transcript (.jsonl): stored as a run of the
-"claude-code" source, with the transcript's task and steps, and no hidden tests."""
+"claude-code" source, with the transcript's task and steps, and no hidden tests. Run files keep
+being read as before, whatever their name."""
 
 import json
 from pathlib import Path
@@ -31,14 +32,14 @@ def saved(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     """Stand in for db.save_run: each saved run gets the next id, 1 first."""
     runs: list[dict] = []
 
-    def fake_save_run(nebius_row, run, task, steps, *, claude_code_session=None, artifacts=None):
+    def fake_save_run(nebius_row, run, task, steps, *, claude_code_transcript=False, artifacts=None):
         runs.append(
             {
                 "nebius_row": nebius_row,
                 "run": run,
                 "task": task,
                 "steps": steps,
-                "claude_code_session": claude_code_session,
+                "claude_code_transcript": claude_code_transcript,
                 "artifacts": artifacts,
             }
         )
@@ -62,7 +63,7 @@ def upload(name: str, data: bytes) -> dict:
     return result
 
 
-def test_a_transcript_is_stored_as_a_claude_code_session(saved):
+def test_a_transcript_is_stored_as_a_claude_code_run(saved):
     result = upload("session.jsonl", with_session_id(TRANSCRIPT, "abc-123"))
 
     assert result == {"filename": "session.jsonl", "id": 1, "error": None, "retry": False}
@@ -71,7 +72,7 @@ def test_a_transcript_is_stored_as_a_claude_code_session(saved):
     assert stored["task"] == expected.task
     assert stored["steps"] == expected.steps
     assert stored["run"]["instance_id"] == "abc-123"
-    assert stored["claude_code_session"] == "abc-123"
+    assert stored["claude_code_transcript"] is True
     # Never scored, so not counted as solved; no final patch or evaluation log.
     assert stored["run"]["target"] is False
     assert stored["nebius_row"] is None and stored["artifacts"] is None
@@ -82,7 +83,6 @@ def test_a_transcript_without_a_session_id_is_named_after_its_file(saved):
 
     [stored] = saved
     assert stored["run"]["instance_id"] == "my-session"
-    assert stored["claude_code_session"] == "my-session"
 
 
 def test_a_transcript_without_a_prompt_is_not_imported(saved):
@@ -121,7 +121,26 @@ def test_a_bad_transcript_fails_only_its_own_file(saved):
         ("run.json", 2, None),
         ("two.jsonl", 3, None),
     ]
-    assert [s["claude_code_session"] for s in saved] == ["one", None, "two"]
+    assert [(s["run"]["instance_id"], s["claude_code_transcript"]) for s in saved] == [
+        ("one", True),
+        ("run-a", False),
+        ("two", True),
+    ]
+
+
+def test_a_run_file_named_jsonl_is_still_a_run_file(saved):
+    result = upload("run.jsonl", json.dumps(nebius_run("run-b")).encode())
+
+    assert result["error"] is None
+    [stored] = saved
+    assert stored["run"]["instance_id"] == "run-b"
+    assert stored["claude_code_transcript"] is False
+
+
+def test_a_json_file_that_is_no_run_keeps_its_error(saved):
+    assert upload("bad.json", b"{not json")["error"] == "The file is not valid JSON"
+    assert upload("bad.json", b'{"instance_id": "x"}')["error"] == "The run is missing fields"
+    assert saved == []
 
 
 def test_a_run_file_is_still_read_as_a_nebius_run():
@@ -137,14 +156,14 @@ def test_the_transcript_names_its_session():
     assert swe_chat.parse_transcript(TRANSCRIPT).session_id is None
 
 
-def test_the_source_of_an_uploaded_session_is_claude_code():
-    run = {"nebius_row": None, "swe_chat_session": None, "claude_code_session": "abc"}
+def test_the_source_of_a_transcript_is_claude_code():
+    run = {"nebius_row": None, "swe_chat_session": None, "claude_code_transcript": True}
     assert main.get_source(run) == "claude-code"
     main.add_source(run)
     assert run == {"source": "claude-code"}
 
 
-def test_an_uploaded_session_has_no_artifacts_and_no_judgement():
+def test_a_transcript_has_no_artifacts_and_no_judgement():
     run = {"solved": False, "score": None}
     assert outcome.get_availability(run, "claude-code", "final_patch") == "missing"
     assert outcome.get_judgement(run, "claude-code") == {

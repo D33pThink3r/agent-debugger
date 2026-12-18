@@ -6,11 +6,11 @@ import db
 from conftest import client
 
 # Runs as db.list_runs and db.get_run return them, one from each source.
-NEBIUS = {"nebius_row": 3, "swe_chat_session": None, "claude_code_session": None, "score": None}
+NEBIUS = {"nebius_row": 3, "swe_chat_session": None, "claude_code_transcript": False, "score": None}
 SWE_CHAT = {
-    "nebius_row": None, "swe_chat_session": "s-1", "claude_code_session": None, "score": 72.0
+    "nebius_row": None, "swe_chat_session": "s-1", "claude_code_transcript": False, "score": 72.0
 }
-FILE = {"nebius_row": None, "swe_chat_session": None, "claude_code_session": None, "score": None}
+FILE = {"nebius_row": None, "swe_chat_session": None, "claude_code_transcript": False, "score": None}
 
 
 def summary(run_id: int, columns: dict) -> dict:
@@ -78,7 +78,7 @@ def test_a_run_has_its_source_and_score(stored, run_id, source, score, result):
     assert run["source"] == source
     assert run["score"] == score
     assert "nebius_row" not in run and "swe_chat_session" not in run
-    assert "claude_code_session" not in run
+    assert "claude_code_transcript" not in run
     (step,) = run["steps"]
     assert step["result"] == result
     assert set(step) == {"position", "kind", "text", "command", "output", "result"}
